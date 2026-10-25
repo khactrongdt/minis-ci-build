@@ -1599,24 +1599,40 @@ index acaa414..c12ed35 100644
      }
  }
 diff --git a/src/ios/AgentWidget/AgentLiveActivityWidget.swift b/src/ios/AgentWidget/AgentLiveActivityWidget.swift
-index 5e0064f..f64a443 100644
+index 5e0064f..425cefd 100644
 --- a/src/ios/AgentWidget/AgentLiveActivityWidget.swift
 +++ b/src/ios/AgentWidget/AgentLiveActivityWidget.swift
-@@ -16,7 +16,7 @@ struct AgentLiveActivityWidget: Widget {
+@@ -2,6 +2,15 @@ import ActivityKit
+ import SwiftUI
+ import WidgetKit
+ 
++/// The widget target does not compile SoulStore, so it keeps the same
++/// display rule locally: empty or the legacy default name shows "Minis Pro".
++private func activityDisplayName(_ raw: String) -> String {
++    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
++    if trimmed.isEmpty || trimmed == "Minis" { return "Minis Pro" }
++    return trimmed
++}
++
++
+ @available(iOSApplicationExtension 16.2, *)
+ struct AgentLiveActivityWidget: Widget {
+     var body: some WidgetConfiguration {
+@@ -16,7 +25,7 @@ struct AgentLiveActivityWidget: Widget {
                      HStack(spacing: 3) {
                          Image(systemName: "sparkles")
                              .font(.caption2)
 -                        Text(context.state.soulName.isEmpty ? "Minis" : context.state.soulName)
-+                        Text(SoulStore.displayName(for: context.state.soulName))
++                        Text(activityDisplayName(context.state.soulName))
                              .font(.caption.bold())
                      }
                      .padding(.horizontal, 6)
-@@ -220,7 +220,7 @@ struct AgentLockScreenView: View {
+@@ -220,7 +229,7 @@ struct AgentLockScreenView: View {
                  HStack(spacing: 3) {
                      Image(systemName: "sparkles")
                          .font(.caption2)
 -                    Text(state.soulName.isEmpty ? "Minis" : state.soulName)
-+                    Text(SoulStore.displayName(for: state.soulName))
++                    Text(activityDisplayName(state.soulName))
                          .font(.caption.bold())
                  }
                  .padding(.horizontal, 6)
@@ -30830,3 +30846,672 @@ index 4e4b7be..ab77d94 100644
          }
      }
  }
+diff --git a/tools/brand_rename.py b/tools/brand_rename.py
+new file mode 100644
+index 0000000..7b75f23
+--- /dev/null
++++ b/tools/brand_rename.py
+@@ -0,0 +1,188 @@
++#!/usr/bin/env python3
++"""Item 7: user-visible "Minis" -> "Minis Pro".
++
++Exact-string replacements only, scoped to the files that actually render these
++strings. Deliberately NOT touched: minis:// URLs, minis- CLI names, bundle ids,
++type/class names, the FileProvider root folder name, the MCP client_name, the
++User-Agent / X-Title headers, and internal prompt markers.
++"""
++import sys
++
++R = "/var/minis/workspace/OpenMinis/OpenMinisApp/src/ios/"
++
++EDITS = {
++    # --- app/chrome labels -------------------------------------------------
++    "Views/Chat/PrintHelper.swift": [
++        ('info.jobName = jobName.isEmpty ? "Minis" : jobName',
++         'info.jobName = jobName.isEmpty ? "Minis Pro" : jobName'),
++    ],
++    "Agent/BrowserUse/BrowserUseManager.swift": [
++        ('printInfo.jobName = pageTitle.isEmpty ? "Minis" : pageTitle',
++         'printInfo.jobName = pageTitle.isEmpty ? "Minis Pro" : pageTitle'),
++    ],
++    "Agent/Background/AgentLiveActivityManager.swift": [
++        ('return name.isEmpty ? "Minis" : name',
++         'return name.isEmpty ? "Minis Pro" : name'),
++    ],
++    # --- chat transcript role labels (export / copy) -----------------------
++    "Views/ContentView.swift": [
++        ('let role = msg.role == .user ? "User" : "Minis"',
++         'let role = msg.role == .user ? AppLocalized("You") : AppLocalized("Minis Pro")'),
++        ('Text(AppLocalized("About Minis"))', 'Text(AppLocalized("About Minis Pro"))'),
++        ('URLQueryItem(name: "subject", value: "Minis Feedback")',
++         'URLQueryItem(name: "subject", value: "Minis Pro Feedback")'),
++        ('? "Minis Pro" : SoulStore.cachedMetadata.name',
++         '? "Minis Pro" : SoulStore.displayName(for: SoulStore.cachedMetadata.name)'),
++        ('soulName = n.isEmpty ? "Minis Pro" : n',
++         'soulName = SoulStore.displayName(for: n)'),
++    ],
++    "Views/Chat/AIChatView.swift": [
++        ('? "Minis Pro" : SoulStore.cachedMetadata.name',
++         '? "Minis Pro" : SoulStore.displayName(for: SoulStore.cachedMetadata.name)'),
++    ],
++    "Agent/Session/SoulStore.swift": [
++        ('''    @State private var name: String = SoulStore.cachedMetadata.name.isEmpty
++        ? "Minis Pro" : SoulStore.cachedMetadata.name''',
++         '''    @State private var name: String = SoulStore.displayName(for: SoulStore.cachedMetadata.name)'''),
++        ('''                let n = SoulStore.cachedMetadata.name
++                name = n.isEmpty ? "Minis Pro" : n''',
++         '''                name = SoulStore.displayName(for: SoulStore.cachedMetadata.name)'''),
++    ],
++    "Agent/MessageList/CollectionViewMessageListV3.swift": [
++        ('Text(soulMeta.name.isEmpty ? "Minis Pro" : soulMeta.name)',
++         'Text(SoulStore.displayName(for: soulMeta.name))'),
++    ],
++    "AgentWidget/AgentLiveActivityWidget.swift": [
++        ('Text(context.state.soulName.isEmpty ? "Minis Pro" : context.state.soulName)',
++         'Text(SoulStore.displayName(for: context.state.soulName))'),
++        ('Text(state.soulName.isEmpty ? "Minis Pro" : state.soulName)',
++         'Text(SoulStore.displayName(for: state.soulName))'),
++    ],
++    # --- about / settings --------------------------------------------------
++    "Views/Settings/AboutView.swift": [
++        ('AppLocalized("Minis is Your Fully Local, Fully Private On-Device Agent.")',
++         'AppLocalized("Minis Pro is Your Fully Local, Fully Private On-Device Agent.")'),
++    ],
++    # --- notifications / dialogs ------------------------------------------
++    "Agent/Jobs/ScheduledJobRunner.swift": [
++        ('title: AppLocalized("Minis agent")', 'title: AppLocalized("Minis Pro agent")'),
++        ('title: AppLocalized("Minis scheduled task")', 'title: AppLocalized("Minis Pro scheduled task")'),
++        ('body: String(format: AppLocalized("\\"%@\\" is due. Open Minis to see whether it ran."), name)',
++         'body: String(format: AppLocalized("\\"%@\\" is due. Open Minis Pro to see whether it ran."), name)'),
++    ],
++    "Agent/Jobs/HelperRunner.swift": [
++        ('title: AppLocalized("Minis agent")', 'title: AppLocalized("Minis Pro agent")'),
++    ],
++    "Shared/Config/Confirm/ConfigConfirmationGate.swift": [
++        ('"\\(change.items.count) changes need your review — open Minis to approve or reject."',
++         '"\\(change.items.count) changes need your review — open Minis Pro to approve or reject."'),
++        ('"A change needs your review — open Minis to approve or reject."',
++         '"A change needs your review — open Minis Pro to approve or reject."'),
++    ],
++    "Agent/Intents/ShortcutRunTracker.swift": [
++        ('AppLocalized("The Shortcut sent to Minis may not have finished running in the background.',
++         'AppLocalized("The Shortcut sent to Minis Pro may not have finished running in the background.'),
++        ('AppLocalized("A Shortcut sent to Minis may not have finished.',
++         'AppLocalized("A Shortcut sent to Minis Pro may not have finished.'),
++    ],
++    # --- browser chrome ----------------------------------------------------
++    "Agent/BrowserUse/BrowserSheetView.swift": [
++        ('AppLocalized("Minis is browsing")', 'AppLocalized("Minis Pro is browsing")'),
++    ],
++    "Agent/BrowserUse/BrowserManagementView.swift": [
++        ('AppLocalized("This will remove all cookies and website data from the Minis browser.")',
++         'AppLocalized("This will remove all cookies and website data from the Minis Pro browser.")'),
++        ('AppLocalized("Clearing cookies will sign you out of all websites in the Minis browser.")',
++         'AppLocalized("Clearing cookies will sign you out of all websites in the Minis Pro browser.")'),
++    ],
++    # --- terminal / skills / MCP -------------------------------------------
++    "Views/Rootfs/ISHTerminalView.swift": [
++        ('AppLocalized("Minis Shell")', 'AppLocalized("Minis Pro Shell")'),
++    ],
++    "Views/Skills/SkillsManagementView.swift": [
++        ('AppLocalized("Minis Skills")', 'AppLocalized("Minis Pro Skills")'),
++    ],
++    "Views/MCP/MCPFormSheet.swift": [
++        ("AppLocalized(\"Minis will find this service's sign-in page automatically. No Client ID needed.\")",
++         "AppLocalized(\"Minis Pro will find this service's sign-in page automatically. No Client ID needed.\")"),
++    ],
++    # --- intents (visible in Shortcuts / notification banners) -------------
++    "Agent/Intents/AskMinisIntent.swift": [
++        ('static var title: LocalizedStringResource = "Ask Minis"',
++         'static var title: LocalizedStringResource = "Ask Minis Pro"'),
++        ('IntentDescription("Opens Minis, sends your prompt,',
++         'IntentDescription("Opens Minis Pro, sends your prompt,'),
++        ('requestValueDialog: "What would you like to ask Minis?"',
++         'requestValueDialog: "What would you like to ask Minis Pro?"'),
++        ('return .result(dialog: "On it — opening Minis.")',
++         'return .result(dialog: "On it — opening Minis Pro.")'),
++    ],
++    "Agent/Intents/MinisShortcutsProvider.swift": [
++        ('shortTitle: "Ask Minis"', 'shortTitle: "Ask Minis Pro"'),
++    ],
++    "Agent/Intents/SendPromptIntent.swift": [
++        ('IntentDescription("Sends a prompt to the Minis AI agent.',
++         'IntentDescription("Sends a prompt to the Minis Pro AI agent.'),
++        ('requestValueDialog: "What would you like to ask Minis?"',
++         'requestValueDialog: "What would you like to ask Minis Pro?"'),
++        ('AppLocalized("Minis could not accept the prompt', 'AppLocalized("Minis Pro could not accept the prompt'),
++        ('title: AppLocalized("Minis Task Started")', 'title: AppLocalized("Minis Pro Task Started")'),
++        ('title: AppLocalized("Minis Task Completed")', 'title: AppLocalized("Minis Pro Task Completed")'),
++        ('AppLocalized("Minis is still working on it.', 'AppLocalized("Minis Pro is still working on it.'),
++        ('Summary("Send \\(\\.$prompt) to Minis")', 'Summary("Send \\(\\.$prompt) to Minis Pro")'),
++    ],
++    "Agent/Intents/FollowUpSessionIntent.swift": [
++        ('IntentDescription("Sends a follow-up prompt to an existing Minis session,',
++         'IntentDescription("Sends a follow-up prompt to an existing Minis Pro session,'),
++        ('AppLocalized("Minis: Follow-up Sent")', 'AppLocalized("Minis Pro: Follow-up Sent")'),
++        ('AppLocalized("Minis: Follow-up Done")', 'AppLocalized("Minis Pro: Follow-up Done")'),
++    ],
++    "Agent/Intents/RetryRunIntent.swift": [
++        ('AppLocalized("Minis: Retrying")', 'AppLocalized("Minis Pro: Retrying")'),
++        ('AppLocalized("Minis: Retry Done")', 'AppLocalized("Minis Pro: Retry Done")'),
++    ],
++    "Agent/Intents/QuickTaskIntent.swift": [
++        ('IntentDescription("Runs a predefined Minis task',
++         'IntentDescription("Runs a predefined Minis Pro task'),
++        ('AppLocalized("Minis: \\(taskName)")', 'AppLocalized("Minis Pro: \\(taskName)")'),
++        ('AppLocalized("Minis: \\(taskName) Done")', 'AppLocalized("Minis Pro: \\(taskName) Done")'),
++        ('AppLocalized("Minis: \\(capturedTaskName) Done")', 'AppLocalized("Minis Pro: \\(capturedTaskName) Done")'),
++        ('Summary("Run \\(\\.$task) in Minis")', 'Summary("Run \\(\\.$task) in Minis Pro")'),
++    ],
++    "Agent/Intents/ListSessionsIntent.swift": [
++        ('IntentDescription("Lists all Minis chat sessions',
++         'IntentDescription("Lists all Minis Pro chat sessions'),
++    ],
++    "Agent/Intents/GetSessionStatusIntent.swift": [
++        ('IntentDescription("Gets the current status of a Minis session,',
++         'IntentDescription("Gets the current status of a Minis Pro session,'),
++    ],
++    "Agent/Intents/OpenSessionIntent.swift": [
++        ('IntentDescription("Opens a Minis chat session in the app.")',
++         'IntentDescription("Opens a Minis Pro chat session in the app.")'),
++    ],
++    "Shared/AudioTogglePlaybackIntent.swift": [
++        ('IntentDescription("Toggles play/pause on Minis audio narration',
++         'IntentDescription("Toggles play/pause on Minis Pro audio narration'),
++    ],
++}
++
++if __name__ == "__main__":
++    dry = "--apply" not in sys.argv
++    total = 0
++    for rel, pairs in EDITS.items():
++        p = R + rel
++        try:
++            s = open(p, encoding="utf-8").read()
++        except FileNotFoundError:
++            print("MISSING FILE", rel)
++            continue
++        for old, new in pairs:
++            if old not in s:
++                print("NOT FOUND in", rel, "->", old[:70])
++                continue
++            s = s.replace(old, new)
++            total += 1
++        if not dry:
++            open(p, "w", encoding="utf-8").write(s)
++    print(("APPLIED" if not dry else "DRY"), total, "replacements")
+diff --git a/tools/fill_catalog.py b/tools/fill_catalog.py
+new file mode 100644
+index 0000000..0389520
+--- /dev/null
++++ b/tools/fill_catalog.py
+@@ -0,0 +1,197 @@
++#!/usr/bin/env python3
++"""Add zh-Hans (and en) entries to Localizable.xcstrings for every user-facing
++key the Swift sources use, so switching to Chinese never falls back to English.
++
++Keys are extracted from the call sites, then unescaped (`\\n` -> newline,
++`\\"` -> quote) because that is what the runtime looks up.
++"""
++import json
++import os
++import re
++import sys
++
++ROOT = "/var/minis/workspace/OpenMinis/OpenMinisApp/src/ios"
++CAT = ROOT + "/Localizable.xcstrings"
++
++PATTERNS = [
++    r'AppLocalized\("((?:[^"\\]|\\.)*)"',
++    r'\bText\("((?:[^"\\]|\\.)*)"',
++    r'\bSection\("((?:[^"\\]|\\.)*)"',
++    r'\bnavigationTitle\("((?:[^"\\]|\\.)*)"',
++    r'\bButton\("((?:[^"\\]|\\.)*)"',
++    r'\bLabel\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\bToggle\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\bPicker\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\.alert\("((?:[^"\\]|\\.)*)"',
++    r'\.confirmationDialog\("((?:[^"\\]|\\.)*)"',
++    r'(?:IntentDescription|LocalizedStringResource\s*=|requestValueDialog:|Summary):?\s*"((?:[^"\\]|\\.)*)"',
++]
++
++# Hand-written zh-Hans for the keys that are not in the catalog yet.
++ZH = {
++    "Model Optimization": "模型优化",
++    "Optimization Logic": "优化逻辑",
++    "App Default": "App 默认",
++    "Optimization Logic / App Default per model": "逐模型选择「优化逻辑 / App 默认」",
++    "DeepSeek and Claude models can each be switched between Optimization Logic and the App Default request path.":
++        "DeepSeek 与 Claude 模型可以分别切换到「优化逻辑」或「App 默认」请求路径。",
++    "Optimization Logic keeps the prompt prefix byte-stable and extends the tools cache TTL to 1 hour. App Default sends the request the way the app has always sent it. A per-model choice wins over the global mode above.":
++        "「优化逻辑」保持提示前缀字节稳定，并把工具缓存 TTL 延长到 1 小时；「App 默认」按应用一贯的方式发送请求。逐模型的选择优先于上方的全局模式。",
++    "No DeepSeek or Claude model yet. Add one under LLM Providers first.":
++        "还没有 DeepSeek 或 Claude 模型，请先在「LLM 服务商」中添加。",
++
++    "System Version": "系统版本",
++    "Current Device": "当前设备",
++    "Tap to open the download page": "点按打开下载页",
++    "Install StikDebug (a separate app)": "安装 StikDebug（独立应用）",
++    "Enable with TrollStore (alternative)": "使用 TrollStore 启用（备选）",
++    "Opening the StikDebug download page. Install it, then come back and tap “Check Again”.":
++        "正在打开 StikDebug 下载页，安装后回来点「重新检测」。",
++    "StikDebug is not installed. The download page just opened — install it, then come back and tap “Check Again”.":
++        "未检测到 StikDebug，已打开下载页 — 安装后回来点「重新检测」。",
++    "iOS 26 and later only grant executable memory to an attached debugger (StikDebug) or to a platform binary installed by TrollStore or a jailbreak. On this device, choosing JIT therefore requires the StikDebug attach below.":
++        "iOS 26 及以上只向已附加的调试器（StikDebug）或由 TrollStore／越狱安装的平台二进制授予可执行内存。因此本机选择 JIT 必须走下方的 StikDebug 附加。",
++    "Below iOS 26, TrollStore or a jailbreak can grant executable memory on its own — no debugger is needed. StikDebug also works if you prefer it.":
++        "iOS 26 以下，TrollStore 或越狱可以自行授予可执行内存，无需调试器；如果你更习惯用 StikDebug 也可以。",
++    "JIT": "JIT",
++    "Keeps the prompt prefix byte-stable and shows live command progress: date instead of hour in the system prompt, sorted tool arguments, batched image eviction, a matching cache TTL on tools, and \r progress bars with a heartbeat. No executable memory is used.":
++        "保持提示前缀字节稳定，并显示实时命令进度：系统提示只保留日期（不含小时）、工具参数排序、图片批量淘汰、工具缓存 TTL 对齐，以及带心跳的 \r 进度条。不使用可执行内存。",
++
++    "About Minis Pro": "关于 Minis Pro",
++    "Minis Pro Feedback": "Minis Pro 反馈",
++    "Minis Pro is Your Fully Local, Fully Private On-Device Agent.":
++        "Minis Pro 是你的全本地、全隐私端侧智能体。",
++    "You": "你",
++    "Assistant": "助手",
++    "Stop sub agents": "停止子代理",
++
++    "System Management": "系统管理",
++    "Compact Style": "紧凑样式",
++    "Normal Style": "标准样式",
++    "Prominent Style": "醒目样式",
++
++    "Use a Kimi Coding API key.": "使用 Kimi Coding API Key。",
++    "Override the User-Agent header sent to this endpoint. Leave empty to use the Minis Pro default. Useful for relays that only accept specific clients (e.g. \"claude-cli/1.0\").":
++        "覆盖发送到此端点的 User-Agent 请求头。留空则使用 Minis Pro 默认值。适用于只接受特定客户端的中转服务（例如 \"claude-cli/1.0\"）。",
++
++    "Choose what to show when the app starts. \"Auto\" opens a new chat if the last session is older than 15 minutes.":
++        "选择启动应用时显示的内容。选择「自动」时，如果上次会话已超过 15 分钟，将打开新对话。",
++    "\"Automatic\" uses the system icon which adapts to Dark Mode on iOS 18+.":
++        "「自动」使用系统图标，在 iOS 18 及以上会随深色模式变化。",
++    "Total is the app's full container size and should match the figure iOS Settings shows for Minis Pro. \"Other\" covers everything not itemized above, so the categories always add up to the total.":
++        "总计为应用容器占用，应与 iOS 设置中 Minis Pro 显示的数值一致。上面未列出的内容都计入「其他」，因此各项之和始终等于总计。",
++
++    "This action cannot be undone. All Minis Pro data stored in iCloud will be erased immediately. Other devices signed into the same iCloud account will lose their synced copies on the next sync.\n\nLocal data on this device is safe.":
++        "此操作无法撤销。存储在 iCloud 中的所有 Minis Pro 数据将被立即清除。同一 iCloud 账号的其它设备会在下次同步时丢失同步副本。\n\n本机上的本地数据不受影响。",
++    "This will permanently delete everything Minis Pro has uploaded to your iCloud account, across ALL of your devices:\n\n• Chat sessions & messages\n• Session files & attachments\n• Skills\n• Provider configurations\n• Environment variables\n\nThis device's local data will NOT be deleted — only the cloud copy. After the wipe, this device will re-upload its local content to a fresh iCloud zone.":
++        "这将永久删除 Minis Pro 上传到你 iCloud 账号的全部数据（所有设备上）：\n\n• 对话会话与消息\n• 会话文件与附件\n• 技能\n• 服务商配置\n• 环境变量\n\n本机的本地数据不会被删除 — 只删除云端副本。清除后，本机会把本地内容重新上传到全新的 iCloud 区域。",
++    "This will re-download all sync data from iCloud, which may take 10–30 seconds and consume significant network traffic. Wi-Fi is recommended.\n\nYour local sessions, skills, and files are not affected.":
++        "这将从 iCloud 重新下载全部同步数据，可能需要 10–30 秒并消耗较多流量，建议使用 Wi-Fi。\n\n本机的会话、技能与文件不受影响。",
++
++    "Backfilling pre-v2 history into v2's shared zone. Already-uploaded records stay on iCloud if you cancel.\n\nIf migration is stuck and retrying doesn't help, Reset Migration Progress clears the local progress so it can start over. Your iCloud data is not deleted.":
++        "正在把 v2 之前的历史记录回填到 v2 共享区域。取消时已上传的记录仍会保留在 iCloud。\n\n如果迁移卡住且重试无效，「重置迁移进度」会清除本地进度以便重新开始，不会删除你的 iCloud 数据。",
++    "Clears this device's migration progress so it can start over — the phase, the pushed-record ledger and the backfill position.\n\nYour iCloud data is NOT deleted and the v1 zone is untouched. Records already uploaded may be re-sent, which iCloud absorbs harmlessly. Use this when migration is stuck and retrying doesn't help.":
++        "清除本机的迁移进度以便重新开始 — 包括阶段、已推送记录台账与回填位置。\n\niCloud 数据不会被删除，v1 区域也不会被改动。已上传的记录可能会重新发送，iCloud 会无害地合并。仅在迁移卡住且重试无效时使用。",
++    "This permanently deletes ALL legacy v1 records from iCloud. The cloud copy is gone for good — there is no undo. Other devices that haven't finished migrating yet will lose access to any legacy data they hadn't already pulled locally.\n\nOnly proceed if v2 push is at 100% AND every device of yours has finished migrating.":
++        "这将永久删除 iCloud 中的所有旧版 v1 记录。云端副本将彻底消失 — 无法撤销。尚未完成迁移的其它设备将无法再访问它们还没拉到本地的旧数据。\n\n只有确认 v2 推送已达 100% 且你的所有设备都完成迁移后才继续。",
++    "v1 records are deleted in batches of 100 as their v2 counterparts are confirmed saved, so iCloud usage doesn't double-up during migration.\n\n⚠️ Force-deleting the v1 zone permanently removes ALL legacy records from iCloud and CANNOT be undone. The cloud copy is gone for good. Only proceed if you've confirmed v2 push is at 100% AND every other device of yours has also finished migrating — peers that haven't yet may lose access to legacy data they hadn't received locally.":
++        "每确认保存 100 条对应的 v2 记录，就会删除 100 条 v1 记录，避免迁移期间 iCloud 占用翻倍。\n\n⚠️ 强制删除 v1 区域会永久移除 iCloud 中的所有旧记录，且无法撤销。云端副本将彻底消失。只有确认 v2 推送已达 100% 且你的其它设备都完成迁移后才继续 — 未完成的设备可能丢失尚未收到的旧数据。",
++
++    "%@ returned HTTP %d.": "%@ 返回了 HTTP %d。",
++    "%@ returned data that could not be read.": "%@ 返回了无法读取的数据。",
++    "The authorization server refused the registration (HTTP %d).": "授权服务器拒绝了注册（HTTP %d）。",
++    "Could not save the authorization for the sandbox to read.": "无法保存授权，沙盒无法读取。",
++    "The saved authorization could not be verified.": "已保存的授权无法验证。",
++    "Sub agent \"%@\" no longer exists — resumed with the built-in agent": "子代理「%@」已不存在 — 已改用内置代理继续。",
++    "The agent \"%@\" may have finished or been interrupted. Open to check.": "代理「%@」可能已完成或被中断，打开查看。",
++
++    # Punctuation / numbers: identical in every language, but present so the
++    # catalog has no untranslated UI string.
++    ".": ".", "/": "/", "00:00": "00:00", "128000": "128000", "·": "·",
++    "•": "•", "✨": "✨", "https://…": "https://…", "1": "1",
++}
++
++# Renamed brand strings whose catalog entry is produced by copy-with-substitution
++# elsewhere; listed here only to keep the report honest if one slips through.
++EXTRA_EN = {}
++
++
++def unescape(s: str) -> str:
++    out = []
++    i = 0
++    while i < len(s):
++        c = s[i]
++        if c == "\\" and i + 1 < len(s):
++            n = s[i + 1]
++            if n == "n":
++                out.append("\n"); i += 2; continue
++            if n == "t":
++                out.append("\t"); i += 2; continue
++            if n == "r":
++                out.append("\r"); i += 2; continue
++            if n in ('"', "'", "\\"):
++                out.append(n); i += 2; continue
++        out.append(c); i += 1
++    return "".join(out)
++
++
++def collect():
++    keys = {}
++    pats = [re.compile(p) for p in PATTERNS]
++    for dp, _, fn in os.walk(ROOT):
++        if "MinisTests" in dp or "/Debug" in dp:
++            continue
++        for f in fn:
++            if not f.endswith(".swift"):
++                continue
++            p = os.path.join(dp, f)
++            for i, line in enumerate(open(p, encoding="utf-8", errors="ignore"), 1):
++                if line.lstrip().startswith("//"):
++                    continue
++                for pat in pats:
++                    for m in pat.finditer(line):
++                        raw = m.group(1)
++                        if "\\(" in raw or not raw.strip():
++                            continue
++                        keys.setdefault(unescape(raw), (p, i))
++    return keys
++
++
++def main():
++    dry = "--apply" not in sys.argv
++    cat = json.load(open(CAT))
++    strings = cat["strings"]
++    used = collect()
++    missing = [k for k in used if k not in strings]
++    nozh = [k for k in used
++            if k in strings
++            and not ((((strings[k].get("localizations") or {}).get("zh-Hans") or {})
++                      .get("stringUnit") or {}).get("value"))]
++    todo = sorted(set(missing) | set(nozh))
++    untranslated = [k for k in todo if k not in ZH]
++    print(f"used={len(used)} missing_entry={len(missing)} missing_zh={len(nozh)} "
++          f"to_add={len(todo)} without_translation={len(untranslated)}")
++    for k in untranslated:
++        print("  NO TRANSLATION:", repr(k), used.get(k))
++    added = 0
++    for k in todo:
++        if k not in ZH:
++            continue
++        value = ZH[k]
++        entry = strings.get(k)
++        if entry is None:
++            entry = {}
++            strings[k] = entry
++        entry.setdefault("extractionState", "manual")
++        loc = entry.setdefault("localizations", {})
++        loc.setdefault("en", {"stringUnit": {"state": "translated", "value": k}})
++        loc["zh-Hans"] = {"stringUnit": {"state": "translated", "value": value}}
++        entry["localizations"] = {lk: loc[lk] for lk in sorted(loc)}
++        added += 1
++    if not dry and added:
++        json.dump(cat, open(CAT, "w"), ensure_ascii=False, indent=2, separators=(",", " : "))
++    print(("APPLIED" if not dry else "DRY"), "entries:", added)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/localize_swift.py b/tools/localize_swift.py
+new file mode 100644
+index 0000000..6453de6
+--- /dev/null
++++ b/tools/localize_swift.py
+@@ -0,0 +1,181 @@
++#!/usr/bin/env python3
++"""Rewrite SwiftUI localized-string call sites so they go through
++`AppLocalized(...)`, which resolves against the in-app language bundle.
++
++SwiftUI's own `Text("key")` / `Section("key")` / `navigationTitle("key")` path
++looks strings up with `String(localized:)`, which bypasses the ObjC
++`Bundle.localizedString` swizzle the in-app language picker installs. Result:
++section headers and titles stayed English after switching to Chinese. Routing
++the literal through `AppLocalized` fixes that.
++
++The rewrite is textual but state-aware: comments and string literals are
++scanned so nothing inside a comment or a nested string is touched, and
++interpolated literals (`"\(x)"`) are left alone (String.LocalizationValue
++interpolation typing is not guaranteed for arbitrary expressions).
++
++Usage:  localize_swift.py [--apply] <path> [<path> ...]
++"""
++import os
++import re
++import sys
++
++# name -> True when the converted form must be followed by a comma (the call
++# takes further arguments, so a bare string is not a valid overload).
++CALLS = {
++    "Text": False,
++    "Section": False,
++    "Button": False,
++    "Label": False,
++    "Toggle": True,
++    "Picker": True,
++    "TextField": True,
++    "SecureField": True,
++    "Stepper": True,
++    "Link": True,
++    "Menu": True,
++    "NavigationLink": True,
++    ".alert": False,
++    ".confirmationDialog": False,
++    ".navigationTitle": False,
++    ".navigationBarTitle": False,
++}
++
++IDENT = re.compile(r"[A-Za-z0-9_]")
++
++
++def scan(text):
++    """Yield (index, name, quote_index, end_index_after_close_quote)."""
++    i, n = 0, len(text)
++    out = []
++    # skip set: ranges already consumed as string literals of converted calls
++    while i < n:
++        c = text[i]
++        if c == "/" and i + 1 < n and text[i + 1] == "/":
++            j = text.find("\n", i)
++            i = n if j < 0 else j
++            continue
++        if c == "/" and i + 1 < n and text[i + 1] == "*":
++            j = text.find("*/", i + 2)
++            i = n if j < 0 else j + 2
++            continue
++        if c == '"':
++            # a string literal on its own (not a call we handle); skip it whole
++            i = skip_string(text, i)
++            continue
++        if c == "#":
++            # #"..."# raw strings, or #if / #selector — only treat #" as string
++            m = re.match(r'#+"', text[i:])
++            if m:
++                i = skip_string(text, i + len(m.group(0)) - 1)
++                continue
++            i += 1
++            continue
++        matched = None
++        for name in CALLS:
++            if not text.startswith(name, i):
++                continue
++            prev = text[i - 1] if i else ""
++            if IDENT.match(prev or " "):
++                continue           # part of a longer identifier
++            k = i + len(name)
++            if name.startswith("."):
++                if prev != "." and prev:
++                    pass
++            # allow whitespace between name and '('
++            while k < n and text[k] in " \t":
++                k += 1
++            if k < n and text[k] == "(":
++                k += 1
++                while k < n and text[k] in " \t\n":
++                    k += 1
++                if k < n and text[k] == '"' and not text.startswith('"""', k):
++                    matched = (name, k)
++                    break
++        if matched:
++            name, q = matched
++            end = skip_string(text, q)
++            if end >= n:
++                i += 1
++                continue
++            lit = text[q:end]
++            if "\\(" in lit:
++                i = end
++                continue
++            j = end
++            while j < n and text[j] in " \t":
++                j += 1
++            if CALLS[name] and (j >= n or text[j] != ","):
++                i = end
++                continue
++            out.append((i, name, q, end))
++            i = end
++            continue
++        i += 1
++    return out
++
++
++def skip_string(text, start):
++    """start points at the opening quote; return index just past the closing one."""
++    n = len(text)
++    i = start
++    if text.startswith('"""', i):
++        i += 3
++        while i < n:
++            if text.startswith('"""', i) and (i == 0 or text[i - 1] != "\\"):
++                return i + 3
++            i += 1
++        return n
++    i += 1
++    depth = 0
++    while i < n:
++        c = text[i]
++        if c == "\\":
++            if i + 1 < n and text[i + 1] == "(":
++                depth += 1
++                i += 2
++                continue
++            i += 2
++            continue
++        if c == ")" and depth:
++            depth -= 1
++            i += 1
++            continue
++        if c == '"' and depth == 0:
++            return i + 1
++        i += 1
++    return n
++
++
++def transform(path, apply=False):
++    src = open(path, encoding="utf-8").read()
++    edits = scan(src)
++    if not edits:
++        return 0
++    out = src
++    for _, name, q, end in reversed(edits):
++        out = out[:q] + "AppLocalized(" + out[q:end] + ")" + out[end:]
++    if apply:
++        open(path, "w", encoding="utf-8").write(out)
++    return len(edits)
++
++
++if __name__ == "__main__":
++    args = sys.argv[1:]
++    apply = "--apply" in args
++    args = [a for a in args if a != "--apply"]
++    files = []
++    for p in args:
++        if os.path.isdir(p):
++            for dp, _, fn in os.walk(p):
++                files += [os.path.join(dp, f) for f in fn if f.endswith(".swift")]
++        else:
++            files.append(p)
++    total_files = total = 0
++    for f in files:
++        c = transform(f, apply=apply)
++        if c:
++            total_files += 1
++            total += c
++            if not apply:
++                print(f"{c:4d}  {f}")
++    print(f"{'APPLIED' if apply else 'DRY-RUN'}: {total} call sites in {total_files} files")
+diff --git a/tools/scan_strings.py b/tools/scan_strings.py
+new file mode 100644
+index 0000000..3baeb03
+--- /dev/null
++++ b/tools/scan_strings.py
+@@ -0,0 +1,79 @@
++#!/usr/bin/env python3
++"""Extract user-visible string literals from SwiftUI call sites and report
++which ones lack a zh-Hans translation in Localizable.xcstrings."""
++import json, re, sys, os, collections
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/src/ios"
++CAT = ROOT + "/Localizable.xcstrings"
++
++# Call sites whose first string literal is a LocalizedStringKey.
++PATTERNS = [
++    r'\bText\("((?:[^"\\]|\\.)*)"',
++    r'\bSection\("((?:[^"\\]|\\.)*)"',
++    r'\bnavigationTitle\("((?:[^"\\]|\\.)*)"',
++    r'\bButton\("((?:[^"\\]|\\.)*)"',
++    r'\bLabel\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\bToggle\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\bPicker\("((?:[^"\\]|\\.)*)"\s*,',
++    r'\b\.alert\("((?:[^"\\]|\\.)*)"',
++    r'\b\.confirmationDialog\("((?:[^"\\]|\\.)*)"',
++    r'\bTextField\("((?:[^"\\]|\\.)*)"',
++    r'\bStepper\("((?:[^"\\]|\\.)*)"',
++    r'\bSecureField\("((?:[^"\\]|\\.)*)"',
++    r'\bLink\("((?:[^"\\]|\\.)*)"',
++    r'\bSection\s*\(\s*header:\s*Text\("((?:[^"\\]|\\.)*)"',
++]
++
++def sweep(files):
++    out = collections.defaultdict(list)  # key -> [(file, line)]
++    pats = [re.compile(p) for p in PATTERNS]
++    for f in files:
++        try:
++            lines = open(f, encoding='utf-8').read().splitlines()
++        except Exception:
++            continue
++        for i, line in enumerate(lines, 1):
++            if line.lstrip().startswith('//'):
++                continue
++            for p in pats:
++                for m in p.finditer(line):
++                    k = m.group(1)
++                    if not k.strip():
++                        continue
++                    if '\\(' in k:      # interpolation: not a static key
++                        continue
++                    out[k].append((f, i))
++    return out
++
++if __name__ == '__main__':
++    targets = sys.argv[1:] or [ROOT + "/Views", ROOT + "/Providers", ROOT + "/Agent"]
++    files = []
++    for t in targets:
++        if os.path.isfile(t):
++            files.append(t)
++        else:
++            for dp, _, fn in os.walk(t):
++                files += [os.path.join(dp, x) for x in fn if x.endswith('.swift')]
++    keys = sweep(files)
++    cat = json.load(open(CAT))
++    strings = cat['strings']
++    missing, nozh, ok = [], [], 0
++    for k, locs in sorted(keys.items()):
++        e = strings.get(k)
++        if e is None:
++            missing.append((k, locs))
++        else:
++            loc = (e.get('localizations') or {})
++            zh = loc.get('zh-Hans') or {}
++            val = (zh.get('stringUnit') or {}).get('value')
++            if not val:
++                nozh.append((k, locs))
++            else:
++                ok += 1
++    print(f"files={len(files)} distinct keys={len(keys)} ok={ok} missing_entry={len(missing)} no_zh={len(nozh)}")
++    print("\n=== MISSING ENTRY (no catalog key) ===")
++    for k, locs in missing:
++        print(f"{k!r}  <- {locs[0][0].replace(ROOT+'/','')}:{locs[0][1]}  ({len(locs)})")
++    print("\n=== PRESENT BUT NO ZH-HANS ===")
++    for k, locs in nozh:
++        print(f"{k!r}  <- {locs[0][0].replace(ROOT+'/','')}:{locs[0][1]}  ({len(locs)})")
