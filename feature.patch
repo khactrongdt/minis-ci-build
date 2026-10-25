@@ -1,0 +1,1924 @@
+diff --git a/Makefile b/Makefile
+new file mode 100644
+index 0000000..9a0baef
+--- /dev/null
++++ b/Makefile
+@@ -0,0 +1,103 @@
++# OpenMinis — Theos application
++#
++# `make package` builds Minis.app and a .deb. This is the primary build now;
++# src/ios/Minis.xcodeproj is kept only as a reference for the Xcode-only pieces
++# (asset catalogs, extension targets).
++#
++# REQUIRES a Swift compiler on PATH. Theos' own toolchain directory ships
++# clang/ld only (see $THEOS/toolchain/linux/iphone/bin), so swiftc must come
++# from a Swift toolchain installation. There is no Swift toolchain for Alpine
++# Linux / musl aarch64 — on an iSH device `make` stops at the preflight below
++# with that exact message.
++#
++# Usage:
++#   ISH_JIT=1 ./deps/build_ish.sh release     # once, builds libish*.a
++#   make package                              # build + package
++#   make clean
++
++THEOS ?= /opt/theos
++export THEOS
++
++TARGET := iphone:clang:latest:16.0
++ARCHS := arm64
++INSTALL_TARGET_PROCESSES := Minis
++
++include $(THEOS)/makefiles/common.mk
++
++APPLICATION_NAME := Minis
++
++# ---------------------------------------------------------------------------
++# Sources — everything the app target compiles, tests and previews excluded.
++# ---------------------------------------------------------------------------
++Minis_FILES := $(shell find src/ios -type f \
++	\( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.c' \) \
++	! -path '*/MinisTests/*' ! -path '*/MinisUITests/*' \
++	! -path '*/Preview Content/*' ! -path '*/Vendor/*')
++
++# ---------------------------------------------------------------------------
++# Frameworks
++# ---------------------------------------------------------------------------
++Minis_FRAMEWORKS := Foundation UIKit SwiftUI Combine WebKit SafariServices \
++	CoreGraphics CoreText CoreImage CoreServices CoreLocation CoreMotion \
++	CoreMedia CoreVideo CoreAudio AVFoundation AudioToolbox MediaPlayer \
++	Photos PhotosUI HealthKit HomeKit Contacts ContactsUI EventKit EventKitUI \
++	MapKit WeatherKit Network NetworkExtension Security CryptoKit \
++	LocalAuthentication StoreKit UserNotifications BackgroundTasks CoreML \
++	Vision NaturalLanguage Speech UniformTypeIdentifiers LinkPresentation \
++	QuickLook AVKit MessageUI SystemConfiguration MobileCoreServices \
++	CoreSpotlight Intents CoreNFC DeviceCheck MetricKit OSLog \
++	CoreTransferable QuartzCore Accelerate JavaScriptCore
++
++Minis_PRIVATE_FRAMEWORKS := SpringBoardServices
++
++Minis_CFLAGS := -fobjc-arc -DGUEST_ARM64=1 -DISH_GUEST_DEFINES=1
++Minis_CCFLAGS := -fobjc-arc -DGUEST_ARM64=1
++Minis_SWIFTFLAGS := -swift-version 5 -DGUEST_ARM64 -DTHEOS_SWIFT
++
++# ---------------------------------------------------------------------------
++# iSH static libraries (meson output, built by deps/build_ish.sh)
++# ---------------------------------------------------------------------------
++ISH_LIB_DIR := $(THEOS_PROJECT_DIR)/deps/libs
++Minis_LDFLAGS := -L$(ISH_LIB_DIR) -lish -lish_emu -lfakefs \
++	-larchive -lsqlite3 -lz -lbz2 -llzma -lxml2 -liconv
++
++Minis_CODESIGN_FLAGS := -S$(THEOS_PROJECT_DIR)/src/ios/Minis.entitlements
++
++# ---------------------------------------------------------------------------
++# Resources
++# ---------------------------------------------------------------------------
++Minis_RESOURCE_DIRS := src/ios/Resources src/ios/Assets.xcassets
++Minis_RESOURCE_FILES := src/ios/Info.plist src/ios/Localizable.xcstrings \
++	src/ios/Launch\ Screen.storyboard
++
++include $(THEOS_MAKE_PATH)/application.mk
++
++# ---------------------------------------------------------------------------
++# Preflight: fail early with an actionable message instead of 400 cryptic
++# "swiftc: not found" lines.
++# ---------------------------------------------------------------------------
++preflight::
++	@command -v swiftc >/dev/null 2>&1 || { \
++		echo ""; \
++		echo "  ✗ swiftc not found."; \
++		echo "    Theos' Linux toolchain ships clang only; Swift needs a separate"; \
++		echo "    toolchain. There is no musl/aarch64 build of Swift, so this"; \
++		echo "    target cannot run on an iSH device."; \
++		echo "    Run \`make package\` on macOS with Xcode, or on a Linux host with"; \
++		echo "    an official Swift toolchain + an iOS SDK."; \
++		echo ""; \
++		exit 1; \
++	}
++
++before-all:: preflight
++
++after-install::
++	install.exec "killall -9 Minis || true"
++
++# ---------------------------------------------------------------------------
++# Extensions are separate bundles. Port them one at a time; each needs its own
++# Info.plist, entitlements and install path under Minis.app/PlugIns.
++# ---------------------------------------------------------------------------
++# include extensions/ShareExtension.mk
++# include extensions/FileProvider.mk
++# include extensions/AgentWidget.mk
+diff --git a/THEOS.md b/THEOS.md
+new file mode 100644
+index 0000000..74fe8d8
+--- /dev/null
++++ b/THEOS.md
+@@ -0,0 +1,58 @@
++# Theos 构建说明
++
++Xcode 工程仍然保留（`src/ios/Minis.xcodeproj`）。Theos 是第二条构建路径，
++用于打包成 `.deb` / 直接装到越狱或 TrollStore 设备。
++
++## 先构建 iSH 静态库
++
++```bash
++ISH_JIT=1 ./deps/build_ish.sh release
++# 产物：deps/libs/libish.a libish_emu.a libfakefs.a
++```
++
++`ISH_JIT=1` 会向 meson 传 `-Djit=true -Djit_emit=true`；运行时仍由
++Settings › Agent Tools › Linux Acceleration 三档控制。
++
++## Theos
++
++```bash
++export THEOS=/opt/theos
++make package
++```
++
++## 三个加速档位（代码里已实现）
++
++| 档位 | 存储值 | 行为 |
++|---|---|---|
++| 源码默认 | `source` | `ISH_JIT=0`，请求优化关闭 |
++| JIT 内核加速 | `jit` | 启动时尝试安装 JIT 区域；未附加调试器则弹设置引导 |
++| 优化方案 | `optimized` | 不启用 JIT；系统提示词/图片/缓存/进度条优化开启 |
++
++存储键：`agent.linux.acceleration.mode`。
++
++## JIT 获取（原样搬自 Husk）
++
++1. 用户选择「JIT 内核加速」且没有调试器 → 自动弹出 `JITSetupSheet`。
++2. 「Attach with StikDebug」会打开
++   `stikjit://enable-jit?bundle-id=…&script-data=<base64url(husk-jit.js)>`。
++3. StikDebug 附加后重启 App；`ISHKernel -bootWithRootPath:` 在启动时
++   `brk #0xf00d` 申请 RX 区域，`vm_remap` 出 RW 别名，交给 libish。
++4. TrollStore 安装的设备可以直接用 `apple-magnifier://enable-jit?bundle-id=…`。
++
++脚本 `src/ios/Resources/husk-jit.js` 原样来自 Husk（GPL-2.0-or-later）。
++
++## 现状：`make package` 卡在 swiftc
++
++`/opt/theos/toolchain/linux/iphone/bin` 里只有 `clang/clang++/ld/ar/lipo/nm/ranlib/strip`，
++**没有 swiftc**。Swift 编译器不在 Theos 里，也不在 iOS SDK 里，它是独立工具链。
++
++这台设备能连到的、唯一带 aarch64 二进制的 Swift 是
++`kabiroberai/swift-toolchain-linux` 的 **Swift 5.8**（592 MB，Ubuntu glibc）。
++问题：
++
++- App 用 Swift 6 语法 / iOS 26 SDK，5.8 的 stdlib 和 SDK 的 `.swiftmodule` 对不上，
++  即使通过 gcompat 跑起来也编不出可用的 App；
++- 它只能做 parse 级检查，而这一步我已经用 tree-sitter 做完了。
++
++所以 `make package` 的完整链路是本机跑不通的；Makefile 里加了 `preflight`
++提前报错，不会让你看着 400 行 `swiftc: not found` 发呆。
+diff --git a/control b/control
+new file mode 100644
+index 0000000..486a7cb
+--- /dev/null
++++ b/control
+@@ -0,0 +1,9 @@
++Package: com.openminis.app
++Name: Minis
++Version: 1.14.0
++Architecture: iphoneos-arm64
++Description: AI agent app with an embedded ARM64 Linux shell (iSH-ARM64)
++Maintainer: OpenMinis
++Author: OpenMinis
++Section: Applications
++Depends: firmware (>= 15.0)
+diff --git a/deps/build_ish.sh b/deps/build_ish.sh
+index 9d7d5fd..c6c12e8 100644
+--- a/deps/build_ish.sh
++++ b/deps/build_ish.sh
+@@ -205,6 +205,20 @@ build_ish() {
+         MESON_NDEBUG="false"
+     fi
+ 
++    # [T-ios-jit] The ARM64 translator is compiled in only when asked for:
++    #   ISH_JIT=1 ./deps/build_ish.sh release
++    # Runtime still gates it (Settings › Agent Tools › JIT): without a prepared
++    # executable region (TrollStore, jailbreak, or an attached debugger) the
++    # translator falls back to the gadget engine, so enabling this at build time
++    # is safe for normal sideloads.
++    ISH_JIT_FLAG="false"
++    ISH_JIT_EMIT="false"
++    if [ "${ISH_JIT:-0}" = "1" ]; then
++        ISH_JIT_FLAG="true"
++        ISH_JIT_EMIT="true"
++        log_info "Building with the ARM64 JIT (runtime toggle still applies)"
++    fi
++
+     # Check if already configured
+     if [ ! -f "$BUILD_DIR/build.ninja" ]; then
+         log_info "Configuring meson build..."
+@@ -217,14 +231,18 @@ build_ish() {
+             -Dlog_handler=nslog \
+             -Dkernel=ish \
+             -Dengine=asbestos \
+-            -Dguest_arch=arm64
++            -Dguest_arch=arm64 \
++            -Djit="$ISH_JIT_FLAG" \
++            -Djit_emit="$ISH_JIT_EMIT"
+     else
+         # Reconfigure both options: an existing build-ios/ from before
+         # b_ndebug was introduced would otherwise keep asserts enabled.
+         log_info "Meson already configured, reconfiguring..."
+         meson configure "$BUILD_DIR" \
+             --buildtype="$MESON_BUILDTYPE" \
+-            -Db_ndebug="$MESON_NDEBUG"
++            -Db_ndebug="$MESON_NDEBUG" \
++            -Djit="$ISH_JIT_FLAG" \
++            -Djit_emit="$ISH_JIT_EMIT"
+     fi
+ 
+     # Build libraries
+diff --git a/layout/DEBIAN/control b/layout/DEBIAN/control
+new file mode 100644
+index 0000000..486a7cb
+--- /dev/null
++++ b/layout/DEBIAN/control
+@@ -0,0 +1,9 @@
++Package: com.openminis.app
++Name: Minis
++Version: 1.14.0
++Architecture: iphoneos-arm64
++Description: AI agent app with an embedded ARM64 Linux shell (iSH-ARM64)
++Maintainer: OpenMinis
++Author: OpenMinis
++Section: Applications
++Depends: firmware (>= 15.0)
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
+index 005c1ff..e102ffa 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
+@@ -445,6 +445,37 @@ extension AIChatViewModel {
+                 }
+             }
+ 
++            // [T-shell-progress] Live progress state + 2 s heartbeat.
++            //
++            // The old path showed a single "Executing…" row until the command
++            // exited, so a 3-minute `apk add` looked identical to a hang. This
++            // state lives on the block (UI only, never in `content`) and is
++            // refreshed by two sources: `\r` progress segments from the
++            // executor, and this timer, which keeps the elapsed clock moving
++            // even when the tool prints nothing at all.
++            let progressStart = Date()
++            if msgIdx < messages.count, blockIdx < messages[msgIdx].blocks.count {
++                messages[msgIdx].blocks[blockIdx].progress = ToolProgressState(startedAt: progressStart)
++            }
++            let progressHeartbeat = Task { @MainActor [weak self] in
++                while !Task.isCancelled {
++                    try? await Task.sleep(nanoseconds: 2_000_000_000)
++                    guard !Task.isCancelled, let self else { return }
++                    guard msgIdx < self.messages.count,
++                          blockIdx < self.messages[msgIdx].blocks.count,
++                          var p = self.messages[msgIdx].blocks[blockIdx].progress else { return }
++                    p.elapsed = Date().timeIntervalSince(progressStart)
++                    p.isStalled = Date().timeIntervalSince(p.updatedAt) > 10
++                    self.messages[msgIdx].blocks[blockIdx].progress = p
++                }
++            }
++            defer {
++                progressHeartbeat.cancel()
++                if msgIdx < messages.count, blockIdx < messages[msgIdx].blocks.count {
++                    messages[msgIdx].blocks[blockIdx].progress = nil
++                }
++            }
++
+             let preSnapshot = snapshotMinisFiles()
+             let result: CommandResult
+             do {
+@@ -506,7 +537,7 @@ extension AIChatViewModel {
+                     "[ToolExec] STARTING shell_execute id=\(tu.id.prefix(20)) sid=\(sessionId?.prefix(8) ?? "nil") timeout=\(timeout)s command=\"\(command.prefix(500))\""
+                 )
+                 #endif
+-                result = try await executeCommand(command, timeout: timeout) { [weak self] line in
++                result = try await executeCommand(command, timeout: timeout, lineCallback: { [weak self] line in
+                     guard let self else { return }
+                     let (cleanedLine, capturedURLs) = MinisURLMarker.extract(from: line)
+                     if !capturedURLs.isEmpty {
+@@ -524,7 +555,19 @@ extension AIChatViewModel {
+                     if Date().timeIntervalSince(lastFlush) >= 0.2 {
+                         flushLines()
+                     }
+-                }
++                }, partialCallback: { [weak self] partial in
++                    // `\r` progress segment. Already coalesced to ≤12 Hz by
++                    // ISHShellExecutor; hop to the main actor for the write.
++                    guard let self else { return }
++                    Task { @MainActor in
++                        guard msgIdx < self.messages.count,
++                              blockIdx < self.messages[msgIdx].blocks.count,
++                              var p = self.messages[msgIdx].blocks[blockIdx].progress else { return }
++                        ToolProgressParser.apply(partial, to: &p)
++                        p.elapsed = Date().timeIntervalSince(progressStart)
++                        self.messages[msgIdx].blocks[blockIdx].progress = p
++                    }
++                })
+                 flushLines()
+             } catch {
+                 result = CommandResult(output: "Error: \(error.localizedDescription)", exitCode: -1)
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
+index d406e16..761e648 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
+@@ -16,7 +16,9 @@ extension AIChatViewModel {
+ 
+     /// Execute a command via ISHExecutionCoordinator (serialized, mount-safe).
+     /// Returns clean stdout+stderr output without any TTY artifacts, plus the exit code.
+-    func executeCommand(_ command: String, timeout: TimeInterval? = nil, lineCallback: @escaping (String) -> Void) async throws -> CommandResult {
++    func executeCommand(_ command: String, timeout: TimeInterval? = nil,
++                        lineCallback: @escaping (String) -> Void,
++                        partialCallback: @escaping (String) -> Void = { _ in }) async throws -> CommandResult {
+         let effectiveTimeout = timeout ?? defaultCommandTimeout
+         logger.info("Executing command via coordinator (timeout: \(Int(effectiveTimeout))s): \(command)")
+ 
+@@ -40,7 +42,7 @@ extension AIChatViewModel {
+                     // §3.2 M3: run the script via bash by self-writing it in the
+                     // guest (base64, single line, no host→fakefs write, self-cleaning).
+                     return try await runViaBash(command, sessionId: sid, timeout: effectiveTimeout,
+-                                                lineCallback: lineCallback)
++                                                lineCallback: lineCallback, partialCallback: partialCallback)
+                 }
+                 // T1 only (script already invokes bash itself) — run as-is under sh.
+             case .unavailable(let reason):
+@@ -52,7 +54,7 @@ extension AIChatViewModel {
+         }
+         return try await runWithReminder(command, sessionId: sid, timeout: effectiveTimeout,
+                                          reminder: bashReminder, silentClass: bashism.hasSilent,
+-                                         lineCallback: lineCallback)
++                                         lineCallback: lineCallback, partialCallback: partialCallback)
+     }
+ 
+     /// Executor adapter handing OnDemandBash a way to run guest commands.
+@@ -60,7 +62,7 @@ extension AIChatViewModel {
+         OnDemandBash.Executor(run: { command, timeout in
+             let r = try? await ISHExecutionCoordinator.shared.execute(
+                 sessionId: sid, command: command, timeout: timeout,
+-                lineCallback: { _ in }, pidCallback: { _ in })
++                lineCallback: { _ in }, partialCallback: { _ in }, pidCallback: { _ in })
+             return r?.exitCode ?? -1
+         })
+     }
+@@ -79,6 +81,7 @@ extension AIChatViewModel {
+     private func runViaBash(_ script: String, sessionId sid: String,
+                             timeout: TimeInterval,
+                             lineCallback: @escaping (String) -> Void,
++                            partialCallback: @escaping (String) -> Void = { _ in },
+                             allowReinstall: Bool = true) async throws -> CommandResult {
+         // [T-heredoc-trailing-newline] Same heredoc-terminator rule applies to
+         // the decoded script bash runs: a heredoc that ends the file with no
+@@ -88,7 +91,8 @@ extension AIChatViewModel {
+         let f = "/tmp/.minis-exec-$$.sh"
+         let wrapped = "command -v bash >/dev/null 2>&1 || exit \(Self.bashMissingSentinel); "
+             + "printf %s '\(b64)' | base64 -d > \(f) && bash \(f); rc=$?; rm -f \(f); exit $rc"
+-        let result = try await runRaw(wrapped, sessionId: sid, timeout: timeout, lineCallback: lineCallback)
++        let result = try await runRaw(wrapped, sessionId: sid, timeout: timeout,
++                                      lineCallback: lineCallback, partialCallback: partialCallback)
+ 
+         // M5 self-heal: bash disappeared after we cached it available. Re-probe
+         // and, once only, try to reinstall + rerun under bash inline so THIS
+@@ -102,11 +106,13 @@ extension AIChatViewModel {
+                 let outcome = await OnDemandBash.shared.ensureBash(executor: ishExecutor(sessionId: sid))
+                 if case .available = outcome {
+                     return try await runViaBash(script, sessionId: sid, timeout: timeout,
+-                                                lineCallback: lineCallback, allowReinstall: false)
++                                                lineCallback: lineCallback, partialCallback: partialCallback,
++                                                allowReinstall: false)
+                 }
+             }
+             // Reinstall unavailable → degrade to sh so the script at least runs.
+-            return try await runRaw(script, sessionId: sid, timeout: timeout, lineCallback: lineCallback)
++            return try await runRaw(script, sessionId: sid, timeout: timeout,
++                                    lineCallback: lineCallback, partialCallback: partialCallback)
+         }
+         return result
+     }
+@@ -115,8 +121,10 @@ extension AIChatViewModel {
+     /// per the §4.2 trigger rules (non-zero exit, OR any silent-class hit).
+     private func runWithReminder(_ command: String, sessionId sid: String,
+                                  timeout: TimeInterval, reminder: String?, silentClass: Bool,
+-                                 lineCallback: @escaping (String) -> Void) async throws -> CommandResult {
+-        let result = try await runRaw(command, sessionId: sid, timeout: timeout, lineCallback: lineCallback)
++                                 lineCallback: @escaping (String) -> Void,
++                                 partialCallback: @escaping (String) -> Void = { _ in }) async throws -> CommandResult {
++        let result = try await runRaw(command, sessionId: sid, timeout: timeout,
++                                      lineCallback: lineCallback, partialCallback: partialCallback)
+         guard let reminder else { return result }
+         let shouldAppend = result.exitCode != 0 || silentClass
+         guard shouldAppend else { return result }
+@@ -126,7 +134,8 @@ extension AIChatViewModel {
+     /// The original coordinator call + output sanitation/truncation, factored
+     /// out so the bash/sh/reminder wrappers share one implementation.
+     private func runRaw(_ command: String, sessionId sid: String, timeout: TimeInterval,
+-                        lineCallback: @escaping (String) -> Void) async throws -> CommandResult {
++                        lineCallback: @escaping (String) -> Void,
++                        partialCallback: @escaping (String) -> Void = { _ in }) async throws -> CommandResult {
+         let effectiveTimeout = timeout
+ 
+         let cmdIdx = await ShellCommandRingBuffer.shared.didStart(command: command, sessionId: sid)
+@@ -161,6 +170,9 @@ extension AIChatViewModel {
+                 lineCallback: { line in
+                     MainActor.assumeIsolated { lineCallback(line) }
+                 },
++                partialCallback: { partial in
++                    MainActor.assumeIsolated { partialCallback(partial) }
++                },
+                 pidCallback: { [weak self] pid in
+                     // Unlike lineCallback, pidCallback is invoked from the
+                     // coordinator actor context (not the main queue), so we
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift b/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
+index ed87535..e85f5cf 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
+@@ -290,9 +290,15 @@ extension AIChatViewModel {
+         }
+         guard totalImages > keep else { return }
+ 
+-        // Evict the oldest `totalImages - keep` images so the most recent
+-        // `keep` remain as real bytes.
+-        let evictCount = totalImages - keep
++        // [T-cache-image-hysteresis] Evict in one batch down to the trim
++        // target, not one image at a time (see kImageContextTrimTarget).
++        // `keep` remains the trip-wire; `trimTarget` is where we land.
++        // Optimized: land on the batched target (10). App Default: land on
++        // `keep`, i.e. the old one-image-at-a-time behaviour.
++        let trimTarget = ModelOptimizationSettings.isOptimized
++            ? min(Self.kImageContextTrimTarget, keep - 1)
++            : keep
++        let evictCount = totalImages - trimTarget
+         var evicted = 0
+         var snapshotsWritten = 0
+ 
+diff --git a/src/ios/Agent/Chat/AIChatViewModel.swift b/src/ios/Agent/Chat/AIChatViewModel.swift
+index 3a039c1..af03744 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel.swift
+@@ -22,6 +22,16 @@ final class AIChatViewModel: ObservableObject, SpeechControlling {
+     /// placeholder (containing dimensions + byte size + persisted path) so
+     /// they can be re-viewed via the `read_image` tool.
+     static let kImageContextKeepCount = 20
++    /// [T-cache-image-hysteresis] Evict down to this count in one pass instead
++    /// of dropping a single image at a time.
++    ///
++    /// Every change to an old message rewrites the prefix from that point on,
++    /// so a one-at-a-time policy costs a full prompt-cache miss *per image*
++    /// once a browser-heavy session goes past the keep count. Dropping from
++    /// 20 to 10 means one rewrite per ten images instead of ten rewrites in a
++    /// row. Old images stay addressable through their placeholder paths
++    /// (`read_image`), so nothing is actually lost.
++    static let kImageContextTrimTarget = 10
+ 
+     // MARK: - Image byte budgets (T-imgsize-13b7d81c, T-image-budget-base64)
+     //
+@@ -2282,7 +2292,12 @@ final class AIChatViewModel: ObservableObject, SpeechControlling {
+         let now = Date()
+         if now.timeIntervalSince(_cachedTimeDate) > 3600 {
+             let fmt = DateFormatter()
+-            fmt.dateFormat = "yyyy-MM-dd HH:00"
++            // [T-cache-static-prefix] Date only. An hour-grained timestamp in
++            // the system prompt invalidates the whole cached prefix every time
++            // it ticks over. The model can run `date` when it needs minutes.
++            // Gated by Settings › Agent Tools › Model Optimization so the old
++            // behaviour can be restored for an A/B comparison.
++            fmt.dateFormat = ModelOptimizationSettings.isOptimized ? "yyyy-MM-dd" : "yyyy-MM-dd HH:00"
+             fmt.timeZone = .current
+             _cachedTimeString = fmt.string(from: now)
+             _cachedTimeDate = now
+@@ -2354,7 +2369,8 @@ final class AIChatViewModel: ObservableObject, SpeechControlling {
+             + ((isHelper || !Self.toolEnabled(.agents)) ? "" : Self.subAgentRosterSection())
+             + "- memory_write: Save a memory entry to today's daily log (YYYY-MM-DD.md). Use proactively to note user preferences, project patterns, and important context.\n"
+             + "- memory_get: Recall memories with keyword search. Check memory at the start of new topics to leverage past knowledge.\n\n"
+-            + "Current time (approximate): \(approximateTimeString) (\(TimeZone.current.identifier)). "
++            + "Current date (approximate): \(approximateTimeString) (\(TimeZone.current.identifier)). "
++            + "Run `date` if you need the exact time. "
+             + "Device languages: \((UserDefaults.standard.object(forKey: "AppleLanguages") as? [String] ?? Locale.preferredLanguages).joined(separator: ", ")).\n\n"
+             + "Shared directory /var/minis/ (bidirectional read/write between shell and app):\n"
+             + "  /var/minis/attachments/ — Media files (images, audio, video). Display inline with ![desc](minis://attachments/filename).\n"
+diff --git a/src/ios/Agent/Chat/ChatModels.swift b/src/ios/Agent/Chat/ChatModels.swift
+index bc3b72e..fa1cd27 100644
+--- a/src/ios/Agent/Chat/ChatModels.swift
++++ b/src/ios/Agent/Chat/ChatModels.swift
+@@ -521,6 +521,12 @@ final class AssistantBlock: Identifiable, ObservableObject {
+     }
+     /// Status for tool blocks (nil for text blocks).
+     @Published var toolStatus: ToolBlockStatus?
++    /// Live progress for a running shell command (nil when nothing to show).
++    ///
++    /// Kept OUT of `content` on purpose: content is persisted, replayed to the
++    /// model and capped at 30k chars, while this updates up to 12 times a
++    /// second. See ToolProgress.swift.
++    @Published var progress: ToolProgressState?
+     /// Local file path for an image (e.g. browser screenshot).
+     @Published var imageFilePath: String?
+     /// URL associated with browser tool calls (for display in preview).
+@@ -707,3 +713,150 @@ struct InputAttachment: Identifiable {
+     }
+ }
+ 
++import Foundation
++
++/// Live progress for a running shell command.
++///
++/// WHY THIS IS NOT PART OF `content`:
++/// `AssistantBlock.content` is persisted, replayed to the model, and capped at
++/// 30k characters during streaming. A progress bar updates several times a
++/// second; putting it in `content` would (a) burn tokens on every redraw,
++/// (b) make the transcript depend on network speed, and (c) poison the prompt
++/// cache with a string that changes constantly. This is pure UI state.
++struct ToolProgressState: Equatable {
++    var phase: String?
++    var fraction: Double?
++    var completedBytes: Int64?
++    var totalBytes: Int64?
++    var rateBytesPerSec: Double?
++    var elapsed: TimeInterval = 0
++    var lastLine: String?
++    var startedAt: Date = Date()
++    /// No output for a while. The command is not necessarily stuck — `apk`
++    /// downloads silently — so the UI says "no output yet", never "hung".
++    var isStalled: Bool = false
++    var updatedAt: Date = Date()
++
++    var etaSeconds: Double? {
++        guard let f = fraction, f > 0.01, f < 1, elapsed > 0.5 else { return nil }
++        let remaining = elapsed * (1 - f) / f
++        return remaining.isFinite && remaining < 86_400 ? remaining : nil
++    }
++}
++
++/// Turns the text a tool writes on its progress line into `ToolProgressState`.
++///
++/// Deliberately heuristic and allocation-light: it runs on the main queue up
++/// to 12 times a second, and must never throw or block. Unknown formats are
++/// fine — `lastLine` still updates, and the heartbeat keeps the UI alive.
++enum ToolProgressParser {
++    private static let percentRE = try! NSRegularExpression(pattern: #"(\d{1,3}(?:\.\d+)?)\s*%"#)
++    private static let sizeRE = try! NSRegularExpression(
++        pattern: #"(\d+(?:\.\d+)?)\s*([kKMGT]?i?B)\b"#, options: [.caseInsensitive])
++    private static let rateRE = try! NSRegularExpression(
++        pattern: #"(\d+(?:\.\d+)?)\s*([kKMGT]?i?B)\s*/\s*s"#, options: [.caseInsensitive])
++    private static let apkCountRE = try! NSRegularExpression(pattern: #"\((\d+)/(\d+)\)"#)
++    private static let gitCountRE = try! NSRegularExpression(pattern: #"(\d+)\s*/\s*(\d+)"#)
++
++    static func apply(_ text: String, to state: inout ToolProgressState) {
++        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
++        guard !line.isEmpty else { return }
++        state.lastLine = String(line.prefix(200))
++        state.updatedAt = Date()
++        state.isStalled = false
++
++        let ns = line as NSString
++        let range = NSRange(location: 0, length: ns.length)
++
++        if let phase = phaseName(in: line) { state.phase = phase }
++
++        // Percentage. Prefer the LAST match: progress lines often contain a
++        // rate like "45 MB/s" before the actual "62%".
++        var pct: Double?
++        for m in percentRE.matches(in: line, range: range).reversed() {
++            if let v = Double(ns.substring(with: m.range(at: 1))), v >= 0, v <= 100 {
++                pct = v / 100.0
++                break
++            }
++        }
++
++        // apk style "(3/12)" is an item counter, not a byte fraction.
++        if let m = apkCountRE.firstMatch(in: line, range: range),
++           let done = Double(ns.substring(with: m.range(at: 1))),
++           let total = Double(ns.substring(with: m.range(at: 2))), total > 0 {
++            pct = done / total
++            state.completedBytes = Int64(done)
++            state.totalBytes = Int64(total)
++        }
++
++        // git "Receiving objects: 45% (123/456)"
++        if line.lowercased().contains("receiving objects") || line.lowercased().contains("resolving deltas") {
++            if let m = gitCountRE.firstMatch(in: line, range: range),
++               let done = Double(ns.substring(with: m.range(at: 1))),
++               let total = Double(ns.substring(with: m.range(at: 2))), total > 0 {
++                pct = done / total
++            }
++        }
++
++        if let pct { state.fraction = min(max(pct, 0), 1) }
++
++        // Byte counts: "1.2 MB / 3.7 MB" or "3.7M".
++        let sizes = sizeRE.matches(in: line, range: range).compactMap { m -> Int64? in
++            guard let v = Double(ns.substring(with: m.range(at: 1))) else { return nil }
++            return Int64(v * multiplier(ns.substring(with: m.range(at: 2))))
++        }
++        if sizes.count >= 2 {
++            // "done / total"
++            state.completedBytes = sizes[0]
++            state.totalBytes = sizes[1]
++        } else if sizes.count == 1, state.totalBytes == nil {
++            state.totalBytes = sizes[0]
++        }
++
++        if let m = rateRE.firstMatch(in: line, range: range),
++           let v = Double(ns.substring(with: m.range(at: 1))) {
++            state.rateBytesPerSec = v * multiplier(ns.substring(with: m.range(at: 2)))
++        }
++    }
++
++    private static func phaseName(in line: String) -> String? {
++        let l = line.lowercased()
++        if l.contains("installing") || l.contains("upgrading") { return "安装" }
++        if l.contains("downloading") || l.contains("receiving objects") { return "下载" }
++        if l.contains("resolving deltas") { return "处理增量" }
++        if l.contains("fetching") { return "获取" }
++        if l.contains("building") || l.contains("compiling") { return "编译" }
++        if l.contains("extracting") || l.contains("unpacking") { return "解压" }
++        if l.contains("frame=") { return "转码" }
++        return nil
++    }
++
++    private static func multiplier(_ unit: String) -> Double {
++        switch unit.lowercased().replacingOccurrences(of: "ib", with: "b") {
++        case "kb": return 1_000
++        case "mb": return 1_000_000
++        case "gb": return 1_000_000_000
++        case "tb": return 1_000_000_000_000
++        default: return 1
++        }
++    }
++}
++
++extension ToolProgressState {
++    /// One-line summary appended to the tool result for the model. Kept short:
++    /// the full output is already there; this only answers "did it move".
++    var modelSummary: String? {
++        var bits: [String] = []
++        if let phase { bits.append(phase) }
++        if let fraction { bits.append("\(Int(fraction * 100))%") }
++        if let total = totalBytes, total > 0 {
++            bits.append(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
++        }
++        if let rate = rateBytesPerSec, rate > 0 {
++            bits.append(ByteCountFormatter.string(fromByteCount: Int64(rate), countStyle: .file) + "/s")
++        }
++        if elapsed > 1 { bits.append(String(format: "%.1fs", elapsed)) }
++        guard !bits.isEmpty else { return nil }
++        return "[progress] " + bits.joined(separator: " · ")
++    }
++}
+diff --git a/src/ios/Agent/ISH/ISHExecutionCoordinator.swift b/src/ios/Agent/ISH/ISHExecutionCoordinator.swift
+index b0ae6a3..e9f1efc 100644
+--- a/src/ios/Agent/ISH/ISHExecutionCoordinator.swift
++++ b/src/ios/Agent/ISH/ISHExecutionCoordinator.swift
+@@ -124,6 +124,7 @@ actor ISHExecutionCoordinator {
+         command: String,
+         timeout: TimeInterval?,
+         lineCallback: @escaping (String) -> Void,
++        partialCallback: @escaping (String) -> Void,
+         pidCallback: @escaping (Int32) -> Void
+     ) async throws -> ISHCommandResult {
+         guard ISHKernel.shared.isBooted else {
+@@ -161,6 +162,7 @@ actor ISHExecutionCoordinator {
+             command: command,
+             timeout: timeout,
+             lineCallback: lineCallback,
++            partialCallback: partialCallback,
+             pidCallback: pidCallback
+         )
+     }
+@@ -314,6 +316,7 @@ actor ISHExecutionCoordinator {
+         command: String,
+         timeout: TimeInterval?,
+         lineCallback: @escaping (String) -> Void,
++        partialCallback: @escaping (String) -> Void,
+         pidCallback: @escaping (Int32) -> Void
+     ) async throws -> ISHCommandResult {
+         let effectiveTimeout = timeout ?? 300 // 5 minute default
+@@ -451,6 +454,9 @@ actor ISHExecutionCoordinator {
+                 lineCallback: { line, _ in
+                 recordPartial(line)
+                 lineCallback(line)
++            }, partialCallback: { partial, _ in
++                // `\r` progress segments: UI only, never part of the result.
++                partialCallback(partial)
+             }, completion: { [weak self] result in
+                 guard claimResume() else { return }
+                 timeoutWork?.cancel()
+diff --git a/src/ios/Agent/Session/MCPStore.swift b/src/ios/Agent/Session/MCPStore.swift
+index b8f06d2..f6399f4 100644
+--- a/src/ios/Agent/Session/MCPStore.swift
++++ b/src/ios/Agent/Session/MCPStore.swift
+@@ -676,6 +676,7 @@ final class MCPStore: ObservableObject {
+             command: "minis-mcp-cli refresh \(quoted)",
+             timeout: 120,
+             lineCallback: { _ in },
++            partialCallback: { _ in },
+             pidCallback: { _ in }
+         )
+         // stdout is one JSON envelope line; tolerate stray non-JSON lines
+diff --git a/src/ios/Info.plist b/src/ios/Info.plist
+index d53eee6..9527588 100644
+--- a/src/ios/Info.plist
++++ b/src/ios/Info.plist
+@@ -185,6 +185,12 @@
+ 	</array>
+ 	<key>ITSAppUsesNonExemptEncryption</key>
+ 	<false/>
++	<key>LSApplicationQueriesSchemes</key>
++	<array>
++		<string>stikjit</string>
++		<string>apple-magnifier</string>
++		<string>stikdebug</string>
++	</array>
+ 	<key>LSSupportsOpeningDocumentsInPlace</key>
+ 	<true/>
+ 	<key>NFCReaderUsageDescription</key>
+diff --git a/src/ios/Minis-TrollStore.entitlements b/src/ios/Minis-TrollStore.entitlements
+new file mode 100644
+index 0000000..9023e83
+--- /dev/null
++++ b/src/ios/Minis-TrollStore.entitlements
+@@ -0,0 +1,49 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<!--
++	  Entitlements for TrollStore / jailbroken installs only.
++
++	  DO NOT ship this file with an App Store build: platform-application,
++	  no-sandbox and dynamic-codesigning are private/undocumented, and AMFI
++	  rejects them on a normally-provisioned app. Use it by pointing the build
++	  configuration's CODE_SIGN_ENTITLEMENTS at this file for the JB/TrollStore
++	  variant, signing with ldid -S<this file>.
++
++	  What each key buys:
++	    platform-application            - run as a platform binary; prerequisite
++	                                      for the executable-memory routes below
++	    com.apple.private.security.no-sandbox - read paths outside the container
++	                                      (system file reading, plan §2.4)
++	    dynamic-codesigning             - honour mmap/mprotect PROT_EXEC without a
++	                                      debugger (TrollStore path)
++	    com.apple.security.cs.allow-jit - same, via the public spelling
++	    allow-unsigned-executable-memory- legacy alias some jailbreaks still check
++	    disable-library-validation      - load the bundled dylibs/frameworks
++	    get-task-allow                  - lets a debugger attach (StikDebug path)
++	    com.apple.developer.kernel.increased-memory-limit - higher jetsam ceiling;
++	                                      the JIT region is real dirty memory
++	-->
++	<key>platform-application</key>
++	<true/>
++	<key>com.apple.private.security.no-sandbox</key>
++	<true/>
++	<key>dynamic-codesigning</key>
++	<true/>
++	<key>com.apple.security.cs.allow-jit</key>
++	<true/>
++	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
++	<true/>
++	<key>com.apple.security.cs.disable-library-validation</key>
++	<true/>
++	<key>get-task-allow</key>
++	<true/>
++	<key>com.apple.developer.kernel.increased-memory-limit</key>
++	<true/>
++	<key>com.apple.security.application-groups</key>
++	<array>
++		<string>group.com.openminis.app</string>
++	</array>
++</dict>
++</plist>
+diff --git a/src/ios/Minis.xcodeproj/project.pbxproj b/src/ios/Minis.xcodeproj/project.pbxproj
+index 693bd74..31b8f84 100644
+--- a/src/ios/Minis.xcodeproj/project.pbxproj
++++ b/src/ios/Minis.xcodeproj/project.pbxproj
+@@ -211,6 +211,7 @@
+ 		E5D00026 /* OnboardingModelSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D00036 /* OnboardingModelSelectionView.swift */; };
+ 		E5D00037 /* AgentLoopModelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D00038 /* AgentLoopModelsView.swift */; };
+ 		E5D00050 /* models-dev-api.json in Resources */ = {isa = PBXBuildFile; fileRef = E5D00060 /* models-dev-api.json */; };
++		E5HJS0002 /* husk-jit.js in Resources */ = {isa = PBXBuildFile; fileRef = E5HJS0001 /* husk-jit.js */; };
+ 		E5D00099 /* ProviderConfigDB.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D00199 /* ProviderConfigDB.swift */; };
+ 		E5D000F1 /* SwipeEditDestination.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D000F2 /* SwipeEditDestination.swift */; };
+ 		E5D0A101 /* ModelReleaseIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D0A102 /* ModelReleaseIndex.swift */; };
+@@ -896,6 +897,7 @@
+ 		E5D00036 /* OnboardingModelSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingModelSelectionView.swift; sourceTree = "<group>"; };
+ 		E5D00038 /* AgentLoopModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLoopModelsView.swift; sourceTree = "<group>"; };
+ 		E5D00060 /* models-dev-api.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "models-dev-api.json"; path = "Resources/models-dev-api.json"; sourceTree = "<group>"; };
++		E5HJS0001 /* husk-jit.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "husk-jit.js"; path = "Resources/husk-jit.js"; sourceTree = "<group>"; };
+ 		E5D000F2 /* SwipeEditDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeEditDestination.swift; sourceTree = "<group>"; };
+ 		E5D00199 /* ProviderConfigDB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderConfigDB.swift; sourceTree = "<group>"; };
+ 		E5D0A102 /* ModelReleaseIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelReleaseIndex.swift; sourceTree = "<group>"; };
+@@ -1526,6 +1528,7 @@
+ 				E5U000012 /* KaTeX */,
+ 				E5V000012 /* AlternateIcons */,
+ 				E5D00060 /* models-dev-api.json */,
++				E5HJS0001 /* husk-jit.js */,
+ 				E5JB00014 /* jieba.dict.utf8 */,
+ 				E5VC0001B /* zh_background_wordfreq.txt */,
+ 				E5JB00015 /* hmm_model.utf8 */,
+@@ -2664,6 +2667,7 @@
+ 				E54300001 /* travel-planning-session.json in Resources */,
+ 				E54300002 /* test-data-health.json in Resources */,
+ 				E5D00050 /* models-dev-api.json in Resources */,
++				E5HJS0002 /* husk-jit.js in Resources */,
+ 				E5JB00003 /* jieba.dict.utf8 in Resources */,
+ 				E5VC0000C /* zh_background_wordfreq.txt in Resources */,
+ 				E5JB00004 /* hmm_model.utf8 in Resources */,
+diff --git a/src/ios/Providers/Anthropic/OAuthHTTPClient.swift b/src/ios/Providers/Anthropic/OAuthHTTPClient.swift
+index 293763d..64acdb1 100644
+--- a/src/ios/Providers/Anthropic/OAuthHTTPClient.swift
++++ b/src/ios/Providers/Anthropic/OAuthHTTPClient.swift
+@@ -1560,6 +1560,26 @@ enum RequestBodyPatcher {
+             json["system"] = system
+         }
+ 
++        // [T-cache-ttl-tools] Patch the tools breakpoint too.
++        //
++        // This function used to cover messages and system only, while
++        // injectToolsCacheControl puts a 5-minute breakpoint on tools[last].
++        // With 1h caching on, that left one short-TTL breakpoint sitting in
++        // front of the long-TTL ones — inconsistent at best, and the server
++        // is free to treat the earlier write as the session's TTL. Same nil
++        // guard as the other two: an explicit ttl already set is left alone.
++        if ModelOptimizationSettings.isOptimized,
++           var tools = json["tools"] as? [[String: Any]] {
++            for ti in tools.indices {
++                if var cc = tools[ti]["cache_control"] as? [String: Any], cc["ttl"] == nil {
++                    cc["ttl"] = "1h"
++                    tools[ti]["cache_control"] = cc
++                    modified = true
++                }
++            }
++            json["tools"] = tools
++        }
++
+         guard modified else { return }
+         if let newBody = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) {
+             request.httpBody = newBody
+diff --git a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
+index 96befde..fbf775f 100644
+--- a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
++++ b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
+@@ -1358,7 +1358,7 @@ final class OpenAIAgentProvider: AgentProvider {
+             if !toolUses.isEmpty {
+                 var toolCalls: [[String: Any]] = []
+                 for (id, name, input) in toolUses {
+-                    let argsJSON = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                    let argsJSON = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                     toolCalls.append([
+                         "id": Self.capChatId(id),
+                         "type": "function",
+@@ -1778,7 +1778,7 @@ final class OpenAIAgentProvider: AgentProvider {
+         if !toolUses.isEmpty {
+             var toolCalls: [[String: Any]] = []
+             for (id, name, input) in toolUses {
+-                let argsJSON = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                let argsJSON = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                 toolCalls.append([
+                     "id": Self.capChatId(id),
+                     "type": "function",
+@@ -1976,7 +1976,7 @@ final class OpenAIAgentProvider: AgentProvider {
+                     result.append(["role": role, "content": text])
+ 
+                 case .toolUse(let id, let name, let input, _):
+-                    let argsStr = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                    let argsStr = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                     let (callId, fcId) = Self.splitResponsesAPIIds(id)
+                     let safeCallId = Self.capResponsesId(callId)
+                     var entry: [String: Any] = [
+diff --git a/src/ios/Resources/husk-jit.js b/src/ios/Resources/husk-jit.js
+new file mode 100644
+index 0000000..b52ee7e
+--- /dev/null
++++ b/src/ios/Resources/husk-jit.js
+@@ -0,0 +1,207 @@
++const CMD_DETACH = 0;
++const CMD_PREPARE_REGION = 1;
++const CMD_NEW_BREAKPOINTS = 2;
++const commands = {
++    [CMD_DETACH]: JIT26Detach,
++    [CMD_PREPARE_REGION]: JIT26PrepareRegion,
++    [CMD_NEW_BREAKPOINTS]: JIT26NewBreakpoints
++};
++const legacyCommands = {
++    [0x68]: JIT26NewBreakpoints,
++    [0x69]: JIT26HandleBrk0x69,
++    [0xf00d]: JIT26HandleBrk0xf00d
++};
++
++let tid, x0, x1, x16, pc;
++
++let detached = false;
++let pid = get_pid();
++log(`pid = ${pid}`);
++let attachResponse = send_command(`vAttach;${pid.toString(16)}`);
++log(`attach_response = ${attachResponse}`);
++    
++let totalBreakpoints = 0;
++while (!detached) {
++    totalBreakpoints++;
++    log(`Handling breakpoint ${totalBreakpoints}`);
++    
++    let brkResponse = send_command(`c`);
++    log(`brkResponse = ${brkResponse}`);
++    
++    let tmpMatch = /T[0-9a-f]+thread:(?<tid>[0-9a-f]+);/.exec(brkResponse);
++    tid = tmpMatch ? tmpMatch.groups['tid'] : null;
++    tmpMatch = /20:(?<reg>[0-9a-f]{16});/.exec(brkResponse);
++    pc = tmpMatch ? tmpMatch.groups['reg'] : null;
++    tmpMatch = /10:(?<reg>[0-9a-f]{16});/.exec(brkResponse);
++    x16 = tmpMatch ? tmpMatch.groups['reg'] : null;
++    if (!tid || !pc || !x16) {
++        log(`Failed to extract registers: tid=${tid}, pc=${pc}, x16=${x16}`);
++        continue;
++    }
++    pc = littleEndianHexStringToNumber(pc);
++    x16 = littleEndianHexStringToNumber(x16);
++    
++    let instructionResponse = send_command(`m${pc.toString(16)},4`);
++    log(`instruction at pc: ${instructionResponse}`);
++    let instrU32 = littleEndianHexToU32(instructionResponse);
++    let brkImmediate = extractBrkImmediate(instrU32);
++    log(`BRK immediate: 0x${brkImmediate.toString(16)} (${brkImmediate})`);
++    if (legacyCommands[brkImmediate] != undefined) {
++        // when we find a valid brk immediate command, parse x0 and x1
++        tmpMatch = /00:(?<reg>[0-9a-f]{16});/.exec(brkResponse);
++        x0 = tmpMatch ? tmpMatch.groups['reg'] : null;
++        tmpMatch = /01:(?<reg>[0-9a-f]{16});/.exec(brkResponse);
++        x1 = tmpMatch ? tmpMatch.groups['reg'] : null;
++        if (!x0 || !x1) {
++            log(`Failed to extract registers: x0=${x0}, x1=${x1}`);
++            continue;
++        }
++        x0 = littleEndianHexStringToNumber(x0);
++        x1 = littleEndianHexStringToNumber(x1);
++        
++        // jump over brk
++        let pcPlus4 = numberToLittleEndianHexString(pc + 4n);
++        let pcPlus4Response = send_command(`P20=${pcPlus4};thread:${tid};`);
++        log(`pcPlus4Response = ${pcPlus4Response}`);
++        
++        // dispatch brk-immediate command
++        const command = legacyCommands[brkImmediate];
++        command(brkResponse);
++    } else {
++        log(`Skipping breakpoint: brk immediate 0x${brkImmediate.toString(16)} was not handled by this script. You could add it by evaluating legacyCommands[0x${brkImmediate.toString(16)}] = yourFunction;`);
++        continue;
++    }
++}
++
++function JIT26Detach() {
++    let detachResponse = send_command(`D`);
++    log(`detachResponse = ${detachResponse}`);
++    detached = true;
++}
++
++// brk 0x68
++function JIT26NewBreakpoints(brkResponse) {
++    let instructionResponse = send_command(`m${pc.toString(16)},4`);
++    log(`instruction at pc: ${instructionResponse}`);
++    let instrU32 = littleEndianHexToU32(instructionResponse);
++    let brkImmediate = extractBrkImmediate(instrU32);
++    
++    let memResponse = send_command(`m${x0.toString(16)},${x1}`);
++
++    let scriptText = hexToAscii(memResponse);
++    log(`Script text: ${scriptText}`);
++
++    const res = runScriptAndCapture(scriptText);
++    if (res.ok) {
++        log('Script succeeded:', res.value);
++    } else {
++        log('Script failed:', res.name, res.message);
++        log(res.stack);
++    }
++}
++
++// brk 0x69
++function JIT26HandleBrk0x69(brkResponse) {
++    let putX0Response = send_command(`P0=E0000069;thread:${tid};`);
++    log(`putX0Response = ${putX0Response}`);
++}
++
++// brk 0xf00d
++function JIT26HandleBrk0xf00d(brkResponse) {
++    // dispatch command via x16
++    const command = commands[x16];
++    if (command === undefined) {
++        log(`Unknown command ${x16.toString(16)}`);
++        return;
++    }
++    log(`Invoking command ${x16.toString(16)}`);
++    command(brkResponse);
++}
++
++function JIT26PrepareRegion(brkResponse) {
++    let instructionResponse = send_command(`m${pc.toString(16)},4`);
++    log(`instruction at pc: ${instructionResponse}`);
++    let instrU32 = littleEndianHexToU32(instructionResponse);
++    let brkImmediate = extractBrkImmediate(instrU32);
++    
++    if (x0 == 0n && x1 == 0n) {
++        return;
++    }
++
++    let jitPageAddress = x0;
++    if (x0 == 0n) {
++        let requestRXResponse = send_command(`_M${x1.toString(16)},rx`);
++        log(`requestRXResponse = ${requestRXResponse}`);
++        
++        if (!requestRXResponse || requestRXResponse.length === 0) {
++            log(`Failed to allocate RX memory`);
++            return;
++        }
++        
++        jitPageAddress = BigInt(`0x${requestRXResponse}`);
++        log(`Allocated JIT page at address: 0x${jitPageAddress.toString(16)}`);
++    }
++
++    let prepareJITPageResponse = prepare_memory_region(jitPageAddress, x1);
++    log(`prepareJITPageResponse = ${prepareJITPageResponse}`);
++
++    let putX0Response = send_command(`P0=${numberToLittleEndianHexString(jitPageAddress)};thread:${tid};`);
++    log(`putX0Response = ${putX0Response}`);
++}
++
++// utilities
++function littleEndianHexStringToNumber(hexStr) {
++    const bytes = [];
++    for (let i = 0; i < hexStr.length; i += 2) {
++        bytes.push(parseInt(hexStr.substr(i, 2), 16));
++    }
++    let num = 0n;
++    for (let i = 4; i >= 0; i--) {
++        num = (num << 8n) | BigInt(bytes[i]);
++    }
++    return num;
++}
++
++function numberToLittleEndianHexString(num) {
++    const bytes = [];
++    for (let i = 0; i < 5; i++) {
++        bytes.push(Number(num & 0xFFn));
++        num >>= 8n;
++    }
++    while (bytes.length < 8) {
++        bytes.push(0);
++    }
++    return bytes.map(b => b.toString(16).padStart(2, '0')).join('');
++}
++
++function littleEndianHexToU32(hexStr) {
++    return parseInt(hexStr.match(/../g).reverse().join(''), 16);
++}
++
++function extractBrkImmediate(u32) {
++    return (u32 >> 5) & 0xFFFF;
++}
++
++function hexToAscii(hexStr) {
++    let str = '';
++    for (let i = 0; i < hexStr.length; i += 2) {
++        const byte = parseInt(hexStr.substr(i, 2), 16);
++        if (byte === 0) break; 
++        str += String.fromCharCode(byte);
++    }
++    return str;
++}
++
++function runScriptAndCapture(scriptText) {
++    try {
++        const value = eval(scriptText);
++        return { ok: true, value };
++    } catch (err) {
++        return {
++            ok: false,
++            name: err && err.name,
++            message: err && err.message,
++            stack: err && err.stack
++        };
++    }
++}
+\ No newline at end of file
+diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
+index 36c4d2f..d1a8946 100644
+--- a/src/ios/Views/Chat/AssistantBlockView.swift
++++ b/src/ios/Views/Chat/AssistantBlockView.swift
+@@ -366,6 +366,18 @@ struct ToolCapsuleView: View {
+         }
+     }
+ 
++    /// One short token for the pill: "62% · 1.1 MB/s", or "12s" for commands
++    /// that never report a percentage (apk, silent daemons).
++    static func compactProgress(_ p: ToolProgressState) -> String {
++        var bits: [String] = []
++        if let f = p.fraction { bits.append("\(Int(f * 100))%") }
++        if let rate = p.rateBytesPerSec, rate > 0 {
++            bits.append(ByteCountFormatter.string(fromByteCount: Int64(rate), countStyle: .file) + "/s")
++        }
++        if bits.isEmpty { bits.append(String(format: "%.0fs", p.elapsed)) }
++        return bits.joined(separator: " · ")
++    }
++
+     var body: some View {
+         HStack {
+             HStack(spacing: 8) {
+@@ -417,6 +429,18 @@ struct ToolCapsuleView: View {
+                         .foregroundStyle(ChatColors.tertiaryText)
+                 }
+ 
++                // [T-shell-progress] Compact live progress in the pill.
++                //
++                // The full bar lives in the detail sheet; here one short token
++                // is enough to answer "is it moving?". Deliberately NOT drawn
++                // from `content`: a progress bar must not enter the transcript.
++                if let p = block.progress, isActive {
++                    Text(Self.compactProgress(p))
++                        .font(.system(size: 11, weight: .regular, design: .monospaced))
++                        .foregroundStyle(p.isStalled ? Color.orange : ChatColors.tertiaryText)
++                        .lineLimit(1)
++                }
++
+                 // Stop button for running commands
+                 if case .running = block.toolStatus {
+                     Button {
+@@ -453,6 +477,21 @@ struct ToolCapsuleView: View {
+                 Capsule()
+                     .stroke(ChatColors.toolBorder, lineWidth: 0.5)
+             )
++            // [T-shell-progress] Thin determinate bar along the capsule's
++            // bottom edge. Only when a fraction is known; an indeterminate
++            // shimmer would fight the existing active-state ShimmerOverlay.
++            .overlay(alignment: .bottom) {
++                if let p = block.progress, isActive, let f = p.fraction {
++                    GeometryReader { geo in
++                        Capsule()
++                            .fill(Color.accentColor.opacity(0.75))
++                            .frame(width: max(2, geo.size.width * CGFloat(f)), height: 2)
++                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
++                    }
++                    .clipShape(Capsule())
++                    .allowsHitTesting(false)
++                }
++            }
+             .contentShape(Capsule())
+             .onTapGesture {
+                 detailBlock = block
+diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
+index 11285f1..2815a41 100644
+--- a/src/ios/Views/Settings/ToolsSettingsView.swift
++++ b/src/ios/Views/Settings/ToolsSettingsView.swift
+@@ -1,4 +1,5 @@
+ import SwiftUI
++import UIKit
+ 
+ // [T-tools-granular-switches] Two independent switches over the optional tools.
+ //
+@@ -117,9 +118,56 @@ enum AgentToolSwitch: String, CaseIterable {
+ 
+ struct ToolsSettingsView: View {
+     @AppStorage(AgentToolSwitch.browser.key) private var browserEnabled: Bool = AgentToolSwitch.browser.defaultValue
++    @AppStorage(LinuxAcceleration.modeKey) private var accelMode: String = LinuxAcceleration.optimized
++    @AppStorage("agent.jit.regionMB") private var jitRegionMB: Int = 32
++    @State private var jitDebugger: Bool? = nil
++    @State private var showJITSetup = false
+ 
+     var body: some View {
+         Form {
++            // [T-linux-acceleration] Three mutually exclusive modes, exactly as
++            // asked: stock upstream behaviour, the ARM64 JIT translator, or the
++            // request/UX optimisation set. JIT is separated from the
++            // optimisation bundle on purpose — mixing them makes an A/B
++            // measurement meaningless.
++            Section {
++                Picker(selection: $accelMode) {
++                    Text(AppLocalized("Source Default")).tag(LinuxAcceleration.source)
++                    Text(AppLocalized("JIT Kernel")).tag(LinuxAcceleration.jit)
++                    Text(AppLocalized("Optimized")).tag(LinuxAcceleration.optimized)
++                } label: {
++                    Text(AppLocalized("Mode"))
++                }
++                .pickerStyle(.inline)
++                .labelsHidden()
++
++                if accelMode == LinuxAcceleration.jit {
++                    Stepper(value: $jitRegionMB, in: 16...96, step: 16) {
++                        HStack {
++                            Text(AppLocalized("Code Region"))
++                            Spacer()
++                            Text("\(jitRegionMB) MB").foregroundStyle(.secondary)
++                        }
++                    }
++                    HStack {
++                        Text(AppLocalized("Debugger"))
++                        Spacer()
++                        Text(jitDebugger == nil ? "—"
++                             : (jitDebugger! ? AppLocalized("Attached") : AppLocalized("Not Attached")))
++                            .foregroundStyle(jitDebugger == true ? Color.green : Color.secondary)
++                    }
++                    Button {
++                        showJITSetup = true
++                    } label: {
++                        Label(AppLocalized("Set Up JIT…"), systemImage: "bolt.fill")
++                    }
++                }
++            } header: {
++                Text(AppLocalized("Linux Acceleration"))
++            } footer: {
++                Text(accelFooter)
++            }
++
+             Section {
+                 toolRow(AppLocalized("Browser Use"), tool: "browser_use", icon: "globe", isOn: $browserEnabled)
+             } footer: {
+@@ -131,6 +179,33 @@ struct ToolsSettingsView: View {
+         }
+         .navigationTitle(AppLocalized("Agent Tools"))
+         .navigationBarTitleDisplayMode(.inline)
++        .onAppear {
++            // Probe once per appearance: the probe is a real `brk` and has no
++            // business running on every redraw.
++            jitDebugger = ISHKernel.jitDebuggerAttached()
++        }
++        .onChange(of: accelMode) { mode in
++            if mode == LinuxAcceleration.jit, ISHKernel.jitDebuggerAttached() == false {
++                // Manual acquisition: the user has to attach StikDebug (or use
++                // TrollStore) before a region can be obtained. Do not pretend
++                // the switch alone turned JIT on.
++                showJITSetup = true
++            }
++        }
++        .sheet(isPresented: $showJITSetup) {
++            JITSetupSheet(attached: $jitDebugger)
++        }
++    }
++
++    private var accelFooter: String {
++        switch accelMode {
++        case LinuxAcceleration.jit:
++            return AppLocalized("Runs the ARM64 translator instead of the gadget dispatcher. iOS 26/27 only grants executable memory to an attached debugger or a platform binary, so JIT needs StikDebug or a TrollStore install. Allocated once at launch; 32 MB covers most sessions. Restart the app after setup.")
++        case LinuxAcceleration.optimized:
++            return AppLocalized("Keeps the prompt prefix byte-stable and shows live command progress: date instead of hour in the system prompt, sorted tool arguments, batched image eviction, a matching cache TTL on tools, and \r progress bars with a heartbeat. No executable memory is used.")
++        default:
++            return AppLocalized("Stock upstream behaviour: no JIT, no request optimisations. Use this to compare against the other two modes.")
++        }
+     }
+ 
+     func toolRow(_ title: String, tool: String, icon: String, iconSize: CGFloat = 14,
+@@ -159,3 +234,183 @@ extension AIChatViewModel {
+     static let toolsDisabledMessage =
+         "This tool is turned off in the app's settings. Tell the user they can enable it there; do not retry."
+ }
++
++// MARK: - Acceleration modes
++
++/// The three modes the Linux page offers. One setting drives both the engine
++/// (JIT vs stock) and the request/UX optimisation set, so "which mode am I in"
++/// has exactly one answer.
++enum LinuxAcceleration {
++    static let modeKey = "agent.linux.acceleration.mode"
++    static let source = "source"
++    static let jit = "jit"
++    static let optimized = "optimized"
++
++    static var current: String {
++        UserDefaults.standard.string(forKey: modeKey) ?? optimized
++    }
++
++    static var isJIT: Bool { current == jit }
++    static var isOptimized: Bool { current == optimized }
++}
++
++/// Kept as the single read point for the prompt-prefix work, so call sites do
++/// not each have to know about the acceleration mode.
++enum ModelOptimizationSettings {
++    /// Compatibility key used before the three-mode page existed. A user who
++    /// had turned optimisation off keeps that choice until they pick a mode.
++    static let legacyModeKey = "agent.model.optimization.mode"
++    static let optimized = "optimized"
++    static let compat = "default"
++
++    nonisolated static var isOptimized: Bool {
++        let d = UserDefaults.standard
++        if let mode = d.string(forKey: LinuxAcceleration.modeKey) {
++            return mode == LinuxAcceleration.optimized
++        }
++        if let legacy = d.string(forKey: legacyModeKey) {
++            return legacy != compat
++        }
++        return false
++    }
++}
++
++// MARK: - JIT bootstrap (ported from Husk)
++
++/// A sideloaded iOS app cannot grant itself executable memory on iOS 26/27:
++/// TXM enforces W^X and `dynamic-codesigning` only applies to platform
++/// binaries. The workable route is an attached debugger, so the app asks one
++/// to attach and hands it the JIT script. Ported from Husk
++/// (Leviidev/Husk, GPL-2.0-or-later): docs/02-jit-substrate.md and
++/// src/app/Husk/JITBootstrap.swift. The script itself is bundled at
++/// Resources/husk-jit.js, unchanged.
++@MainActor
++enum JITBootstrap {
++    static var isStikDebugInstalled: Bool {
++        guard let u = URL(string: "stikjit://") else { return false }
++        return UIApplication.shared.canOpenURL(u)
++    }
++
++    static var debuggerAttached: Bool {
++#if targetEnvironment(simulator)
++        return false
++#else
++        return ISHKernel.jitDebuggerAttached()
++#endif
++    }
++
++    /// husk-jit.js as base64url, which StikDebug's `script-data` expects.
++    static func scriptBase64URL() -> String? {
++        guard let url = Bundle.main.url(forResource: "husk-jit", withExtension: "js"),
++              let text = try? String(contentsOf: url, encoding: .utf8),
++              let data = text.data(using: .utf8) else { return nil }
++        return data.base64EncodedString()
++            .replacingOccurrences(of: "+", with: "-")
++            .replacingOccurrences(of: "/", with: "_")
++            .replacingOccurrences(of: "=", with: "")
++    }
++
++    /// Ask StikDebug to attach and run the script. iOS backgrounds us; after
++    /// the attach StikDebug relaunches the app, and boot installs the region.
++    @discardableResult
++    static func requestStikDebugAttach() -> Bool {
++        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
++        var url = "stikjit://enable-jit?bundle-id=\(bundleID)"
++        if let script = scriptBase64URL() {
++            url += "&script-data=\(script)"
++        }
++        guard let target = URL(string: url), UIApplication.shared.canOpenURL(target) else {
++            return false
++        }
++        UIApplication.shared.open(target)
++        return true
++    }
++
++    /// TrollStore installs can be granted JIT without a pairing file.
++    @discardableResult
++    static func requestTrollStoreAttach() -> Bool {
++        guard let bundleID = Bundle.main.bundleIdentifier,
++              let url = URL(string: "apple-magnifier://enable-jit?bundle-id=\(bundleID)") else {
++            return false
++        }
++        UIApplication.shared.open(url)
++        return true
++    }
++}
++
++// MARK: - JIT setup sheet
++
++struct JITSetupSheet: View {
++    @Binding var attached: Bool?
++    @Environment(\.dismiss) private var dismiss
++    @State private var message: String?
++
++    var body: some View {
++        NavigationStack {
++            List {
++                Section {
++                    step(1, AppLocalized("Install StikDebug (a separate app)."),
++                         done: JITBootstrap.isStikDebugInstalled)
++                    step(2, AppLocalized("Import this device's pairing file into StikDebug."))
++                    step(3, AppLocalized("Connect LocalDevVPN if StikDebug asks for it."))
++                    step(4, AppLocalized("Tap “Attach with StikDebug” below. The app will switch away and come back."))
++                } header: {
++                    Text(AppLocalized("Manual JIT setup"))
++                } footer: {
++                    Text(AppLocalized("iOS grants executable memory only to a debugger attached to this process. There is no switch that can bypass that; StikDebug (or a TrollStore install) is the step that does it."))
++                }
++
++                Section {
++                    Button {
++                        if JITBootstrap.requestStikDebugAttach() {
++                            message = AppLocalized("Switching to StikDebug… when it returns, this app restarts and JIT is installed at boot.")
++                        } else {
++                            message = AppLocalized("StikDebug is not installed, or its URL scheme is not available.")
++                        }
++                    } label: {
++                        Label(AppLocalized("Attach with StikDebug"), systemImage: "ant")
++                    }
++                    Button {
++                        if JITBootstrap.requestTrollStoreAttach() {
++                            message = AppLocalized("Asking TrollStore to enable JIT…")
++                        } else {
++                            message = AppLocalized("TrollStore is not installed.")
++                        }
++                    } label: {
++                        Label(AppLocalized("Enable with TrollStore"), systemImage: "sparkles")
++                    }
++                    Button {
++                        attached = JITBootstrap.debuggerAttached
++                        message = attached == true
++                            ? AppLocalized("Debugger attached — JIT will install on the next boot.")
++                            : AppLocalized("No debugger is attached yet.")
++                    } label: {
++                        Label(AppLocalized("Check Again"), systemImage: "arrow.clockwise")
++                    }
++                } footer: {
++                    if let message { Text(message) }
++                }
++            }
++            .navigationTitle(AppLocalized("JIT"))
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .topBarTrailing) {
++                    Button(AppLocalized("Done")) { dismiss() }
++                }
++            }
++            .onAppear { attached = JITBootstrap.debuggerAttached }
++        }
++    }
++
++    private func step(_ n: Int, _ text: String, done: Bool = false) -> some View {
++        HStack(alignment: .top, spacing: 10) {
++            Text("\(n)")
++                .font(.system(size: 12, weight: .semibold, design: .monospaced))
++                .frame(width: 20, height: 20)
++                .background(done ? Color.green.opacity(0.2) : Color.secondary.opacity(0.15), in: Circle())
++            Text(text)
++            Spacer()
++            if done { Image(systemName: "checkmark").foregroundStyle(.green) }
++        }
++    }
++}
+diff --git a/src/ios/iSH/ISHKernel.h b/src/ios/iSH/ISHKernel.h
+index c8b8045..6210391 100644
+--- a/src/ios/iSH/ISHKernel.h
++++ b/src/ios/iSH/ISHKernel.h
+@@ -35,6 +35,16 @@ typedef void (^ISHCommandCompletionCallback)(NSString *output, NSError * _Nullab
+ /// @return 0 on success, negative error code on failure
+ - (int)bootWithRootPath:(NSString *)rootPath;
+ 
++/// YES when a debugger (StikDebug / the built-in StikJIT helper) is attached
++/// and servicing the breakpoint JIT protocol. Safe to call when none is: the
++/// unserviced trap is stepped over and reported as NO.
+++ (BOOL)jitDebuggerAttached;
++
++/// Install a prepared executable region into libish, if the user enabled JIT
++/// (`agent.jit.enabled`) and a debugger is attached. Called from boot, before
++/// the first translated block. NO means "run gadgets", never an error state.
+++ (BOOL)installJITRegionIfEnabled;
++
+ /// Execute a command (starts interactive shell)
+ /// @param command Command and arguments array, e.g. @[@"/bin/sh", @"-l"]
+ /// @return 0 on success, negative error code on failure
+diff --git a/src/ios/iSH/ISHKernel.m b/src/ios/iSH/ISHKernel.m
+index 146ab3e..1381519 100644
+--- a/src/ios/iSH/ISHKernel.m
++++ b/src/ios/iSH/ISHKernel.m
+@@ -33,6 +33,10 @@
+ #include <sys/syslimits.h> // PATH_MAX
+ #include <signal.h>
+ #include <setjmp.h>
++#include <string.h>
++#include <mach/vm_map.h>
++#include <sys/ucontext.h>
++#include <libkern/OSCacheControl.h>
+ #include <unistd.h>     // usleep
+ #import <mach/mach.h>   // task_info / TASK_VM_INFO (phys_footprint)
+ #include <execinfo.h>
+@@ -573,6 +577,171 @@ static void install_jit_crash_handler(void) {
+ }
+ 
+ // Forward declaration of private methods for C callbacks
++
++#pragma mark - iOS JIT substrate
++
++// [T-ios-jit-substrate] On iOS 26/27 an app cannot make its own executable
++// memory: TXM enforces W^X, and `dynamic-codesigning` is only honoured for
++// platform binaries (TrollStore / jailbroken devices). The route that also
++// works on a normally-sideloaded build is a debugger attached to this process
++// (StikDebug, or the built-in StikJIT helper Husk uses): it allocates an RX
++// region for us and writes one byte into every 16 KiB page through the
++// debugger, after which the app may make its own writable alias of the same
++// physical pages and emit code there. Split W^X, exactly what
++// asbestos/guest-arm64/jit.c's dual_map path expects.
++//
++// Wire protocol (from Husk, GPL-2.0-or-later, docs/02-jit-substrate.md):
++//   brk #0xf00d, x16 = 1, x0 = 0, x1 = bytes -> prepared RX region returned in x0
++//   brk #0xf00d, x16 = 0                     -> detach (no further allocations)
++//   brk #0x69                                -> liveness probe; non-zero = serviced
++//
++// An unserviced `brk` raises a real SIGTRAP and kills the process, so the guard
++// below steps over it (pc += 4, x0 = 0) when no debugger is attached. That is
++// what makes "no debugger" a clean NO instead of a crash.
++
++static _Atomic(bool) g_expecting_jit_trap;
++static _Atomic(bool) g_jit_selftest_active;
++static sigjmp_buf g_jit_selftest_jmp;
++static struct sigaction g_prev_sigtrap;
++static struct sigaction g_prev_sigbus;
++static bool g_jit_guard_installed;
++
++// Only present when libish was built with -Djit=true. Weak so a build without
++// the translator still links.
++extern void ish_jit_install_region(void *rx, void *rw, size_t bytes)
++    __attribute__((weak_import));
++
++#if defined(__aarch64__)
++__attribute__((naked)) static void *ish_brk_get_jit_mapping(void *addr, size_t len) {
++    __asm__ volatile("mov x16, #1\n\tbrk #0xf00d\n\tret");
++}
++__attribute__((naked)) static void ish_brk_jit_detach(void) {
++    __asm__ volatile("mov x16, #0\n\tbrk #0xf00d\n\tret");
++}
++__attribute__((naked)) static uint64_t ish_brk_probe(void) {
++    __asm__ volatile("brk #0x69\n\tret");
++}
++#endif
++
++static void ish_jit_trap_handler(int sig, siginfo_t *info, void *uap) {
++    // A bad region must fail the self-test, not kill the app at launch.
++    if (atomic_load(&g_jit_selftest_active)) {
++        atomic_store(&g_jit_selftest_active, false);
++        siglongjmp(g_jit_selftest_jmp, 1);
++    }
++#if defined(__aarch64__)
++    if (atomic_load(&g_expecting_jit_trap)) {
++        atomic_store(&g_expecting_jit_trap, false);
++        ucontext_t *uc = (ucontext_t *)uap;
++        uc->uc_mcontext->__ss.__pc += 4;
++        uc->uc_mcontext->__ss.__x[0] = 0;
++        return;
++    }
++#endif
++    struct sigaction *prev = (sig == SIGTRAP) ? &g_prev_sigtrap : &g_prev_sigbus;
++    sigaction(sig, prev, NULL);
++    raise(sig);
++}
++
++static void ish_jit_install_guard(void) {
++    if (g_jit_guard_installed) return;
++    g_jit_guard_installed = true;
++    struct sigaction sa;
++    memset(&sa, 0, sizeof(sa));
++    sa.sa_flags = SA_SIGINFO;
++    sa.sa_sigaction = ish_jit_trap_handler;
++    sigemptyset(&sa.sa_mask);
++    sigaction(SIGTRAP, &sa, &g_prev_sigtrap);
++    sigaction(SIGBUS, &sa, &g_prev_sigbus);
++}
++
++static uint64_t ish_jit_probe_serviced(void) {
++#if defined(__aarch64__)
++    ish_jit_install_guard();
++    atomic_store(&g_expecting_jit_trap, true);
++    uint64_t v = ish_brk_probe();
++    atomic_store(&g_expecting_jit_trap, false);
++    return v;
++#else
++    return 0;
++#endif
++}
++
++// Install a prepared region into libish. Returns NO (with a reason) when the
++// device offers no route; the caller must treat that as "run gadgets".
++static BOOL ish_ios_install_jit_region(size_t bytes, NSString **reason) {
++#if !defined(__aarch64__)
++    if (reason) *reason = @"JIT substrate requires arm64";
++    return NO;
++#else
++    if (ish_jit_install_region == NULL) {
++        if (reason) *reason = @"libish was built without -Djit=true";
++        return NO;
++    }
++    if (bytes < (16u << 20)) bytes = 16u << 20;
++    if (bytes > (120u << 20)) bytes = 120u << 20;
++
++    if (ish_jit_probe_serviced() == 0) {
++        if (reason) *reason = @"no debugger is servicing JIT traps (StikDebug not attached)";
++        return NO;
++    }
++
++    void *rx = NULL;
++    for (int attempt = 0; attempt < 3 && rx == NULL; attempt++) {
++        atomic_store(&g_expecting_jit_trap, true);
++        rx = ish_brk_get_jit_mapping(NULL, bytes);
++        atomic_store(&g_expecting_jit_trap, false);
++        if (rx == NULL) usleep(50 * 1000);
++    }
++    if (rx == NULL) {
++        if (reason) *reason = @"debugger did not return an executable region";
++        return NO;
++    }
++
++    vm_address_t rw = 0;
++    vm_prot_t cur = VM_PROT_NONE, max = VM_PROT_NONE;
++    kern_return_t kr = vm_remap(mach_task_self(), &rw, (vm_size_t)bytes, 0,
++                                VM_FLAGS_ANYWHERE, mach_task_self(),
++                                (vm_address_t)rx, /*copy=*/FALSE,
++                                &cur, &max, VM_INHERIT_NONE);
++    if (kr != KERN_SUCCESS) {
++        if (reason) *reason = [NSString stringWithFormat:@"vm_remap failed (%d)", (int)kr];
++        ish_brk_jit_detach();
++        return NO;
++    }
++    vm_protect(mach_task_self(), rw, (vm_size_t)bytes, FALSE, VM_PROT_READ | VM_PROT_WRITE);
++
++    // Decisive check: a region can be returned, and the alias can succeed, while
++    // the pages were never actually prepared. Write "mov w0,#42; ret" through
++    // the RW alias and CALL it through RX. Anything but 42 means no JIT.
++    uint32_t code[2] = {0x52800540u, 0xD65F03C0u};   // mov w0, #42 ; ret
++    memcpy((void *)rw, code, sizeof(code));
++    sys_icache_invalidate((void *)rx, sizeof(code));
++    int (*fn)(void) = (int (*)(void))rx;
++    int answer = -1;
++    // Arm the guard BEFORE the jump buffer is live can't work — setjmp must
++    // return first, so the active flag is raised inside the zero branch, i.e.
++    // immediately before the call, with the buffer already valid.
++    if (sigsetjmp(g_jit_selftest_jmp, 1) == 0) {
++        atomic_store(&g_jit_selftest_active, true);
++        answer = fn();
++        atomic_store(&g_jit_selftest_active, false);
++    } else {
++        atomic_store(&g_jit_selftest_active, false);
++    }
++    if (answer != 42) {
++        if (reason) *reason = [NSString stringWithFormat:@"JIT self-test returned %d", answer];
++        ish_brk_jit_detach();
++        return NO;
++    }
++
++    ish_jit_install_region(rx, (void *)rw, bytes);
++    ish_brk_jit_detach();
++    NSLog(@"[JIT] installed %zu MiB prepared region rx=%p rw=%p", bytes >> 20, rx, (void *)rw);
++    return YES;
++#endif
++}
++
+ @interface ISHKernel()
+ - (void)handleCommandOutputInternal:(NSString *)output;
+ @end
+@@ -699,6 +868,17 @@ static void handle_process_exit(struct task *task, int code) {
+     // 0. Install JIT crash recovery handler (must be before any JIT code runs)
+     install_jit_crash_handler();
+ 
++    // [T-ios-jit] Runtime JIT switch, applied before the first translated
++    // block. Default OFF: on a device with no executable-memory route the
++    // translator falls back to gadgets anyway, but keeping ISH_JIT=0 makes
++    // that explicit and skips a pointless mapping attempt.
++    NSString *accelMode = [[NSUserDefaults standardUserDefaults] stringForKey:@"agent.linux.acceleration.mode"];
++    BOOL jitPref = [accelMode isEqualToString:@"jit"];
++    setenv("ISH_JIT", jitPref ? "1" : "0", 1);
++    if (jitPref) {
++        [ISHKernel installJITRegionIfEnabled];
++    }
++
+     // [T-ish-anon-cap-dynamic] Derive the guest anonymous-memory cap from what
+     // THIS device can actually spare, instead of one compile-time number that
+     // is decorative on big phones and useless on small ones. os_proc_
+@@ -2379,3 +2559,31 @@ void ish_cpu_top_start(void) {
+ }
+ 
+ @end
++
++
++#pragma mark - JIT substrate (public)
++
++@implementation ISHKernel (JITSubstrate)
++
+++ (BOOL)jitDebuggerAttached {
++#if defined(__aarch64__)
++    return ish_jit_probe_serviced() != 0;
++#else
++    return NO;
++#endif
++}
++
+++ (BOOL)installJITRegionIfEnabled {
++    NSString *mode = [[NSUserDefaults standardUserDefaults] stringForKey:@"agent.linux.acceleration.mode"];
++    if (![mode isEqualToString:@"jit"]) {
++        return NO;
++    }
++    NSInteger mb = [[NSUserDefaults standardUserDefaults] integerForKey:@"agent.jit.regionMB"];
++    if (mb < 16 || mb > 96) mb = 32;
++    NSString *reason = nil;
++    BOOL ok = ish_ios_install_jit_region((size_t)mb << 20, &reason);
++    if (!ok) NSLog(@"[JIT] region not installed: %@", reason);
++    return ok;
++}
++
++@end
+diff --git a/src/ios/iSH/ISHShellExecutor.h b/src/ios/iSH/ISHShellExecutor.h
+index 99fb0a1..66acd47 100644
+--- a/src/ios/iSH/ISHShellExecutor.h
++++ b/src/ios/iSH/ISHShellExecutor.h
+@@ -44,6 +44,25 @@ typedef NS_ENUM(NSInteger, ISHShellExecutorError) {
+ /// @param isStdErr YES if from stderr, NO if from stdout
+ typedef void (^ISHShellLineCallback)(NSString *line, BOOL isStdErr);
+ 
++/// Partial-line callback: called for each `\r`-terminated segment.
++///
++/// Tools that draw a progress bar (curl, wget, pip, yt-dlp) do it by writing
++/// "\r<status>" and returning the cursor to column 0 without ever emitting a
++/// newline. Splitting on "\n" alone therefore produced no callback at all
++/// until the command finished — the UI showed a single "Executing…" row for
++/// the whole download and users concluded the app had hung.
++///
++/// `partial` is the current text of the line being overwritten. It is NOT
++/// final: the next call supersedes it. Callers should coalesce (the UI only
++/// needs the latest one) and must not append it to the transcript.
++typedef void (^ISHShellPartialCallback)(NSString *partial, BOOL isStdErr);
++
++/// Throttle for ISHShellPartialCallback dispatches. curl can emit a progress
++/// update per read() chunk; one main-queue block per chunk starves everything
++/// else (the same failure mode documented for line callbacks). 12 Hz keeps a
++/// progress bar visibly smooth without flooding the main queue.
++static const NSTimeInterval ISHShellPartialDispatchInterval = 1.0 / 12.0;
++
+ /// Completion callback block: called when process exits
+ /// @param result Execution result containing exit code and outputs
+ typedef void (^ISHShellCompletionCallback)(ISHShellExecutionResult *result);
+@@ -101,6 +120,17 @@ typedef void (^ISHShellCompletionCallback)(ISHShellExecutionResult *result);
+             lineCallback:(nullable ISHShellLineCallback)lineCallback
+               completion:(nullable ISHShellCompletionCallback)completion;
+ 
++/// Same as above plus a `\r`-aware partial callback (progress-bar support).
++/// `partialCallback` may be nil; behaviour is then identical to the old call.
+++ (int)executeExecutable:(NSString *)executable
++               arguments:(nullable NSArray<NSString *> *)arguments
++             environment:(nullable NSDictionary<NSString *, NSString *> *)environment
++               stdinData:(nullable NSData *)stdinData
++               fsContext:(uint64_t)fsContext
++            lineCallback:(nullable ISHShellLineCallback)lineCallback
++         partialCallback:(nullable ISHShellPartialCallback)partialCallback
++              completion:(nullable ISHShellCompletionCallback)completion;
++
+ /// Execute a shell command and wait synchronously for completion
+ /// @param command Shell command to execute
+ /// @param timeout Maximum wait time in seconds (0 = no timeout)
+diff --git a/src/ios/iSH/ISHShellExecutor.m b/src/ios/iSH/ISHShellExecutor.m
+index 4e4b7be..ab77d94 100644
+--- a/src/ios/iSH/ISHShellExecutor.m
++++ b/src/ios/iSH/ISHShellExecutor.m
+@@ -67,6 +67,15 @@ static const NSTimeInterval ISHShellExecutorStaleContextAge = 7200.0; // 2h
+ @property (nonatomic) int guestPid;
+ @property (nonatomic) NSDate *startTime;
+ @property (nonatomic, copy) ISHShellLineCallback lineCallback;
++/// `\r`-terminated progress segments. nil = old behaviour (no partials).
++@property (nonatomic, copy) ISHShellPartialCallback partialCallback;
++/// Last time a partial was dispatched, for ISHShellPartialDispatchInterval.
++@property (nonatomic) NSTimeInterval lastPartialDispatch;
++/// Coalescing state: only the newest partial matters, so a burst of updates
++/// collapses into one main-queue delivery per interval.
++@property (nonatomic, copy) NSString *pendingPartial;
++@property (nonatomic) BOOL pendingPartialIsStdErr;
++@property (nonatomic) BOOL partialScheduled;
+ @property (nonatomic, copy) ISHShellCompletionCallback completion;
+ @property (nonatomic) NSMutableString *stdoutBuffer;
+ @property (nonatomic) NSMutableString *stderrBuffer;
+@@ -338,6 +347,24 @@ static int32_t _sweptContexts = 0;
+                fsContext:(uint64_t)fsContext
+             lineCallback:(ISHShellLineCallback)lineCallback
+               completion:(ISHShellCompletionCallback)completion {
++    return [self executeExecutable:executable
++                         arguments:arguments
++                       environment:environment
++                         stdinData:stdinData
++                         fsContext:fsContext
++                      lineCallback:lineCallback
++                   partialCallback:nil
++                        completion:completion];
++}
++
+++ (int)executeExecutable:(NSString *)executable
++               arguments:(NSArray<NSString *> *)arguments
++             environment:(NSDictionary<NSString *, NSString *> *)environment
++               stdinData:(NSData *)stdinData
++               fsContext:(uint64_t)fsContext
++            lineCallback:(ISHShellLineCallback)lineCallback
++         partialCallback:(ISHShellPartialCallback)partialCallback
++              completion:(ISHShellCompletionCallback)completion {
+ 
+     // Bail out if the iSH kernel hasn't booted yet. become_new_init_child()
+     // calls pid_get_task(1) and then assert(init != NULL); on a non-booted
+@@ -351,6 +378,7 @@ static int32_t _sweptContexts = 0;
+ 
+     ISHShellExecutionContext *ctx = [[ISHShellExecutionContext alloc] init];
+     ctx.lineCallback = lineCallback;
++    ctx.partialCallback = partialCallback;
+     ctx.completion = completion;
+     ctx.startTime = [NSDate date];
+ 
+@@ -1186,34 +1214,94 @@ static BOOL ISHTaskIsDescendantOf(struct task *t, pid_t_ rootPid) {
+     }
+ }
+ 
++/// Coalesced delivery of a `\r` progress segment.
++///
++/// A download can emit dozens of updates per second; one main-queue block per
++/// update is exactly the starvation pattern the line callback comment warns
++/// about. Only the newest text is kept, and at most one delivery is scheduled
++/// per ISHShellPartialDispatchInterval.
++static void ISHDeliverPartial(ISHShellExecutionContext *ctx, NSString *text, BOOL isStdErr) {
++    if (ctx.partialCallback == nil) return;
++    @synchronized (ctx) {
++        ctx.pendingPartial = text;
++        ctx.pendingPartialIsStdErr = isStdErr;
++        if (ctx.partialScheduled) return;
++        ctx.partialScheduled = YES;
++        NSTimeInterval elapsed = CFAbsoluteTimeGetCurrent() - ctx.lastPartialDispatch;
++        NSTimeInterval wait = MAX(0, ISHShellPartialDispatchInterval - elapsed);
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)),
++                       dispatch_get_main_queue(), ^{
++            NSString *payload = nil;
++            BOOL payloadErr = NO;
++            @synchronized (ctx) {
++                payload = ctx.pendingPartial;
++                payloadErr = ctx.pendingPartialIsStdErr;
++                ctx.pendingPartial = nil;
++                ctx.partialScheduled = NO;
++                ctx.lastPartialDispatch = CFAbsoluteTimeGetCurrent();
++            }
++            if (payload.length > 0) ctx.partialCallback(payload, payloadErr);
++        });
++    }
++}
++
+ + (void)processLines:(NSMutableString *)lineBuffer
+              context:(ISHShellExecutionContext *)ctx
+         outputBuffer:(NSMutableString *)outputBuffer
+             isStdErr:(BOOL)isStdErr {
+ 
++    // [T-shell-progress-cr] Split on BOTH separators.
++    //
++    // Progress bars (curl, wget, pip, yt-dlp) write "\r<status>" and never a
++    // newline, so the old "\n"-only loop held the entire download in
++    // lineBuffer and emitted nothing until exit. Output bytes are preserved:
++    // a partial segment is appended to outputBuffer followed by "\r", which
++    // is exactly what the old code accumulated, and sanitizeTerminalOutput
++    // still folds it the same way. CRLF is consumed as one terminator so no
++    // spurious empty line is produced.
+     while (YES) {
+-        NSRange newlineRange = [lineBuffer rangeOfString:@"\n"];
+-        if (newlineRange.location == NSNotFound) {
+-            break;
+-        }
+-
+-        // Extract line without newline
+-        NSString *line = [lineBuffer substringToIndex:newlineRange.location];
+-
+-        // Remove processed line from buffer
+-        [lineBuffer deleteCharactersInRange:NSMakeRange(0, newlineRange.location + 1)];
+-
+-        // Add to output buffer
+-        @synchronized(outputBuffer) {
+-            [outputBuffer appendString:line];
+-            [outputBuffer appendString:@"\n"];
+-        }
++        NSRange nl = [lineBuffer rangeOfString:@"\n"];
++        NSRange cr = [lineBuffer rangeOfString:@"\r"];
++        if (nl.location == NSNotFound && cr.location == NSNotFound) break;
++
++        BOOL atCR = (cr.location != NSNotFound) &&
++                    (nl.location == NSNotFound || cr.location < nl.location);
++        NSUInteger cut = atCR ? cr.location : nl.location;
++        NSString *segment = [lineBuffer substringToIndex:cut];
++
++        if (atCR) {
++            BOOL crlf = (cut + 1 < lineBuffer.length) &&
++                        ([lineBuffer characterAtIndex:cut + 1] == '\n');
++            [lineBuffer deleteCharactersInRange:NSMakeRange(0, cut + (crlf ? 2 : 1))];
++
++            @synchronized(outputBuffer) {
++                [outputBuffer appendString:segment];
++                [outputBuffer appendString:crlf ? @"\r\n" : @"\r"];
++            }
+ 
+-        // Call line callback
+-        if (ctx.lineCallback) {
+-            dispatch_async(dispatch_get_main_queue(), ^{
+-                ctx.lineCallback(line, isStdErr);
+-            });
++            if (crlf) {
++                // A CRLF-terminated segment is a real line, not a progress
++                // update (Windows-style output, or a progress bar's final
++                // newline). Hand it to the line callback like any other line.
++                if (ctx.lineCallback) {
++                    dispatch_async(dispatch_get_main_queue(), ^{
++                        ctx.lineCallback(segment, isStdErr);
++                    });
++                }
++            } else {
++                ISHDeliverPartial(ctx, segment, isStdErr);
++            }
++        } else {
++            [lineBuffer deleteCharactersInRange:NSMakeRange(0, cut + 1)];
++            @synchronized(outputBuffer) {
++                [outputBuffer appendString:segment];
++                [outputBuffer appendString:@"\n"];
++            }
++            if (ctx.lineCallback) {
++                dispatch_async(dispatch_get_main_queue(), ^{
++                    ctx.lineCallback(segment, isStdErr);
++                });
++            }
+         }
+     }
+ }
