@@ -20,9 +20,9 @@ jobs:
 
       # The feature patch is generated against the 1.14 baseline (b4c0661d),
       # which is the `1.14` tag. main is already 1.15, so pin the clone.
-      - name: Clone OpenMinis 1.14
+      - name: Clone OpenMinis 1.15
         run: |
-          git clone --depth 1 --branch 1.14 https://github.com/OpenMinis/OpenMinis.git app
+          git clone --depth 1 --branch 1.15 https://github.com/OpenMinis/OpenMinis.git app
           cd app
           git log --oneline -1
 
