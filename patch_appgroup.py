@@ -4,15 +4,19 @@
 `containerURL(forSecurityApplicationGroupIdentifier:)` returns nil when the
 entitlement is absent or not provisioned (AltStore/SideStore with a free
 account, or a re-signed IPA that lost `com.apple.security.application-groups`).
-Three call sites force-unwrapped it, which is a Swift trap at launch:
+Two call sites force-unwrapped it, which is a Swift trap at launch:
 
-  AIChatViewModel.minisAppGroupRoot  (RequestBudget.swift:273)
-  AIChatViewModel.minisConfigRoot    (RequestBudget.swift:282)
-  MinisApp.migrateSharedDirToAppGroup (MinisApp.swift:1165)
+  AIChatViewModel.minisAppGroupRoot  (AIChatViewModel+RequestBudget.swift)
+  AIChatViewModel.minisConfigRoot    (AIChatViewModel+RequestBudget.swift)
+  MinisApp.migrateSharedDirToAppGroup (MinisApp.swift)
 
 The first two are on the launch path (SoulStore.refreshCache -> ...), so the
 app died before the first frame. Fall back to the app's own Application Support
 directory: FileProvider visibility is lost, everything else works.
+
+1.15 (6eda5523) kept the same two shapes, so the rewrite below is unchanged;
+it is idempotent, which lets the same script run before and after a partial
+manual back-port.
 """
 import pathlib
 import sys
@@ -27,16 +31,24 @@ old = """FileManager.default.containerURL(
 new = """(FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
         ) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])"""
-assert old in s, "app-group getter not found"
-s = s.replace(old, new)
-budget.write_text(s)
+if new in s:
+    print("app-group getter already has a fallback")
+elif old in s:
+    s = s.replace(old, new)
+    budget.write_text(s)
+else:
+    sys.exit("app-group getter not found (checked 1.15 shape)")
 
 apps = root / "src/ios/MinisApp.swift"
 s = apps.read_text()
 old = 'let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.openminis.app")!'
 new = 'guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.openminis.app") else { return }'
-assert old in s, "MinisApp force unwrap not found"
-s = s.replace(old, new)
-apps.write_text(s)
+if new in s:
+    print("migrateSharedDirToAppGroup already guards the container")
+elif old in s:
+    s = s.replace(old, new)
+    apps.write_text(s)
+else:
+    sys.exit("MinisApp force unwrap not found (checked 1.15 shape)")
 
 print("patched app-group fallback in", root)

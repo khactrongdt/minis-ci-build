@@ -18,14 +18,21 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version || true
           xcrun -sdk iphoneos metal --version || true
 
-      - name: Clone OpenMinis
+      # The feature patch is generated against the 1.14 baseline (b4c0661d),
+      # which is the `1.14` tag. main is already 1.15, so pin the clone.
+      - name: Clone OpenMinis 1.14
         run: |
-          git clone --depth 1 https://github.com/OpenMinis/OpenMinis.git app
+          git clone --depth 1 --branch 1.14 https://github.com/OpenMinis/OpenMinis.git app
+          cd app
+          git log --oneline -1
 
       - name: Apply feature patch
         run: |
           cd app
           git apply --3way "$GITHUB_WORKSPACE/feature.patch" || git apply "$GITHUB_WORKSPACE/feature.patch"
+          git status --short | head -20
+          echo "== version check =="
+          grep -m2 'MARKETING_VERSION\|CURRENT_PROJECT_VERSION' src/ios/Minis.xcodeproj/project.pbxproj
 
       - name: Patch App Group fallback
         run: python3 patch_appgroup.py app
