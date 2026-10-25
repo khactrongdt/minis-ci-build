@@ -97,6 +97,26 @@ jobs:
           zip -qry Minis-unsigned.ipa Payload
           ls -lh Minis-unsigned.ipa
 
+
+      - name: Symbolicate known crash offsets
+        run: |
+          DSYM=$(find build/Minis.xcarchive/dSYMs -path '*DWARF/Minis' | head -1)
+          echo "dSYM=$DSYM"
+          uuid=$(dwarfdump --uuid "$DSYM" | head -1)
+          echo "$uuid"
+          for off in 4862464 14117828 1996576 2040808; do
+            addr=$(printf '0x%X' $((0x100000000 + off)))
+            echo "== offset $off -> $addr"
+            xcrun atos -arch arm64 -o "$DSYM" -l 0x100000000 "$addr" || true
+          done
+
+      - name: Upload dSYMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-dSYMs
+          path: build/Minis.xcarchive/dSYMs
+          if-no-files-found: warn
+
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
