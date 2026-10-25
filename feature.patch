@@ -361025,7 +361025,7 @@ index ac78164..ad0aea4 100644
          .alert(AppLocalized("Context Near Capacity"), isPresented: Binding(get: { vm.showCompactBeforeSendPrompt }, set: { vm.showCompactBeforeSendPrompt = $0 })) {
              Button(AppLocalized("Compact & Send")) {
 diff --git a/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift b/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
-index 4a766a2..44c9c16 100644
+index 4a766a2..f6c7565 100644
 --- a/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
 +++ b/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
 @@ -122,15 +122,15 @@ struct ChatSendButton: View {
@@ -361042,8 +361042,8 @@ index 4a766a2..44c9c16 100644
                  }
 -                .accessibilityLabel(Text("Add to queue", comment: "VoiceOver label for the send button while a reply is generating"))
 -                .accessibilityHint(Text("Queues this message to send after the current reply finishes", comment: "VoiceOver hint for the queue button"))
-+                .accessibilityLabel(Text(AppLocalized("Add to queue"), comment: "VoiceOver label for the send button while a reply is generating"))
-+                .accessibilityHint(Text(AppLocalized("Queues this message to send after the current reply finishes"), comment: "VoiceOver hint for the queue button"))
++                .accessibilityLabel(Text(LKey(AppLocalized("Add to queue")), comment: "VoiceOver label for the send button while a reply is generating"))
++                .accessibilityHint(Text(LKey(AppLocalized("Queues this message to send after the current reply finishes")), comment: "VoiceOver hint for the queue button"))
              } else if isBusy && !canSend {
                  // Stop. When only a sub agent is running, cancelling stops it
                  // rather than a (non-existent) reply — vm.cancel() covers both,
@@ -362132,7 +362132,7 @@ index 3414ebb..c1d1f42 100644
                      }
                      .foregroundStyle(.white)
 diff --git a/src/ios/Views/Chat/ChatShareSelectionView.swift b/src/ios/Views/Chat/ChatShareSelectionView.swift
-index f5d8c7d..041852c 100644
+index f5d8c7d..2c39f8e 100644
 --- a/src/ios/Views/Chat/ChatShareSelectionView.swift
 +++ b/src/ios/Views/Chat/ChatShareSelectionView.swift
 @@ -210,12 +210,12 @@ struct ChatShareSelectionView: View {
@@ -362150,15 +362150,6 @@ index f5d8c7d..041852c 100644
                  }
              }
              .background(GeometryReader { g in
-@@ -274,7 +274,7 @@ struct ChatShareSelectionView: View {
-                     Button {
-                         selectAllBelow()
-                     } label: {
--                        floatingLabel(AppLocalized("Select Below"), systemImage: "arrow.down.to.line")
-+                        floatingLabel(LKey("Select Below"), systemImage: "arrow.down.to.line")
-                     }
-                     .modifier(ChatShareFloatingButtonSurface())
-                     if request.foldedCells != nil {
 @@ -302,7 +302,7 @@ struct ChatShareSelectionView: View {
                          Button {
                              selection = []
@@ -365596,24 +365587,9 @@ index f660e20..e3a93cc 100644
              // [T-ipad-sheet-keyboard-crash] `.immediately`, NOT `.interactively`.
              // Field crash, iPadOS 27.0 (iPad13,4, 1.15 build 5): editing Context
 diff --git a/src/ios/Views/Providers/ProviderInstancesView.swift b/src/ios/Views/Providers/ProviderInstancesView.swift
-index 303ec9b..598fd0b 100644
+index 303ec9b..53699a6 100644
 --- a/src/ios/Views/Providers/ProviderInstancesView.swift
 +++ b/src/ios/Views/Providers/ProviderInstancesView.swift
-@@ -52,12 +52,12 @@ struct ProviderInstancesView: View {
-                                 Button(role: .destructive) {
-                                     pendingDeleteInstance = instance
-                                 } label: {
--                                    Label("Delete", systemImage: "trash")
-+                                    Label(LKey("Delete"), systemImage: "trash")
-                                 }
-                                 Button {
-                                     editingInstanceId = instance.id
-                                 } label: {
--                                    Label("Edit", systemImage: "pencil")
-+                                    Label(LKey("Edit"), systemImage: "pencil")
-                                 }
-                                 .tint(.blue)
-                             }
 @@ -75,13 +75,13 @@ struct ProviderInstancesView: View {
              // + a "disable this voice row" toggle).
              let shadows = store.shadowVoiceProviders()
@@ -365715,7 +365691,7 @@ index 303ec9b..598fd0b 100644
                      .foregroundStyle(.secondary)
                      .padding(.horizontal, 6)
 diff --git a/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift b/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
-index b74df2e..47eb135 100644
+index b74df2e..6ff8620 100644
 --- a/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
 +++ b/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
 @@ -26,7 +26,7 @@ struct ShadowVoiceProviderDetailView: View {
@@ -365759,7 +365735,7 @@ index b74df2e..47eb135 100644
                      ForEach(tts) { entry in
                          modelRow(entry, systemImage: "speaker.wave.2.fill", color: .green)
                      }
-@@ -72,10 +72,10 @@ struct ShadowVoiceProviderDetailView: View {
+@@ -72,14 +72,14 @@ struct ShadowVoiceProviderDetailView: View {
                      get: { !store.isVoiceShadowDisabled(instanceId) },
                      set: { store.setVoiceShadowDisabled(!$0, for: instanceId) }
                  )) {
@@ -365772,6 +365748,11 @@ index b74df2e..47eb135 100644
                       comment: "Shadow voice toggle note")
              }
          }
+-        .navigationTitle(shadow?.displayName ?? instance?.label ?? AppLocalized("Voice Service"))
++        .navigationTitle(LKey(shadow?.displayName ?? instance?.label ?? AppLocalized("Voice Service")))
+         .navigationBarTitleDisplayMode(.inline)
+         .sheet(item: $quickTestEntry) { entry in
+             // [T-quicktest-stale-session] Fresh identity per model — see
 @@ -93,10 +93,9 @@ struct ShadowVoiceProviderDetailView: View {
  
      private func styledIcon(_ systemName: String, color: Color) -> some View {
