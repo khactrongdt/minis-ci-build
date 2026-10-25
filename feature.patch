@@ -2318,6 +2318,36 @@ index 1378a0c..6abbe85 100644
          var evicted = 0
          var snapshotsWritten = 0
  
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+RequestBudget.swift b/src/ios/Agent/Chat/AIChatViewModel+RequestBudget.swift
+index a3caa20..e6e8545 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+RequestBudget.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+RequestBudget.swift
+@@ -419,18 +419,19 @@ extension AIChatViewModel {
+     /// FileProvider extension. Keep ONLY user-facing subdirs (shared, skills,
+     /// memory) here — anything else leaks into "On My iPhone → Minis".
+     nonisolated static var minisAppGroupRoot: URL {
+-        FileManager.default.containerURL(
+-            forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
+-        )!.appendingPathComponent("MinisFileProvider", isDirectory: true)
++        // `SharedContainerStore.containerURLOrFallback` never traps: a re-signed
++        // install on iOS 27 can't resolve `group.com.openminis.app` and the old
++        // `!` here was the second force-unwrap of that nil (crash fix, build 5).
++        SharedContainerStore.containerURLOrFallback
++            .appendingPathComponent("MinisFileProvider", isDirectory: true)
+     }
+ 
+     /// App Group subdirectory for private metadata that must NOT be exposed
+     /// to iOS Files (mounted-folders.json, FileProvider extension logs, etc).
+     /// Sibling of `minisAppGroupRoot` inside the same App Group container.
+     nonisolated static var minisConfigRoot: URL {
+-        let url = FileManager.default.containerURL(
+-            forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID
+-        )!.appendingPathComponent("MinisConfig", isDirectory: true)
++        let url = SharedContainerStore.containerURLOrFallback
++            .appendingPathComponent("MinisConfig", isDirectory: true)
+         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+         return url
+     }
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift b/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
 index 7785a70..5878d33 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
@@ -3320,6 +3350,30 @@ index b202689..c75c137 100644
                          .font(.caption.bold())
                  }
                  .padding(.horizontal, 6)
+diff --git a/src/ios/FileProvider/FileProviderExtension.swift b/src/ios/FileProvider/FileProviderExtension.swift
+index 6577ca4..7cd646c 100644
+--- a/src/ios/FileProvider/FileProviderExtension.swift
++++ b/src/ios/FileProvider/FileProviderExtension.swift
+@@ -13,11 +13,16 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
+ 
+     /// Root directory for all FileProvider-visible files in the App Group container.
+     static var providerRoot: URL {
+-        let container = FileManager.default.containerURL(
++        let fm = FileManager.default
++        // Same trap as the main app's launch path (build 4 SIGTRAP): the group
++        // lookup returns nil on installs without a valid `application-identifier`
++        // (ldid / TrollStore re-sign, iOS 27). Falling back keeps the extension
++        // alive with an empty root instead of crashing it on init.
++        let container = fm.containerURL(
+             forSecurityApplicationGroupIdentifier: "group.com.openminis.app"
+-        )!
++        ) ?? fm.temporaryDirectory
+         let url = container.appendingPathComponent("MinisFileProvider", isDirectory: true)
+-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
++        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+         return url
+     }
+ 
 diff --git a/src/ios/Info.plist b/src/ios/Info.plist
 index 7ff1241..15adfb0 100644
 --- a/src/ios/Info.plist
@@ -354407,6 +354461,33 @@ index b338001..dca7a8f 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.MinisTestHost;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SDKROOT = iphoneos;
+diff --git a/src/ios/MinisApp.swift b/src/ios/MinisApp.swift
+index 41cd9e9..75e7d9e 100644
+--- a/src/ios/MinisApp.swift
++++ b/src/ios/MinisApp.swift
+@@ -1177,8 +1177,20 @@ struct MinisApp: App {
+     /// 4. Old App Group MinisShared/ → App Group MinisFileProvider/shared/
+     private static func migrateSharedDirToAppGroup() {
+         let fm = FileManager.default
+-        let library = fm.urls(for: .libraryDirectory, in: .userDomainMask).first!
+-        let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.openminis.app")!
++        // Crash fix (SIGTRAP at launch, build 4): this used to be
++        //     let library = ...first!
++        //     let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.openminis.app")!
++        // `containerURL(...)` returns nil whenever the running install isn't
++        // entitled to the group — e.g. an ldid/TrollStore re-sign has no
++        // `application-identifier`, and iOS 27 refuses the lookup. The force
++        // unwrap then trapped on the main thread while the first frame was
++        // still being committed, i.e. "app crashes right after launch".
++        // The migration is best-effort, so skip it instead of trapping.
++        guard let library = fm.urls(for: .libraryDirectory, in: .userDomainMask).first,
++              let container = fm.containerURL(forSecurityApplicationGroupIdentifier: SharedContainerStore.appGroupID) else {
++            lifecycleLog.info("[FileProvider] skip shared-dir migration — App Group container unavailable on this install")
++            return
++        }
+ 
+         let migrations: [(source: URL, dest: URL, label: String)] = [
+             // Legacy Library/MinisChat/shared → new shared
 diff --git a/src/ios/MinisTests/Standalone/AlwaysOnModeTests.swift b/src/ios/MinisTests/Standalone/AlwaysOnModeTests.swift
 index cdb8e57..d0e590f 100644
 --- a/src/ios/MinisTests/Standalone/AlwaysOnModeTests.swift
@@ -360638,6 +360719,45 @@ index eb77b36..50856b1 100644
 +        keys = EnvVarDisabled.keys
 +    }
 +}
+diff --git a/src/ios/Shared/SharedContainerStore.swift b/src/ios/Shared/SharedContainerStore.swift
+index f9cf77a..d77cefc 100644
+--- a/src/ios/Shared/SharedContainerStore.swift
++++ b/src/ios/Shared/SharedContainerStore.swift
+@@ -7,6 +7,34 @@ enum SharedContainerStore {
+ 
+     private static let pendingShareKey = "pendingShare"
+ 
++    /// The App Group container, or nil when this install can't resolve it.
++    ///
++    /// `containerURL(forSecurityApplicationGroupIdentifier:)` is documented to
++    /// return nil when the app isn't entitled to the group. Re-signed installs
++    /// (ldid / TrollStore) have no `application-identifier`, so on iOS 27 the
++    /// container manager refuses the lookup and this returns nil. It used to be
++    /// force-unwrapped at launch, which trapped with "Unexpectedly found nil
++    /// while unwrapping an Optional value" (SIGTRAP, EXC_BREAKPOINT) before the
++    /// first frame was drawn. Ask for the optional, or use the fallback below.
++    static var containerURL: URL? {
++        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
++    }
++
++    /// App Group container, or a plain sandbox directory when the group is
++    /// unavailable. Only the previously-crashing case takes the fallback, so
++    /// nothing changes on a correctly entitled install; a launch without the
++    /// group keeps its files inside the app sandbox (invisible to Files / the
++    /// FileProvider extension) instead of dying at launch.
++    static var containerURLOrFallback: URL {
++        if let url = containerURL { return url }
++        let fm = FileManager.default
++        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
++            ?? fm.temporaryDirectory
++        let url = base.appendingPathComponent("MinisAppGroupFallback", isDirectory: true)
++        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
++        return url
++    }
++
+     static var sharedDefaults: UserDefaults? {
+         UserDefaults(suiteName: appGroupID)
+     }
 diff --git a/src/ios/Views/Alarms/AlarmListView.swift b/src/ios/Views/Alarms/AlarmListView.swift
 index 2e01b3f..98c53c1 100644
 --- a/src/ios/Views/Alarms/AlarmListView.swift
