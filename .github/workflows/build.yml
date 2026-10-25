@@ -1,0 +1,72 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          ls /Applications | grep -i Xcode || true
+          xcrun --sdk iphoneos --show-sdk-version || true
+
+      - name: Clone OpenMinis
+        run: |
+          git clone --depth 1 https://github.com/OpenMinis/OpenMinis.git app
+          ls app
+          ls app/src/ios | head
+
+      - name: Clone iSH ARM64 with submodules
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/OpenMinis/ish-arm64.git app/deps/ish
+          ls app/deps/ish | head
+          ls app/deps/ish/deps || true
+
+      - name: Build iSH static libraries
+        run: |
+          brew install meson ninja llvm || true
+          cd app
+          chmod +x deps/build_ish.sh
+          ISH_JIT=1 ./deps/build_ish.sh release
+          ls -lh deps/libs || true
+        env:
+          ISH_JIT: "1"
+
+      - name: Build Minis app
+        run: |
+          cd app
+          xcodebuild -list -project src/ios/Minis.xcodeproj
+          xcodebuild \
+            -project src/ios/Minis.xcodeproj \
+            -scheme Minis \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/../build/Minis.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p out/Payload
+          APP=$(find build/Minis.xcarchive/Products/Applications -maxdepth 1 -name '*.app' | head -1)
+          echo "app=$APP"
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry Minis-unsigned.ipa Payload
+          ls -lh Minis-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-unsigned-ipa
+          path: out/Minis-unsigned.ipa
+          if-no-files-found: error
