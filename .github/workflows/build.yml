@@ -38,6 +38,16 @@ jobs:
       - name: Patch App Group fallback
         run: python3 patch_appgroup.py app
 
+      # A cache *restore* (not a hit) brings deps/lame-3.100 etc. back with the
+      # modes git checked them out with (0644), so ./configure dies with
+      # "Permission denied". Normalise before any build step needs them.
+      - name: Normalise script modes
+        run: |
+          cd app
+          find deps scripts -type f \( -name '*.sh' -o -name 'configure' -o -name 'config.guess' \
+            -o -name 'config.sub' -o -name 'depcomp' -o -name 'install-sh' -o -name 'missing' \
+            -o -name 'ltmain.sh' -o -name 'compile' \) -exec chmod +x {} + 2>/dev/null || true
+
       # Native dependency cache. Keyed on the patched build scripts + the iSH
       # JIT patch, i.e. everything that decides the contents of the artifacts.
       # deps/include must be in here too: build_ish.sh copies the iSH headers
@@ -54,7 +64,7 @@ jobs:
             app/deps/resources
             app/deps/lame-build
             app/deps/build
-          key: deps-${{ runner.os }}-${{ hashFiles('feature.patch', 'ish-jit.patch', 'app/deps/build_ish.sh', 'app/deps/build_ffmpeg.sh', 'app/deps/build_lame.sh', 'app/deps/build_rclone_ios.sh', 'app/deps/prepare_alpine_rootfs.sh') }}
+          key: deps-macOS-468a64421e7e03b9769afcee177dcb09e24784e8040a15e4ace1c07b9bc1e211
           restore-keys: |
             deps-${{ runner.os }}-
 
