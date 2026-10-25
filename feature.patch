@@ -289,22 +289,8 @@ index 0000000..0b54045
 +Author: OpenMinis
 +Section: Applications
 +Depends: firmware (>= 15.0)
-diff --git a/deps/aot/tools/image_info.py b/deps/aot/tools/image_info.py
-old mode 100755
-new mode 100644
-diff --git a/deps/aot/workloads/pcre_train.sh b/deps/aot/workloads/pcre_train.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/build_aot.sh b/deps/build_aot.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/build_ffmpeg.sh b/deps/build_ffmpeg.sh
-old mode 100755
-new mode 100644
 diff --git a/deps/build_ish.sh b/deps/build_ish.sh
-old mode 100755
-new mode 100644
-index a917dfd..8bbd960
+index a917dfd..8bbd960 100644
 --- a/deps/build_ish.sh
 +++ b/deps/build_ish.sh
 @@ -244,6 +244,18 @@ build_ish() {
@@ -344,107 +330,6 @@ index a917dfd..8bbd960
      fi
  
      # Build libraries
-diff --git a/deps/build_lame.sh b/deps/build_lame.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/build_proot.sh b/deps/build_proot.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/build_rclone_android.sh b/deps/build_rclone_android.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/build_rclone_ios.sh b/deps/build_rclone_ios.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/ish b/deps/ish
-deleted file mode 160000
-index 0fd17a1..0000000
---- a/deps/ish
-+++ /dev/null
-@@ -1 +0,0 @@
--Subproject commit 0fd17a135e78b7a0cf08a4f5831217bbb76ed22f
-diff --git a/deps/lame-3.100/ACM/tinyxml/makedistwin.bat b/deps/lame-3.100/ACM/tinyxml/makedistwin.bat
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/compile b/deps/lame-3.100/compile
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/config.guess b/deps/lame-3.100/config.guess
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/config.rpath b/deps/lame-3.100/config.rpath
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/config.sub b/deps/lame-3.100/config.sub
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/configure b/deps/lame-3.100/configure
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/depcomp b/deps/lame-3.100/depcomp
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/frontend/depcomp b/deps/lame-3.100/frontend/depcomp
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/install-sh b/deps/lame-3.100/install-sh
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/lame.bat b/deps/lame-3.100/lame.bat
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/libmp3lame/depcomp b/deps/lame-3.100/libmp3lame/depcomp
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/LAME.mcp b/deps/lame-3.100/mac/LAME.mcp
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/LAME_Carbon_Debug.pch b/deps/lame-3.100/mac/LAME_Carbon_Debug.pch
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/LAME_Carbon_Final.pch b/deps/lame-3.100/mac/LAME_Carbon_Final.pch
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/LAME_Classic_Debug.pch b/deps/lame-3.100/mac/LAME_Classic_Debug.pch
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/LAME_Classic_Final.pch b/deps/lame-3.100/mac/LAME_Classic_Final.pch
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/MacDLLMain.c b/deps/lame-3.100/mac/MacDLLMain.c
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mac/Precompile_Common.h b/deps/lame-3.100/mac/Precompile_Common.h
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/misc/auenc b/deps/lame-3.100/misc/auenc
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/misc/depcomp b/deps/lame-3.100/misc/depcomp
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/misc/mlame b/deps/lame-3.100/misc/mlame
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/misc/mugeco.sh b/deps/lame-3.100/misc/mugeco.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/missing b/deps/lame-3.100/missing
-old mode 100755
-new mode 100644
-diff --git a/deps/lame-3.100/mpglib/depcomp b/deps/lame-3.100/mpglib/depcomp
-old mode 100755
-new mode 100644
-diff --git a/deps/prepare_alpine_rootfs.sh b/deps/prepare_alpine_rootfs.sh
-old mode 100755
-new mode 100644
-diff --git a/deps/proot b/deps/proot
-deleted file mode 160000
-index 8b31a69..0000000
---- a/deps/proot
-+++ /dev/null
-@@ -1 +0,0 @@
--Subproject commit 8b31a69345730692f2f49a88694fdcaec78b2031
 diff --git a/layout/DEBIAN/control b/layout/DEBIAN/control
 new file mode 100644
 index 0000000..0b54045
@@ -460,16 +345,8 @@ index 0000000..0b54045
 +Author: OpenMinis
 +Section: Applications
 +Depends: firmware (>= 15.0)
-diff --git a/scripts/add_locale.py b/scripts/add_locale.py
-old mode 100755
-new mode 100644
-diff --git a/scripts/add_localization.py b/scripts/add_localization.py
-old mode 100755
-new mode 100644
 diff --git a/scripts/check_android_locale.py b/scripts/check_android_locale.py
-old mode 100755
-new mode 100644
-index d219bf0..727967a
+index d219bf0..727967a 100644
 --- a/scripts/check_android_locale.py
 +++ b/scripts/check_android_locale.py
 @@ -53,11 +53,6 @@ REQUIRED = {
@@ -498,17 +375,8 @@ index d219bf0..727967a
  }
  
  
-diff --git a/scripts/check_locale_batch.py b/scripts/check_locale_batch.py
-old mode 100755
-new mode 100644
-diff --git a/scripts/gen_debug_skill.sh b/scripts/gen_debug_skill.sh
-old mode 100755
-new mode 100644
-diff --git a/scripts/gen_debug_skill_android.sh b/scripts/gen_debug_skill_android.sh
-old mode 100755
-new mode 100644
 diff --git a/scripts/ios-unit-tests.sh b/scripts/ios-unit-tests.sh
-deleted file mode 100755
+deleted file mode 100644
 index 5551801..0000000
 --- a/scripts/ios-unit-tests.sh
 +++ /dev/null
@@ -1019,13 +887,8 @@ index 04b4cf8..0000000
 -
 -if __name__ == '__main__':
 -    sys.exit(main())
-diff --git a/scripts/prepare_android_sandbox.sh b/scripts/prepare_android_sandbox.sh
-old mode 100755
-new mode 100644
 diff --git a/scripts/register_locale.py b/scripts/register_locale.py
-old mode 100755
-new mode 100644
-index fd49937..57cb7b5
+index fd49937..57cb7b5 100644
 --- a/scripts/register_locale.py
 +++ b/scripts/register_locale.py
 @@ -23,7 +23,7 @@ import sys
@@ -1037,9 +900,6 @@ index fd49937..57cb7b5
  
  
  def edit(path, checks):
-diff --git a/scripts/symbolicate_hang.py b/scripts/symbolicate_hang.py
-old mode 100755
-new mode 100644
 diff --git a/scripts/tests/minis-mcp-cli/test_call_timeout.py b/scripts/tests/minis-mcp-cli/test_call_timeout.py
 deleted file mode 100644
 index 9f0df63..0000000
@@ -1847,12 +1707,6 @@ index 79776a4..777c95a 100644
          srv.proc = _FakeProc(1, never=True)
          srv._id = 0
  
-diff --git a/scripts/update_models_dev.sh b/scripts/update_models_dev.sh
-old mode 100755
-new mode 100644
-diff --git a/scripts/verify_models_dev_resolution.py b/scripts/verify_models_dev_resolution.py
-old mode 100755
-new mode 100644
 diff --git a/src/ios/Agent/Background/AgentLiveActivityManager.swift b/src/ios/Agent/Background/AgentLiveActivityManager.swift
 index a21251f..ce113cc 100644
 --- a/src/ios/Agent/Background/AgentLiveActivityManager.swift
@@ -2567,7 +2421,7 @@ index a4a01e4..e787da3 100644
                  model: model,
                  lastContextTokens: lastContextTokens,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
-index 24c9c76..46e2b68 100644
+index 24c9c76..70d272a 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 @@ -143,6 +143,44 @@ extension AIChatViewModel {
@@ -2845,7 +2699,7 @@ index 24c9c76..46e2b68 100644
          let offset = max(1, (dict["offset"] as? Int) ?? 1)
          let maxLines = dict["lines"] as? Int  // nil means no line limit
          // T-FILEREAD-CAP: hard upper bound on returned content length.
-@@ -295,37 +544,59 @@ extension AIChatViewModel {
+@@ -295,37 +544,61 @@ extension AIChatViewModel {
          let direction = (dict["direction"] as? String)?.lowercased() ?? "head"
  
          guard FileManager.default.fileExists(atPath: hostURL.path) else {
@@ -2863,7 +2717,9 @@ index 24c9c76..46e2b68 100644
 -        let fileData: Data
 +        // `var`, not `let`: the device-shell catch below re-reads the same path
 +        // through the app environment when the device refuses the open (hybrid).
-+        var fileData: Data
++        // Pre-initialised so Swift's definite-initialisation analysis sees a
++        // value on every path; the catch below may assign it conditionally.
++        var fileData = Data()
          do {
              fileData = try await FileToolIO.run("Reading \(path)", url: hostURL) { try FileToolIO.readData(hostURL, cancellation: $0) }
          } catch let ioError as FileToolIO.IOError {
@@ -2911,7 +2767,7 @@ index 24c9c76..46e2b68 100644
          }
  
          let allLines = fullText.components(separatedBy: "\n")
-@@ -413,10 +684,10 @@ extension AIChatViewModel {
+@@ -413,10 +686,10 @@ extension AIChatViewModel {
          header += "]"
  
          var output = "\(header)\n\(content)"
@@ -2924,7 +2780,7 @@ index 24c9c76..46e2b68 100644
      }
  
      /// Execute a file_write tool call via direct FileManager + meta.db update.
-@@ -432,6 +703,13 @@ extension AIChatViewModel {
+@@ -432,6 +705,13 @@ extension AIChatViewModel {
          print("[FileWrite] ▶ START path=\(path) sessionId=\(self.sessionId ?? "<nil>") contentBytes=\(content.utf8.count)")
          #endif
  
@@ -2938,7 +2794,7 @@ index 24c9c76..46e2b68 100644
          // [T-offload-placeholder-write-guard issue #374] Refuse to write an
          // offload placeholder as file content. Offloading rewrites a historical
          // file_write's `content` to the stub, so a re-issued call carries the
-@@ -497,6 +775,9 @@ extension AIChatViewModel {
+@@ -497,6 +777,9 @@ extension AIChatViewModel {
          // doesn't exist yet — the parent directory will be `mkdir -p`'d below,
          // and the file will be created at the real host path (bind-mounted
          // into iSH and visible in iOS Files).
@@ -2948,7 +2804,7 @@ index 24c9c76..46e2b68 100644
          let hostURL: URL?
          if path.hasPrefix("/var/minis/mounts/") {
              let mountURL = await ISHExecutionCoordinator.shared.hostURL(for: path)
-@@ -516,9 +797,14 @@ extension AIChatViewModel {
+@@ -516,9 +799,14 @@ extension AIChatViewModel {
                  #endif
              }
          } else {
@@ -2965,7 +2821,7 @@ index 24c9c76..46e2b68 100644
              #endif
          }
  
-@@ -545,6 +831,29 @@ extension AIChatViewModel {
+@@ -545,6 +833,29 @@ extension AIChatViewModel {
          let appendMode = (dict["append"] as? Bool) ?? false
          let createDirs = (dict["create_dirs"] as? Bool) ?? false
  
@@ -2995,7 +2851,7 @@ index 24c9c76..46e2b68 100644
          guard let contentData = content.data(using: .utf8) else {
              return FileToolResult(output: "Error: Content is not valid UTF-8", success: false)
          }
-@@ -587,7 +896,7 @@ extension AIChatViewModel {
+@@ -587,7 +898,7 @@ extension AIChatViewModel {
          do {
              try await FileToolIO.run("Writing \(path)", writes: true, url: hostURL) {
                  try FileToolIO.writeData(contentData, to: hostURL, append: appendMode,
@@ -3004,7 +2860,7 @@ index 24c9c76..46e2b68 100644
              }
              #if DEBUG
              print("[FileWrite] \(appendMode ? "APPENDED" : "WROTE") \(contentData.count) bytes to \(hostURL.path)")
-@@ -602,17 +911,25 @@ extension AIChatViewModel {
+@@ -602,17 +913,25 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error writing \(path): \(error.localizedDescription)", success: false)
          }
  
@@ -3036,7 +2892,7 @@ index 24c9c76..46e2b68 100644
              result += "\nminis_url: \(minisURL)"
          }
          return FileToolResult(output: result, success: true)
-@@ -636,6 +953,11 @@ extension AIChatViewModel {
+@@ -636,6 +955,11 @@ extension AIChatViewModel {
              return offloadRefusal
          }
  
@@ -3048,7 +2904,7 @@ index 24c9c76..46e2b68 100644
          // Pre-reject edits to read-only mounts via Linux path first — immune
          // to firmlink / case-sensitivity issues that can hide mount membership.
          if MountedFolderCoordinator.isLinuxPathUnderReadOnlyMount(path) {
-@@ -645,10 +967,38 @@ extension AIChatViewModel {
+@@ -645,10 +969,38 @@ extension AIChatViewModel {
              )
          }
  
@@ -3088,7 +2944,7 @@ index 24c9c76..46e2b68 100644
          // Defense-in-depth after host-URL resolution.
          if MountedFolderCoordinator.isUnderReadOnlyMount(hostURL) {
              return FileToolResult(
-@@ -693,17 +1043,258 @@ extension AIChatViewModel {
+@@ -693,17 +1045,258 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error editing \(path)", success: false)
          }
  
@@ -376015,27 +375871,6 @@ index ef46cfb..d8ca33e 100644
                  }
              }
          }
-diff --git a/src/ios/default_mount/usr/local/bin/gnome-open b/src/ios/default_mount/usr/local/bin/gnome-open
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/kde-open b/src/ios/default_mount/usr/local/bin/kde-open
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/minis-open b/src/ios/default_mount/usr/local/bin/minis-open
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/sensible-browser b/src/ios/default_mount/usr/local/bin/sensible-browser
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/www-browser b/src/ios/default_mount/usr/local/bin/www-browser
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/x-www-browser b/src/ios/default_mount/usr/local/bin/x-www-browser
-old mode 100755
-new mode 100644
-diff --git a/src/ios/default_mount/usr/local/bin/xdg-open b/src/ios/default_mount/usr/local/bin/xdg-open
-old mode 100755
-new mode 100644
 diff --git a/src/ios/iSH/ISHKernel.h b/src/ios/iSH/ISHKernel.h
 index a70cd20..945837b 100644
 --- a/src/ios/iSH/ISHKernel.h
