@@ -3201,6 +3201,19 @@ index b8f06d2..f6399f4 100644
              pidCallback: { _ in }
          )
          // stdout is one JSON envelope line; tolerate stray non-JSON lines
+diff --git a/src/ios/Agent/Session/SessionForkManager.swift b/src/ios/Agent/Session/SessionForkManager.swift
+index f890965..f67d64a 100644
+--- a/src/ios/Agent/Session/SessionForkManager.swift
++++ b/src/ios/Agent/Session/SessionForkManager.swift
+@@ -123,7 +123,7 @@ final class SessionForkManager {
+         if !markers.isEmpty {
+             // Authoritative new sort_orders, keyed by the new message id.
+             let newMessages = await store.loadMessages(sessionId: newSession.id)
+-            let newSortOrderById = Dictionary(
++            let newSortOrderById: [String: Int] = Dictionary(
+                 uniqueKeysWithValues: newMessages.map { ($0.id, $0.sortOrder) }
+             )
+             // Remap a referenced message id through the copy map. nil → nil.
 diff --git a/src/ios/Agent/Session/SoulStore.swift b/src/ios/Agent/Session/SoulStore.swift
 index acaa414..c12ed35 100644
 --- a/src/ios/Agent/Session/SoulStore.swift
@@ -360473,24 +360486,41 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/ios/Shared/AppLocalization.swift b/src/ios/Shared/AppLocalization.swift
-index a4dd60e..9811e89 100644
+index a4dd60e..4fbff0a 100644
 --- a/src/ios/Shared/AppLocalization.swift
 +++ b/src/ios/Shared/AppLocalization.swift
-@@ -71,6 +71,14 @@ enum AppBundle {
+@@ -42,6 +42,10 @@
+ //
+ 
+ import Foundation
++// [T-lkey] `LocalizedStringKey` (returned by `LKey`) is a SwiftUI type. Without
++// this import the file fails with "cannot find type 'LocalizedStringKey' in
++// scope", which in turn makes every `AppLocalized` call site ambiguous.
++import SwiftUI
+ 
+ /// The bundle localized lookups should read from.
+ ///
+@@ -70,6 +74,20 @@ enum AppBundle {
+ ///   - key: the localization key, i.e. the English source string.
  ///   - comment: translator context, kept so `genstrings`-style extraction and
  ///     the String Catalog continue to see it.
- @_disfavoredOverload
 +/// [T-lkey] AppLocalized returns String, but SwiftUI APIs such as
 +/// `Text(_:comment:)`, `Label(_:systemImage:)` and `.navigationTitle(_:)`
 +/// take a LocalizedStringKey. This adapter keeps the localized lookup while
 +/// satisfying those signatures.
++///
++/// Kept ABOVE the `@_disfavoredOverload` attribute: inserting anything between
++/// that attribute and `AppLocalized(_:comment:)` moves the attribute onto the
++/// wrong declaration, which makes the StaticString and LocalizationValue
++/// overloads equally viable for plain literals and produces
++/// "ambiguous use of 'AppLocalized(_:comment:)'" at ~1000 call sites.
 +func LKey(_ key: String, comment: StaticString? = nil) -> LocalizedStringKey {
 +    LocalizedStringKey(key)
 +}
 +
+ @_disfavoredOverload
  func AppLocalized(_ key: String.LocalizationValue, comment: StaticString? = nil) -> String {
      // Interpolated keys ("\(n) chats") and LocalizationValue variables land
-     // here; plain literals take the cached StaticString overload below.
 diff --git a/src/ios/Shared/AudioTogglePlaybackIntent.swift b/src/ios/Shared/AudioTogglePlaybackIntent.swift
 index 802ec63..81ca768 100644
 --- a/src/ios/Shared/AudioTogglePlaybackIntent.swift
@@ -361529,7 +361559,7 @@ index 59eb063..cb8a6c2 100644
              }
              Button {
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..2844362 100644
+index 37adac1..d35f77b 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -361584,7 +361614,7 @@ index 37adac1..2844362 100644
                  }
              }
          }
-@@ -154,6 +181,111 @@ struct AssistantBlockView: View {
+@@ -154,6 +181,112 @@ struct AssistantBlockView: View {
          .fixedSize(horizontal: false, vertical: true)
          .modifier(MinisOpenURLHandler())
      }
@@ -361689,6 +361719,7 @@ index 37adac1..2844362 100644
 +        case .readImageTool: return "photo"
 +        case .memoryTool:    return "brain.head.profile"
 +        case .delegateTool:  return "slider.horizontal.3"
++        case .userAskTool:   return "questionmark.bubble"
 +        case .text, .thinking, .info: return "wrench.and.screwdriver"
 +        }
 +    }
@@ -361696,7 +361727,7 @@ index 37adac1..2844362 100644
  }
  
  // MARK: - Shimmer Overlay (continuous diagonal shine via offset animation)
-@@ -379,6 +511,18 @@ struct ToolCapsuleView: View {
+@@ -379,6 +512,18 @@ struct ToolCapsuleView: View {
          }
      }
  
@@ -361715,7 +361746,7 @@ index 37adac1..2844362 100644
      var body: some View {
          HStack {
              HStack(spacing: 8) {
-@@ -405,7 +549,7 @@ struct ToolCapsuleView: View {
+@@ -405,7 +550,7 @@ struct ToolCapsuleView: View {
                          .lineLimit(1)
                      if isStreaming {
                          ForEach(0..<3, id: \.self) { i in
@@ -361724,7 +361755,7 @@ index 37adac1..2844362 100644
                                  .font(.system(size: 13, weight: .medium))
                                  .foregroundStyle(ChatColors.primaryText)
                                  .offset(y: dotsActive ? -2 : 1)
-@@ -430,6 +574,18 @@ struct ToolCapsuleView: View {
+@@ -430,6 +575,18 @@ struct ToolCapsuleView: View {
                          .foregroundStyle(ChatColors.tertiaryText)
                  }
  
@@ -361743,7 +361774,7 @@ index 37adac1..2844362 100644
                  // Stop button for running commands
                  if case .running = block.toolStatus {
                      Button {
-@@ -466,6 +622,21 @@ struct ToolCapsuleView: View {
+@@ -466,6 +623,21 @@ struct ToolCapsuleView: View {
                  Capsule()
                      .stroke(ChatColors.toolBorder, lineWidth: 0.5)
              )
@@ -361765,7 +361796,7 @@ index 37adac1..2844362 100644
              .contentShape(Capsule())
              .onTapGesture {
                  detailBlock = block
-@@ -491,14 +662,14 @@ struct ToolCapsuleView: View {
+@@ -491,14 +663,14 @@ struct ToolCapsuleView: View {
                      Button {
                          UIPasteboard.general.string = toolDetailsClipboard
                      } label: {
@@ -361782,7 +361813,7 @@ index 37adac1..2844362 100644
                          }
                      }
                      // [T-ios-retry-hide-when-processing] Only expose the
-@@ -522,7 +693,7 @@ struct ToolCapsuleView: View {
+@@ -522,7 +694,7 @@ struct ToolCapsuleView: View {
                                  userInfo: ["blockId": block.id]
                              )
                          } label: {
@@ -361791,7 +361822,7 @@ index 37adac1..2844362 100644
                          }
                      }
                      // [T-ios-memory-write-revoke] Undo the daily-log entry this
-@@ -534,7 +705,7 @@ struct ToolCapsuleView: View {
+@@ -534,7 +706,7 @@ struct ToolCapsuleView: View {
                          Button(role: .destructive) {
                              showRevokeMemoryAlert = true
                          } label: {
@@ -361800,7 +361831,7 @@ index 37adac1..2844362 100644
                          }
                      }
                  }
-@@ -946,6 +1117,14 @@ struct ThinkingBlockView: View {
+@@ -946,6 +1118,14 @@ struct ThinkingBlockView: View {
          )
      }
  
@@ -361815,7 +361846,7 @@ index 37adac1..2844362 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -990,6 +1169,7 @@ struct ThinkingBlockView: View {
+@@ -990,6 +1170,7 @@ struct ThinkingBlockView: View {
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
                              .foregroundStyle(.blue.opacity(0.6))
                      }
@@ -361823,7 +361854,7 @@ index 37adac1..2844362 100644
                      Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
                          .font(.system(size: 11, weight: .medium))
                          .foregroundStyle(.blue.opacity(0.5))
-@@ -1298,7 +1478,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1479,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -361832,7 +361863,7 @@ index 37adac1..2844362 100644
      }()
  
      var body: some View {
-@@ -1310,13 +1490,13 @@ struct TypingIndicator: View {
+@@ -1310,13 +1491,13 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -361848,7 +361879,7 @@ index 37adac1..2844362 100644
          }
          .font(.system(size: 15, weight: .medium))
          .foregroundStyle(ChatColors.tertiaryText)
-@@ -1352,7 +1532,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +1533,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -361857,7 +361888,7 @@ index 37adac1..2844362 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1381,6 +1561,54 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +1562,54 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
