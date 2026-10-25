@@ -657868,7 +657868,7 @@ index 0000000..9023e83
 +</dict>
 +</plist>
 diff --git a/src/ios/Minis.xcodeproj/project.pbxproj b/src/ios/Minis.xcodeproj/project.pbxproj
-index b338001..fa38691 100644
+index b338001..77cf0fe 100644
 --- a/src/ios/Minis.xcodeproj/project.pbxproj
 +++ b/src/ios/Minis.xcodeproj/project.pbxproj
 @@ -7,6 +7,19 @@
@@ -658370,7 +658370,7 @@ index b338001..fa38691 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.ShareExtension;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4175,19 +4265,19 @@
+@@ -4175,7 +4265,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -658379,12 +658379,7 @@ index b338001..fa38691 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
- 				INFOPLIST_KEY_CFBundleDisplayName = "Minis Files";
- 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
--				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
- 				LD_RUNPATH_SEARCH_PATHS = (
- 					"$(inherited)",
+@@ -4187,7 +4277,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -658393,7 +658388,7 @@ index b338001..fa38691 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.FileProvider;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4202,19 +4292,19 @@
+@@ -4202,7 +4292,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -658402,12 +658397,7 @@ index b338001..fa38691 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
- 				INFOPLIST_KEY_CFBundleDisplayName = "Minis Files";
- 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
--				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
- 				LD_RUNPATH_SEARCH_PATHS = (
- 					"$(inherited)",
+@@ -4214,7 +4304,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -658416,7 +658406,7 @@ index b338001..fa38691 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.FileProvider;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4229,19 +4319,19 @@
+@@ -4229,7 +4319,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -658425,12 +658415,7 @@ index b338001..fa38691 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
- 				INFOPLIST_KEY_CFBundleDisplayName = "Agent Activity";
- 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
--				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
-+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
- 				LD_RUNPATH_SEARCH_PATHS = (
- 					"$(inherited)",
+@@ -4241,7 +4331,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -658439,7 +658424,7 @@ index b338001..fa38691 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.AgentWidget;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4256,19 +4346,19 @@
+@@ -4256,7 +4346,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -658448,12 +658433,7 @@ index b338001..fa38691 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
- 				INFOPLIST_KEY_CFBundleDisplayName = "Agent Activity";
- 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
--				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
-+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
- 				LD_RUNPATH_SEARCH_PATHS = (
- 					"$(inherited)",
+@@ -4268,7 +4358,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
