@@ -22,6 +22,11 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/OpenMinis/OpenMinis.git app
 
+      - name: Apply feature patch
+        run: |
+          cd app
+          git apply --3way "$GITHUB_WORKSPACE/feature.patch" || git apply "$GITHUB_WORKSPACE/feature.patch"
+
       - name: Patch App Group fallback
         run: python3 patch_appgroup.py app
 
@@ -29,6 +34,11 @@ jobs:
         run: |
           git clone --depth 1 --recurse-submodules --shallow-submodules \
             https://github.com/OpenMinis/ish-arm64.git app/deps/ish
+
+      - name: Apply iSH JIT patch
+        run: |
+          cd app/deps/ish
+          git apply --3way "$GITHUB_WORKSPACE/ish-jit.patch" || git apply "$GITHUB_WORKSPACE/ish-jit.patch"
 
       - name: Install toolchain
         run: |
