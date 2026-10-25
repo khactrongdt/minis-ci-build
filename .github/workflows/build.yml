@@ -31,7 +31,7 @@ jobs:
 
       - name: Build iSH static libraries
         run: |
-          brew install meson ninja llvm || true
+          brew install meson ninja llvm lld || true
           cd app
           chmod +x deps/build_ish.sh
           ISH_JIT=1 ./deps/build_ish.sh release
