@@ -361025,7 +361025,7 @@ index ac78164..ad0aea4 100644
          .alert(AppLocalized("Context Near Capacity"), isPresented: Binding(get: { vm.showCompactBeforeSendPrompt }, set: { vm.showCompactBeforeSendPrompt = $0 })) {
              Button(AppLocalized("Compact & Send")) {
 diff --git a/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift b/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
-index 4a766a2..f6c7565 100644
+index 4a766a2..69e44e9 100644
 --- a/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
 +++ b/src/ios/Views/Chat/AIChatView/Composer/ChatSendButton.swift
 @@ -122,15 +122,15 @@ struct ChatSendButton: View {
@@ -361052,14 +361052,14 @@ index 4a766a2..f6c7565 100644
                  }
                  .accessibilityLabel(vm.isProcessing
 -                    ? Text("Stop generating", comment: "VoiceOver label for the stop button")
-+                    ? Text(AppLocalized("Stop generating"), comment: "VoiceOver label for the stop button")
++                    ? Text(LKey(AppLocalized("Stop generating")), comment: "VoiceOver label for the stop button")
                      : hasRunningSubAgent
 -                        ? Text("Stop sub agents", comment: "VoiceOver label for the stop button while only background sub agents are running")
 -                        : Text("Stop scheduled tasks", comment: "VoiceOver label for the stop button while the conversation only waits on its scheduled tasks"))
 -                .accessibilityHint(Text("Stops the reply that is being generated", comment: "VoiceOver hint for the stop button"))
-+                        ? Text(AppLocalized("Stop sub agents"), comment: "VoiceOver label for the stop button while only background sub agents are running")
-+                        : Text(AppLocalized("Stop scheduled tasks"), comment: "VoiceOver label for the stop button while the conversation only waits on its scheduled tasks"))
-+                .accessibilityHint(Text(AppLocalized("Stops the reply that is being generated"), comment: "VoiceOver hint for the stop button"))
++                        ? Text(LKey(AppLocalized("Stop sub agents")), comment: "VoiceOver label for the stop button while only background sub agents are running")
++                        : Text(LKey(AppLocalized("Stop scheduled tasks")), comment: "VoiceOver label for the stop button while the conversation only waits on its scheduled tasks"))
++                .accessibilityHint(Text(LKey(AppLocalized("Stops the reply that is being generated")), comment: "VoiceOver hint for the stop button"))
              } else {
                  // Typing while a sub agent runs must still be sendable: the user
                  // may want to redirect it, and the parent loop is free to answer.
@@ -361068,7 +361068,7 @@ index 4a766a2..f6c7565 100644
                          .foregroundStyle(canSend ? ChatColors.sendButton : ChatColors.sendButtonDisabled)
                  }
 -                .accessibilityLabel(Text("Send", comment: "VoiceOver label for the send button"))
-+                .accessibilityLabel(Text(AppLocalized("Send"), comment: "VoiceOver label for the send button"))
++                .accessibilityLabel(Text(LKey(AppLocalized("Send")), comment: "VoiceOver label for the send button"))
              }
          }
          // [T-stop-confirm] Close the confirmation when what it would stop
@@ -365587,7 +365587,7 @@ index f660e20..e3a93cc 100644
              // [T-ipad-sheet-keyboard-crash] `.immediately`, NOT `.interactively`.
              // Field crash, iPadOS 27.0 (iPad13,4, 1.15 build 5): editing Context
 diff --git a/src/ios/Views/Providers/ProviderInstancesView.swift b/src/ios/Views/Providers/ProviderInstancesView.swift
-index 303ec9b..53699a6 100644
+index 303ec9b..bde83ed 100644
 --- a/src/ios/Views/Providers/ProviderInstancesView.swift
 +++ b/src/ios/Views/Providers/ProviderInstancesView.swift
 @@ -75,13 +75,13 @@ struct ProviderInstancesView: View {
@@ -365602,7 +365602,7 @@ index 303ec9b..53699a6 100644
                              Image(systemName: "info.circle")
                                  .foregroundStyle(.secondary)
 -                            Text("A voice service is configured more than once. Voice is merged into a single row here; you can delete the extra provider above if you want.",
-+                            Text(AppLocalized("A voice service is configured more than once. Voice is merged into a single row here; you can delete the extra provider above if you want."),
++                            Text(LKey(AppLocalized("A voice service is configured more than once. Voice is merged into a single row here; you can delete the extra provider above if you want.")),
                                   comment: "Duplicate voice provider hint")
                                  .font(.caption)
                                  .foregroundStyle(.secondary)
@@ -365691,7 +365691,7 @@ index 303ec9b..53699a6 100644
                      .foregroundStyle(.secondary)
                      .padding(.horizontal, 6)
 diff --git a/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift b/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
-index b74df2e..6ff8620 100644
+index b74df2e..ff067ae 100644
 --- a/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
 +++ b/src/ios/Views/Providers/ShadowVoiceProviderDetailView.swift
 @@ -26,7 +26,7 @@ struct ShadowVoiceProviderDetailView: View {
@@ -365744,7 +365744,7 @@ index b74df2e..6ff8620 100644
                  }
              } footer: {
 -                Text("Turn off to hide this voice service. The provider's text models are unaffected.",
-+                Text(AppLocalized("Turn off to hide this voice service. The provider's text models are unaffected."),
++                Text(LKey(AppLocalized("Turn off to hide this voice service. The provider's text models are unaffected.")),
                       comment: "Shadow voice toggle note")
              }
          }
