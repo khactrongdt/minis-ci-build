@@ -362131,34 +362131,6 @@ index 3414ebb..c1d1f42 100644
                              .font(.caption.weight(.semibold))
                      }
                      .foregroundStyle(.white)
-diff --git a/src/ios/Views/Chat/ChatShareSelectionView.swift b/src/ios/Views/Chat/ChatShareSelectionView.swift
-index f5d8c7d..2c39f8e 100644
---- a/src/ios/Views/Chat/ChatShareSelectionView.swift
-+++ b/src/ios/Views/Chat/ChatShareSelectionView.swift
-@@ -210,12 +210,12 @@ struct ChatShareSelectionView: View {
-                 Button {
-                     selection = ChatShareCells.setBelow(cell.id, in: cells, selected: selection, on: true)
-                 } label: {
--                    Label(AppLocalized("Select All Below"), systemImage: "arrow.down.to.line")
-+                    Label(LKey("Select All Below"), systemImage: "arrow.down.to.line")
-                 }
-                 Button {
-                     selection = ChatShareCells.setBelow(cell.id, in: cells, selected: selection, on: false)
-                 } label: {
--                    Label(AppLocalized("Deselect All Below"), systemImage: "arrow.down.to.line.compact")
-+                    Label(LKey("Deselect All Below"), systemImage: "arrow.down.to.line.compact")
-                 }
-             }
-             .background(GeometryReader { g in
-@@ -302,7 +302,7 @@ struct ChatShareSelectionView: View {
-                         Button {
-                             selection = []
-                         } label: {
--                            floatingLabel(AppLocalized("Clear Selection"), systemImage: "xmark")
-+                            floatingLabel(LKey("Clear Selection"), systemImage: "xmark")
-                         }
-                         .modifier(ChatShareFloatingButtonSurface())
-                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
 diff --git a/src/ios/Views/Chat/HelperBlockView.swift b/src/ios/Views/Chat/HelperBlockView.swift
 index 2d0cf89..8a70236 100644
 --- a/src/ios/Views/Chat/HelperBlockView.swift
