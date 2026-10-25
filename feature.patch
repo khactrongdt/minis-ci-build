@@ -305812,7 +305812,7 @@ index b14ad5f..576be68 100644
              return true
          } catch {
 diff --git a/src/ios/AgentWidget/AgentLiveActivityWidget.swift b/src/ios/AgentWidget/AgentLiveActivityWidget.swift
-index b202689..2097e02 100644
+index b202689..d5cdc2a 100644
 --- a/src/ios/AgentWidget/AgentLiveActivityWidget.swift
 +++ b/src/ios/AgentWidget/AgentLiveActivityWidget.swift
 @@ -2,6 +2,15 @@ import ActivityKit
@@ -305831,7 +305831,7 @@ index b202689..2097e02 100644
  @available(iOSApplicationExtension 16.2, *)
  struct AgentLiveActivityWidget: Widget {
      var body: some WidgetConfiguration {
-@@ -16,12 +25,12 @@ struct AgentLiveActivityWidget: Widget {
+@@ -16,7 +25,7 @@ struct AgentLiveActivityWidget: Widget {
                      HStack(spacing: 3) {
                          Image(systemName: "sparkles")
                              .font(.caption2)
@@ -305840,13 +305840,7 @@ index b202689..2097e02 100644
                              .font(.caption.bold())
                      }
                      .padding(.horizontal, 6)
-                     .padding(.vertical, 2)
--                    .background(.white.opacity(0.15), in: Capsule())
-+                    .compatBackground(.white.opacity(0.15), in: Capsule())
-                     .padding(.leading, 8)
-                 }
-                 DynamicIslandExpandedRegion(.trailing) {
-@@ -29,25 +38,25 @@ struct AgentLiveActivityWidget: Widget {
+@@ -29,7 +38,7 @@ struct AgentLiveActivityWidget: Widget {
                          HStack(spacing: 3) {
                              Image(systemName: "checkmark.circle.fill")
                                  .font(.caption)
@@ -305855,27 +305849,6 @@ index b202689..2097e02 100644
                              Text("\(context.state.sessions.count)")
                                  .font(.caption.bold())
                          }
-                         .padding(.horizontal, 6)
-                         .padding(.vertical, 2)
--                        .background(.green.opacity(0.18), in: Capsule())
-+                        .compatBackground(.green.opacity(0.18), in: Capsule())
-                         .padding(.trailing, 8)
-                     } else {
-                         HStack(spacing: 3) {
-                             Text("\(context.state.activeSessionCount)")
-                                 .font(.caption.bold())
--                                .contentTransition(.numericText())
-+                                .compat14ContentTransition(.numericText())
-                             Text(context.state.activeSessionCount == 1 ? "session" : "sessions")
-                                 .font(.caption.bold())
-                         }
-                         .padding(.horizontal, 6)
-                         .padding(.vertical, 2)
--                        .background(.white.opacity(0.15), in: Capsule())
-+                        .compatBackground(.white.opacity(0.15), in: Capsule())
-                         .padding(.trailing, 8)
-                     }
-                 }
 @@ -57,7 +66,7 @@ struct AgentLiveActivityWidget: Widget {
                              HStack(spacing: 0) {
                                  Image(systemName: "bubble.left.fill")
@@ -305894,15 +305867,7 @@ index b202689..2097e02 100644
                                          .padding(.leading, 4)
                                  }
                                  Spacer(minLength: 6)
-@@ -84,28 +93,28 @@ struct AgentLiveActivityWidget: Widget {
-                                         .overlay {
-                                             RunClock(session: session, startDate: context.attributes.startDate)
-                                         }
--                                        .background(.white.opacity(0.12), in: Capsule())
-+                                        .compatBackground(.white.opacity(0.12), in: Capsule())
-                                 } else if let finishedAt = context.state.finishedAt {
-                                     // [T-ios-live-activity-privacy-duration]
-                                     // Resting state: static total run time in
+@@ -91,7 +100,7 @@ struct AgentLiveActivityWidget: Widget {
                                      // the slot the live timer occupied.
                                      Text(totalRunTime(from: context.attributes.startDate, to: finishedAt))
                                          .font(.caption2.monospacedDigit())
@@ -305910,11 +305875,8 @@ index b202689..2097e02 100644
 +                                        .foregroundColor(.secondary)
                                          .padding(.horizontal, 6)
                                          .padding(.vertical, 2)
--                                        .background(.white.opacity(0.12), in: Capsule())
-+                                        .compatBackground(.white.opacity(0.12), in: Capsule())
-                                 }
-                             }
-                             if session.isCompleted {
+                                         .background(.white.opacity(0.12), in: Capsule())
+@@ -101,11 +110,11 @@ struct AgentLiveActivityWidget: Widget {
                                  HStack(alignment: .top, spacing: 5) {
                                      Image(systemName: "checkmark.circle.fill")
                                          .font(.caption)
@@ -305949,8 +305911,7 @@ index b202689..2097e02 100644
 -                                        .foregroundStyle(.secondary)
 +                                        .foregroundColor(.secondary)
                                          .lineLimit(1)
--                                        .contentTransition(.interpolate)
-+                                        .compat14ContentTransition(.interpolate)
+                                         .contentTransition(.interpolate)
                                      Spacer()
                                      if !context.state.privacyMode, !session.isScheduledWait {
                                          Text("Loop \(session.loopIteration)")
@@ -305960,16 +305921,7 @@ index b202689..2097e02 100644
                                      }
                                  }
                              }
-@@ -149,7 +158,7 @@ struct AgentLiveActivityWidget: Widget {
-                         .font(.callout)
-                     Text("\(context.state.activeSessionCount)")
-                         .font(.callout.bold())
--                        .contentTransition(.numericText())
-+                        .compat14ContentTransition(.numericText())
-                 }
-             } compactTrailing: {
-                 CompactTrailingView(state: context.state)
-@@ -178,14 +187,14 @@ struct AudioTogglePill: View {
+@@ -178,7 +187,7 @@ struct AudioTogglePill: View {
          // speaking, slash = muted/paused.
          Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.slash.fill")
              .font(.caption2.bold())
@@ -305978,15 +305930,7 @@ index b202689..2097e02 100644
              // The two speaker glyphs have different intrinsic widths (the wave
              // variant is wider), so a fixed 16pt box would clip one of them and
              // make the capsule jump on toggle. Give it room and center.
-             .frame(width: 20, height: 16)
-             .padding(.horizontal, 4)
-             .padding(.vertical, 2)
--            .background(.white.opacity(0.15), in: Capsule())
-+            .compatBackground(.white.opacity(0.15), in: Capsule())
-             // Swap the glyph with a fade so the icon flips smoothly when the
-             // toggle intent lands. `.id` forces the transition per state.
-             .id(isPlaying)
-@@ -217,12 +226,12 @@ struct AgentLockScreenView: View {
+@@ -217,7 +226,7 @@ struct AgentLockScreenView: View {
                  HStack(spacing: 3) {
                      Image(systemName: "sparkles")
                          .font(.caption2)
@@ -305995,34 +305939,6 @@ index b202689..2097e02 100644
                          .font(.caption.bold())
                  }
                  .padding(.horizontal, 6)
-                 .padding(.vertical, 2)
--                .background(.white.opacity(0.15), in: Capsule())
-+                .compatBackground(.white.opacity(0.15), in: Capsule())
-                 // [T-ios-live-activity-audio-toggle] Audio play/pause control on
-                 // the Lock Screen too, beside the identity capsule.
-                 if state.isAudioLoaded {
-@@ -243,17 +252,17 @@ struct AgentLockScreenView: View {
-                 if state.allCompleted {
-                     Text(doneSummary(state.sessions.count))
-                         .font(.caption.bold())
--                        .contentTransition(.numericText())
-+                        .compat14ContentTransition(.numericText())
-                         .padding(.horizontal, 6)
-                         .padding(.vertical, 2)
--                        .background(.green.opacity(0.18), in: Capsule())
-+                        .compatBackground(.green.opacity(0.18), in: Capsule())
-                 } else {
-                     Text(doingSummary(state.activeSessionCount))
-                         .font(.caption.bold())
--                        .contentTransition(.numericText())
-+                        .compat14ContentTransition(.numericText())
-                         .padding(.horizontal, 6)
-                         .padding(.vertical, 2)
--                        .background(.white.opacity(0.15), in: Capsule())
-+                        .compatBackground(.white.opacity(0.15), in: Capsule())
-                 }
-             }
- 
 @@ -262,14 +271,14 @@ struct AgentLockScreenView: View {
                      HStack(spacing: 5) {
                          Image(systemName: "bubble.left.fill")
@@ -306040,14 +305956,7 @@ index b202689..2097e02 100644
                          }
                          Spacer(minLength: 6)
                          if !session.isCompleted, session.showsRunClock {
-@@ -281,27 +290,27 @@ struct AgentLockScreenView: View {
-                                 .overlay {
-                                     RunClock(session: session, startDate: attributes.startDate)
-                                 }
--                                .background(.white.opacity(0.12), in: Capsule())
-+                                .compatBackground(.white.opacity(0.12), in: Capsule())
-                         } else if let finishedAt = state.finishedAt {
-                             // [T-ios-live-activity-privacy-duration] Static
+@@ -287,7 +296,7 @@ struct AgentLockScreenView: View {
                              // total run time in the resting state.
                              Text(totalRunTime(from: attributes.startDate, to: finishedAt))
                                  .font(.caption2.monospacedDigit())
@@ -306055,11 +305964,8 @@ index b202689..2097e02 100644
 +                                .foregroundColor(.secondary)
                                  .padding(.horizontal, 6)
                                  .padding(.vertical, 2)
--                                .background(.white.opacity(0.12), in: Capsule())
-+                                .compatBackground(.white.opacity(0.12), in: Capsule())
-                         }
-                     }
-                     if session.isCompleted {
+                                 .background(.white.opacity(0.12), in: Capsule())
+@@ -297,11 +306,11 @@ struct AgentLockScreenView: View {
                          HStack(alignment: .top, spacing: 5) {
                              Image(systemName: "checkmark.circle.fill")
                                  .font(.caption)
@@ -306073,7 +305979,7 @@ index b202689..2097e02 100644
                                      .lineLimit(1)
                              }
                          }
-@@ -309,21 +318,21 @@ struct AgentLockScreenView: View {
+@@ -309,12 +318,12 @@ struct AgentLockScreenView: View {
                          HStack(spacing: 5) {
                              Image(systemName: session.toolIcon)
                                  .font(.caption)
@@ -306086,11 +305992,9 @@ index b202689..2097e02 100644
 -                                .foregroundStyle(.secondary)
 +                                .foregroundColor(.secondary)
                                  .lineLimit(1)
--                                .contentTransition(.interpolate)
-+                                .compat14ContentTransition(.interpolate)
+                                 .contentTransition(.interpolate)
                              Spacer()
-                             // [T-ios-live-activity-privacy-mode] Hide loop count.
-                             // [T-live-activity-scheduled] A waiting card has no loop.
+@@ -323,7 +332,7 @@ struct AgentLockScreenView: View {
                              if !state.privacyMode, !session.isScheduledWait {
                                  Text("Loop \(session.loopIteration)")
                                      .font(.caption2.monospacedDigit())
@@ -306132,23 +306036,45 @@ index b202689..2097e02 100644
          }
      }
  }
-@@ -464,7 +473,7 @@ extension AgentActivityAttributes.ContentState {
+@@ -464,15 +473,33 @@ extension AgentActivityAttributes.ContentState {
  /// "1 done" / "3 done" — English; "已完成 1" — Chinese.
  @available(iOS 16.2, *)
  private func doneSummary(_ count: Int) -> String {
 -    String(localized: "live_activity.status.done",
-+    AppLocalized( "live_activity.status.done",
-            defaultValue: "\(count) done",
-            comment: "Lock Screen Live Activity badge: how many agent tasks finished. The number may be placed wherever the language needs it.")
+-           defaultValue: "\(count) done",
+-           comment: "Lock Screen Live Activity badge: how many agent tasks finished. The number may be placed wherever the language needs it.")
++    // Lock Screen Live Activity badge: how many agent tasks finished.
++    // Kept as a plain string because this extension target does not compile
++    // AppLocalization.swift; the widget's own bundle carries the translation.
++    String.localizedStringWithFormat(AppLocalizedFallback.done, count)
  }
-@@ -472,7 +481,7 @@ private func doneSummary(_ count: Int) -> String {
+ 
  /// "1 doing" / "2 doing" — English; "进行中 2" — Chinese.
  @available(iOS 16.2, *)
  private func doingSummary(_ count: Int) -> String {
 -    String(localized: "live_activity.status.doing",
-+    AppLocalized( "live_activity.status.doing",
-            defaultValue: "\(count) doing",
-            comment: "Lock Screen Live Activity badge: how many agent tasks are still running. The number may be placed wherever the language needs it.")
+-           defaultValue: "\(count) doing",
+-           comment: "Lock Screen Live Activity badge: how many agent tasks are still running. The number may be placed wherever the language needs it.")
++    // Lock Screen Live Activity badge: how many agent tasks are still running.
++    String.localizedStringWithFormat(AppLocalizedFallback.doing, count)
++}
++
++
++// MARK: - Widget-local strings
++
++/// `AppLocalized` lives in `Shared/AppLocalization.swift`, which is not a member
++/// of the `AgentWidgetExtension` target. These two strings are the extension's
++/// only user-visible copy, so they are declared locally and looked up in the
++/// widget bundle (falling back to the English source string).
++private enum AppLocalizedFallback {
++    static var done: String {
++        NSLocalizedString("%lld done", tableName: nil, bundle: .main,
++                          value: "%lld done", comment: "Live Activity badge: tasks finished")
++    }
++    static var doing: String {
++        NSLocalizedString("%lld doing", tableName: nil, bundle: .main,
++                          value: "%lld doing", comment: "Live Activity badge: tasks running")
++    }
  }
 diff --git a/src/ios/Debug/BrowserBenchTestView.swift b/src/ios/Debug/BrowserBenchTestView.swift
 index d68e8ae..85ef6d4 100644
