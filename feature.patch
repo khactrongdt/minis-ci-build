@@ -3350,7 +3350,7 @@ index 24c9c76..46e2b68 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..9aa13e8 100644
+index 7255ea3..a6a5c45 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 @@ -16,10 +16,80 @@ extension AIChatViewModel {
@@ -3553,7 +3553,7 @@ index 7255ea3..9aa13e8 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +342,747 @@ extension AIChatViewModel {
+@@ -271,3 +342,754 @@ extension AIChatViewModel {
      }
  
  }
@@ -3975,9 +3975,16 @@ index 7255ea3..9aa13e8 100644
 +        // Expressed in the script instead of via
 +        // posix_spawn_file_actions_addchdir_np so no extra SDK surface is used.
 +        let script = "cd " + shellQuote(workingDirectory) + " 2>/dev/null || true; " + command
-+        var argv: [UnsafeMutablePointer<CChar>?] = [shell, "-c", script].map { strdup($0) }
++        // Explicit element type on the literal: with the result annotated as
++        // [UnsafeMutablePointer<CChar>?], the type checker pushes that element
++        // type back into the literal and then rejects the Strings. (It compiled
++        // nowhere until this build — the payload only ever reached CI through
++        // this patch.)
++        let argvStrings: [String] = [shell, "-c", script]
++        var argv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) }
 +        argv.append(nil)
-+        var envp: [UnsafeMutablePointer<CChar>?] = deviceEnvironment().map { strdup($0) }
++        let envStrings: [String] = deviceEnvironment()
++        var envp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) }
 +        envp.append(nil)
 +
 +        var pid = pid_t(0)
