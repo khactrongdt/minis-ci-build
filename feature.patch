@@ -87892,10 +87892,10 @@ index 0000000..066dcb3
 +}
 diff --git a/deps/spm/SwiftAnthropic/Package.swift b/deps/spm/SwiftAnthropic/Package.swift
 new file mode 100644
-index 0000000..386d2d1
+index 0000000..c62691c
 --- /dev/null
 +++ b/deps/spm/SwiftAnthropic/Package.swift
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,52 @@
 +// swift-tools-version: 5.9
 +// The swift-tools-version declares the minimum version of Swift required to build this package.
 +//
@@ -87917,7 +87917,10 @@ index 0000000..386d2d1
 +let package = Package(
 +    name: "SwiftAnthropic",
 +    platforms: [
-+         .iOS(.v13),
++         // [ios14-compat] .v13 made os.Logger (iOS 14+) unavailable inside the
++         // vendored AIProxy sources ("'Logger' is only available in iOS 14.0 or
++         // newer"). The app targets 14.0, so declare 14 here too.
++         .iOS(.v14),
 +         .macOS(.v12)
 +    ],
 +    products: [
