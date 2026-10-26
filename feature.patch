@@ -298973,7 +298973,7 @@ index 3c4105d..5ad6256 100644
              }
          }
 diff --git a/src/ios/Agent/BrowserUse/BrowserSheetView.swift b/src/ios/Agent/BrowserUse/BrowserSheetView.swift
-index 3335c3f..15985f5 100644
+index 3335c3f..db51665 100644
 --- a/src/ios/Agent/BrowserUse/BrowserSheetView.swift
 +++ b/src/ios/Agent/BrowserUse/BrowserSheetView.swift
 @@ -5,16 +5,16 @@ struct BrowserSheetView: View {
@@ -299055,7 +299055,7 @@ index 3335c3f..15985f5 100644
                      HStack(spacing: 12) {
                          Button {
                              _ = pool.newTab()
-@@ -188,13 +188,17 @@ struct BrowserSheetView: View {
+@@ -188,10 +188,12 @@ struct BrowserSheetView: View {
                          .disabled(isAgentBusy)
                      }
                  }
@@ -299065,21 +299065,13 @@ index 3335c3f..15985f5 100644
 +                    Button(AppLocalized("Done")) { presentationMode.wrappedValue.dismiss() }
                  }
 -                ToolbarItemGroup(placement: .keyboard) {
--                    Spacer()
--                    Button { addressFocused = false } label: {
--                        Image(systemName: "keyboard.chevron.compact.down")
-+                // `.keyboard` placement is iOS 15; on 14 the address bar's
-+                // own return key dismisses the keyboard instead.
-+                if #available(iOS 15.0, *) {
-+                    ToolbarItemGroup(placement: .keyboard) {
-+                        Spacer()
-+                        Button { addressFocused = false } label: {
-+                            Image(systemName: "keyboard.chevron.compact.down")
-+                        }
-                     }
-                 }
-             }
-@@ -254,7 +258,7 @@ struct BrowserSheetView: View {
++                // `.keyboard` placement is iOS 15; `.compatKeyboard` falls back
++                // to `.bottomBar` on 14 so the toolbar builder stays valid.
++                ToolbarItemGroup(placement: .compatKeyboard) {
+                     Spacer()
+                     Button { addressFocused = false } label: {
+                         Image(systemName: "keyboard.chevron.compact.down")
+@@ -254,7 +256,7 @@ struct BrowserSheetView: View {
                  // Tab count badge
                  Text("\(pool.tabs.count)/\(BrowserTabPool.maxTabs)")
                      .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -299088,7 +299080,7 @@ index 3335c3f..15985f5 100644
                      .padding(.leading, 4)
              }
              .padding(.horizontal, 12)
-@@ -280,7 +284,7 @@ struct BrowserSheetView: View {
+@@ -280,7 +282,7 @@ struct BrowserSheetView: View {
                      } label: {
                          Image(systemName: "xmark")
                              .font(.system(size: 9, weight: .bold))
@@ -299097,7 +299089,7 @@ index 3335c3f..15985f5 100644
                      }
                      .buttonStyle(.plain)
                  }
-@@ -316,7 +320,7 @@ private struct BrowserAddressBarIcon: View {
+@@ -316,7 +318,7 @@ private struct BrowserAddressBarIcon: View {
          ZStack {
              Image(systemName: "globe")
                  .font(.system(size: 14))
@@ -299106,7 +299098,7 @@ index 3335c3f..15985f5 100644
  
              if isLoading {
                  Circle()
-@@ -355,20 +359,20 @@ private struct AgentBrowsingOverlay: View {
+@@ -355,20 +357,20 @@ private struct AgentBrowsingOverlay: View {
                      .opacity(breathing ? 1.0 : 0.3)
                      .shadow(color: Color.accentColor.opacity(breathing ? 0.8 : 0), radius: breathing ? 8 : 0)
  
@@ -299131,7 +299123,7 @@ index 3335c3f..15985f5 100644
                  }
              }
              .padding(.horizontal, 20)
-@@ -442,7 +446,7 @@ struct BrowserDownloadFloatingButton: View {
+@@ -442,7 +444,7 @@ struct BrowserDownloadFloatingButton: View {
              Button(action: action) {
                  Image(systemName: "arrow.down.circle")
                      .font(.system(size: 15, weight: .semibold))
@@ -299140,7 +299132,7 @@ index 3335c3f..15985f5 100644
                      .modifier(DownloadPulseModifier(active: downloading, legacyPulse: $legacyPulse))
                      .frame(width: 36, height: 36)
                      .modifier(FloatingCircleButtonSurface(
-@@ -451,17 +455,17 @@ struct BrowserDownloadFloatingButton: View {
+@@ -451,17 +453,17 @@ struct BrowserDownloadFloatingButton: View {
                          legacyShadowOpacity: 0.12,
                          legacyShadowRadius: 4
                      ))
@@ -299162,7 +299154,7 @@ index 3335c3f..15985f5 100644
              }
              .buttonStyle(.plain)
              .transition(.opacity.combined(with: .scale(scale: 0.8)))
-@@ -484,7 +488,7 @@ private struct DownloadPulseModifier: ViewModifier {
+@@ -484,7 +486,7 @@ private struct DownloadPulseModifier: ViewModifier {
                  .animation(active
                             ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
                             : .default,
@@ -299171,7 +299163,7 @@ index 3335c3f..15985f5 100644
                  .onAppear { if active { legacyPulse = true } }
                  .onChange(of: active) { nowActive in
                      legacyPulse = nowActive
-@@ -501,13 +505,13 @@ private struct DownloadPulseModifier: ViewModifier {
+@@ -501,13 +503,13 @@ private struct DownloadPulseModifier: ViewModifier {
  /// failed rows. [T-browser-download-ux-v2]
  struct BrowserDownloadPanelSheet: View {
      @ObservedObject private var center = BrowserDownloadCenter.shared
@@ -299187,7 +299179,7 @@ index 3335c3f..15985f5 100644
              Group {
                  let items = center.downloads(for: sessionId)
                      .sorted { $0.startedAt > $1.startedAt }
-@@ -515,9 +519,9 @@ struct BrowserDownloadPanelSheet: View {
+@@ -515,9 +517,9 @@ struct BrowserDownloadPanelSheet: View {
                      VStack(spacing: 12) {
                          Image(systemName: "arrow.down.circle")
                              .font(.system(size: 42))
@@ -299200,7 +299192,7 @@ index 3335c3f..15985f5 100644
                      }
                      .frame(maxWidth: .infinity, maxHeight: .infinity)
                  } else {
-@@ -534,7 +538,7 @@ struct BrowserDownloadPanelSheet: View {
+@@ -534,7 +536,7 @@ struct BrowserDownloadPanelSheet: View {
                      .listStyle(.plain)
                  }
              }
@@ -299209,7 +299201,7 @@ index 3335c3f..15985f5 100644
              .navigationBarTitleDisplayMode(.inline)
              .toolbar {
                  ToolbarItem(placement: .navigationBarLeading) {
-@@ -547,16 +551,16 @@ struct BrowserDownloadPanelSheet: View {
+@@ -547,16 +549,16 @@ struct BrowserDownloadPanelSheet: View {
                          Button {
                              center.clearFinished(for: sessionId)
                          } label: {
@@ -299229,7 +299221,7 @@ index 3335c3f..15985f5 100644
          // Viewing the panel clears the badge; records themselves persist
          // until the user clears them (rows / Clear Completed) — the floating
          // button hides only when the list is actually empty.
-@@ -603,18 +607,18 @@ private struct BrowserDownloadPanelRow: View {
+@@ -603,18 +605,18 @@ private struct BrowserDownloadPanelRow: View {
                          ? " / \(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .file))" : ""
                      Text("\(pctText)\(done)\(totalText)")
                          .font(.system(size: 12))
@@ -299252,7 +299244,7 @@ index 3335c3f..15985f5 100644
                          .lineLimit(3)
                  }
              }
-@@ -625,18 +629,18 @@ private struct BrowserDownloadPanelRow: View {
+@@ -625,18 +627,18 @@ private struct BrowserDownloadPanelRow: View {
                  Button(action: onCancel) {
                      Image(systemName: "xmark.circle.fill")
                          .font(.system(size: 20))
@@ -299274,7 +299266,7 @@ index 3335c3f..15985f5 100644
                  }
                  .buttonStyle(.plain)
              }
-@@ -646,12 +650,13 @@ private struct BrowserDownloadPanelRow: View {
+@@ -646,12 +648,13 @@ private struct BrowserDownloadPanelRow: View {
          .onTapGesture {
              if case .completed = entry.state { onLocate() }
          }
@@ -299293,7 +299285,7 @@ index 3335c3f..15985f5 100644
          }
      }
  
-@@ -659,14 +664,14 @@ private struct BrowserDownloadPanelRow: View {
+@@ -659,14 +662,14 @@ private struct BrowserDownloadPanelRow: View {
          switch entry.state {
          case .downloading:
              Image(systemName: "arrow.down.circle")
@@ -299311,7 +299303,7 @@ index 3335c3f..15985f5 100644
          }
      }
  }
-@@ -704,7 +709,7 @@ struct BrowserDownloadCardRow: View {
+@@ -704,7 +707,7 @@ struct BrowserDownloadCardRow: View {
                  if case .downloading = entry.state {
                      ProgressView(value: progress.fraction)
                          .progressViewStyle(.linear)
@@ -299320,7 +299312,7 @@ index 3335c3f..15985f5 100644
                  }
              }
              .frame(maxWidth: .infinity, alignment: .leading)
-@@ -713,7 +718,7 @@ struct BrowserDownloadCardRow: View {
+@@ -713,7 +716,7 @@ struct BrowserDownloadCardRow: View {
                  Button(action: onDismiss) {
                      Image(systemName: "xmark")
                          .font(.system(size: 11, weight: .semibold))
@@ -299329,7 +299321,7 @@ index 3335c3f..15985f5 100644
                          .padding(6)
                  }
                  .buttonStyle(.plain)
-@@ -721,7 +726,7 @@ struct BrowserDownloadCardRow: View {
+@@ -721,7 +724,7 @@ struct BrowserDownloadCardRow: View {
          }
          .padding(.horizontal, 12)
          .padding(.vertical, 10)
@@ -299338,7 +299330,7 @@ index 3335c3f..15985f5 100644
          .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
          .contentShape(Rectangle())
          .onTapGesture { onTap?() }
-@@ -731,14 +736,14 @@ struct BrowserDownloadCardRow: View {
+@@ -731,14 +734,14 @@ struct BrowserDownloadCardRow: View {
          switch entry.state {
          case .downloading:
              Image(systemName: "arrow.down.circle")
@@ -299356,7 +299348,7 @@ index 3335c3f..15985f5 100644
          }
      }
  
-@@ -751,15 +756,15 @@ struct BrowserDownloadCardRow: View {
+@@ -751,15 +754,15 @@ struct BrowserDownloadCardRow: View {
                  ? " / \(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .file))" : ""
              Text("\(pctText)\(done)\(totalText)")
                  .font(.system(size: 11))
@@ -299391,7 +299383,7 @@ index 46ac9c0..7563825 100644
                      await new Promise(function(r) { setTimeout(r, 300); });
                      if (!mutated) break;
 diff --git a/src/ios/Agent/BrowserUse/BrowserUseManager.swift b/src/ios/Agent/BrowserUse/BrowserUseManager.swift
-index 5a3e876..59d2344 100644
+index 5a3e876..0d0761e 100644
 --- a/src/ios/Agent/BrowserUse/BrowserUseManager.swift
 +++ b/src/ios/Agent/BrowserUse/BrowserUseManager.swift
 @@ -91,8 +91,10 @@ final class BrowserUseManager: NSObject, ObservableObject {
@@ -299636,7 +299628,7 @@ index 5a3e876..59d2344 100644
      private func cancelDownload(_ download: WKDownload) {
          let key = ObjectIdentifier(download)
          inflightDownloads.removeValue(forKey: key)
-@@ -2637,6 +2665,93 @@ extension BrowserUseManager: WKDownloadDelegate {
+@@ -2637,6 +2665,97 @@ extension BrowserUseManager: WKDownloadDelegate {
      }
  }
  
@@ -299687,11 +299679,13 @@ index 5a3e876..59d2344 100644
 +                let reportFailure: (String) -> Void = { reason in
 +                    BrowserDownloadCenter.shared.failed(id: entryId, reason: reason)
 +                    logger.error("Download failed: \(finalName) — \(reason)")
-+                    self.notifySessionChat(
-+                        sid: sid,
-+                        text: "Download failed: \(finalName.middleTruncated()) — \(reason)",
-+                        icon: "xmark.circle"
-+                    )
++                    if #available(iOS 14.5, *) {
++                        self.notifySessionChat(
++                            sid: sid,
++                            text: "Download failed: \(finalName.middleTruncated()) — \(reason)",
++                            icon: "xmark.circle"
++                        )
++                    }
 +                }
 +                if let error = error {
 +                    if let destURL = tmpURL { try? FileManager.default.removeItem(at: destURL) }
@@ -299715,11 +299709,13 @@ index 5a3e876..59d2344 100644
 +                let sizeText = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
 +                BrowserDownloadCenter.shared.finished(id: entryId, sizeText: sizeText)
 +                logger.info("✅ Download finished: \(finalName) (\(sizeText))")
-+                self.notifySessionChat(
-+                    sid: sid,
-+                    text: "Downloaded \(finalName.middleTruncated()) (\(sizeText))",
-+                    icon: "checkmark.circle"
-+                )
++                if #available(iOS 14.5, *) {
++                    self.notifySessionChat(
++                        sid: sid,
++                        text: "Downloaded \(finalName.middleTruncated()) (\(sizeText))",
++                        icon: "checkmark.circle"
++                    )
++                }
 +            }
 +        }
 +        box.value = task
@@ -304327,7 +304323,7 @@ index 9e7bc94..db22e30 100644
  
                      // Why the cell-side clear is needed at all: `SelfSizingCell`
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
-index 7c2f8b6..c7291f0 100644
+index 7c2f8b6..2960b23 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
 @@ -76,7 +76,7 @@ extension CollectionViewMessageListV3.Coordinator {
@@ -304354,7 +304350,8 @@ index 7c2f8b6..c7291f0 100644
 -                let config = UIHostingConfiguration {
 +                let config = compatHostingConfiguration {
                      BridgedAssistantHeaderV3(message: message, maxWidth: width,
-                                             onOpenSoulSettings: onOpenSoulSettings)
+-                                            onOpenSoulSettings: onOpenSoulSettings)
++                                            onOpenSoulSettings: self.onOpenSoulSettings)
                          .transaction { $0.disablesAnimations = true }
                          .environmentObject(vm)
 -                }.minSize(width: 0, height: 0).margins(.all, 0)
@@ -662807,7 +662804,7 @@ index 38fa199..7db177a 100644
          return Segment(text: text, highlight: pill.text, level: pill.level)
      }
 diff --git a/src/ios/Providers/Voice/SystemVoiceCatalog.swift b/src/ios/Providers/Voice/SystemVoiceCatalog.swift
-index 7c1c0d8..b8a53ff 100644
+index 7c1c0d8..57e0bad 100644
 --- a/src/ios/Providers/Voice/SystemVoiceCatalog.swift
 +++ b/src/ios/Providers/Voice/SystemVoiceCatalog.swift
 @@ -79,7 +79,7 @@ enum SystemVoiceCatalog {
@@ -662815,7 +662812,7 @@ index 7c1c0d8..b8a53ff 100644
          let appUI: Set<String> = ["de", "en", "fr", "ja", "ko", "ru", "zh"]
          let preferred = Locale.preferredLanguages.compactMap { tag -> String? in
 -            Locale(identifier: tag).language.languageCode?.identifier.lowercased()
-+            Locale(identifier: tag).compat14LanguageCode.lowercased()
++            Locale(identifier: tag).compat14LanguageCode?.lowercased()
          }
          return appUI.union(preferred)
      }
@@ -662868,7 +662865,7 @@ index 3a44209..af3a074 100644
          VoiceLog.log("system ASR loc=\(loc.identifier) onDevice=\(useOnDevice) (wanted=\(request.onDeviceRecognition.map(String.init(describing:)) ?? "auto"), supports=\(recognizer.supportsOnDeviceRecognition))")
          if let prompt = request.prompt {
 diff --git a/src/ios/Providers/Voice/VoiceProvider+Vendors.swift b/src/ios/Providers/Voice/VoiceProvider+Vendors.swift
-index 7ff3b7c..6e61121 100644
+index 7ff3b7c..94dea27 100644
 --- a/src/ios/Providers/Voice/VoiceProvider+Vendors.swift
 +++ b/src/ios/Providers/Voice/VoiceProvider+Vendors.swift
 @@ -1098,7 +1098,7 @@ final class OpenRouterVoiceProvider: VoiceProvider {
@@ -662880,6 +662877,15 @@ index 7ff3b7c..6e61121 100644
          guard let http = response as? HTTPURLResponse else {
              throw VoiceProviderError.parseError("Non-HTTP response")
          }
+@@ -1106,7 +1106,7 @@ final class OpenRouterVoiceProvider: VoiceProvider {
+             // Drain the body so the server's message survives into the error —
+             // an opaque "HTTP 400" is what made this bug hard to place.
+             var errData = Data()
+-            for try await b in bytes { errData.append(b) }
++            for try await line in bytes.lines { errData.append(contentsOf: Array(line.utf8)) }
+             if isAuthFailure(status: http.statusCode, body: errData) {
+                 orLogger.error("OpenRouter voice auth failed: HTTP \(http.statusCode)")
+                 throw VoiceProviderError.authError
 diff --git a/src/ios/Providers/Voice/VoiceProvider.swift b/src/ios/Providers/Voice/VoiceProvider.swift
 index 5e5cf88..0d9f5a9 100644
 --- a/src/ios/Providers/Voice/VoiceProvider.swift
@@ -669659,10 +669665,10 @@ index 0000000..3cb8af3
 +// Compat/CompatToolbar.swift; this file only consumes it.
 diff --git a/src/ios/Shared/Compat/CompatShapes.swift b/src/ios/Shared/Compat/CompatShapes.swift
 new file mode 100644
-index 0000000..2fbb061
+index 0000000..4ec6cd6
 --- /dev/null
 +++ b/src/ios/Shared/Compat/CompatShapes.swift
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,141 @@
 +//
 +//  CompatShapes.swift
 +//  Minis
@@ -669693,7 +669699,13 @@ index 0000000..2fbb061
 +            // `cornerRadius`-only initialiser form working on iOS 15.
 +            let radius = rounded.cornerRadius
 +            self.pathBuilder = { rect in
-+                SwiftUI.Path(roundedRect: rect, cornerRadius: radius)
++                // `Path(roundedRect:cornerRadius:)` gets shadowed by the
++                // View-returning overloads in this module, so build the path
++                // explicitly instead of relying on overload resolution.
++                SwiftUI.Path { path in
++                    path.addRoundedRect(in: rect,
++                                        cornerSize: CGSize(width: radius, height: radius))
++                }
 +            }
 +        } else {
 +            self.pathBuilder = { rect in shape.path(in: rect) }
@@ -670163,10 +670175,10 @@ index 0000000..c3de2f9
 +}
 diff --git a/src/ios/Shared/Compat14/Compat14Core.swift b/src/ios/Shared/Compat14/Compat14Core.swift
 new file mode 100644
-index 0000000..ab818db
+index 0000000..a713b06
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14Core.swift
-@@ -0,0 +1,906 @@
+@@ -0,0 +1,908 @@
 +//
 +//  Compat14Core.swift
 +//  iOS 14 back-compat layer — part 1: non-UI primitives.
@@ -670815,7 +670827,9 @@ index 0000000..ab818db
 +        // The build closure above runs synchronously, so the continuation exists.
 +        self.continuation = captured!
 +        super.init()
-+        lineStream.onTermination = { [weak self] _ in
++        // `AsyncThrowingStream` itself has no `onTermination` setter — only its
++        // continuation does.
++        self.continuation.onTermination = { [weak self] _ in
 +            self?.cancel()
 +        }
 +    }
@@ -671075,7 +671089,7 @@ index 0000000..ab818db
 +}
 diff --git a/src/ios/Shared/Compat14/Compat14UI.swift b/src/ios/Shared/Compat14/Compat14UI.swift
 new file mode 100644
-index 0000000..c729e46
+index 0000000..1c484df
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14UI.swift
 @@ -0,0 +1,1981 @@
@@ -673051,7 +673065,7 @@ index 0000000..c729e46
 +extension NSDiffableDataSourceSnapshot {
 +    /// `reconfigureItems(_:)` on 15+, `reloadItems(_:)` on 14: both re-run the
 +    /// cell provider for the given existing items without a structural diff.
-+    func compatReconfigureItems(_ identifiers: [ItemIdentifierType]) {
++    mutating func compatReconfigureItems(_ identifiers: [ItemIdentifierType]) {
 +        guard !identifiers.isEmpty else { return }
 +        if #available(iOS 15.0, *) {
 +            reconfigureItems(identifiers)
@@ -673146,10 +673160,10 @@ index 0000000..a68f388
 +#endif
 diff --git a/src/ios/Shared/Compat14/Compat14Views.swift b/src/ios/Shared/Compat14/Compat14Views.swift
 new file mode 100644
-index 0000000..8bfb217
+index 0000000..4e86afb
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14Views.swift
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,543 @@
 +//
 +//  Compat14Views.swift
 +//  iOS 14 back-compat layer — part 4: the view helpers the Views/ tree needs.
@@ -673223,7 +673237,7 @@ index 0000000..8bfb217
 +        case .small: return .small
 +        case .regular: return .regular
 +        case .large: return .large
-+        case .extraLarge: return .extraLarge
++        case .extraLarge: return .large   // iOS 17 only; clamp down
 +        }
 +    }
 +}
@@ -673270,7 +673284,7 @@ index 0000000..8bfb217
 +    func compatMask<V: View>(alignment: Alignment = .center,
 +                             @ViewBuilder content: () -> V) -> some View {
 +        if #available(iOS 15.0, *) {
-+            self.mask(alignment: alignment, content: content)
++            self.mask(alignment: alignment) { content() }
 +        } else {
 +            self.mask(content())
 +        }
@@ -673372,7 +673386,7 @@ index 0000000..8bfb217
 +    @ViewBuilder
 +    func compatAccessibilityActions<Content: View>(@ViewBuilder content: () -> Content) -> some View {
 +        if #available(iOS 16.0, *) {
-+            self.accessibilityActions(content: content)
++            self.accessibilityActions { content() }
 +        } else {
 +            self
 +        }
@@ -673673,6 +673687,26 @@ index 0000000..8bfb217
 +        }
 +    }
 +}
++
++
++// MARK: - iOS 15 system colours
++
++// `UIColor.systemCyan` / `.systemMint` / `.systemBrown` are iOS 15; the other
++// system colours the app uses (indigo, teal, …) are iOS 13 and stay direct.
++extension Color {
++    static var compatCyan: Color {
++        if #available(iOS 15.0, *) { return Color.compatCyan }
++        return Color(red: 0.196, green: 0.678, blue: 0.902)   // light-mode systemCyan
++    }
++    static var compatMint: Color {
++        if #available(iOS 15.0, *) { return Color.compatMint }
++        return Color(red: 0.0, green: 0.780, blue: 0.745)
++    }
++    static var compatBrown: Color {
++        if #available(iOS 15.0, *) { return Color.compatBrown }
++        return Color(red: 0.635, green: 0.518, blue: 0.369)
++    }
++}
 diff --git a/src/ios/Shared/Config/ConfigRegistry+Builtins.swift b/src/ios/Shared/Config/ConfigRegistry+Builtins.swift
 index da80069..d34dd0e 100644
 --- a/src/ios/Shared/Config/ConfigRegistry+Builtins.swift
@@ -673710,7 +673744,7 @@ index da80069..d34dd0e 100644
  
      // MARK: Appearance & Display
 diff --git a/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift b/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
-index 3086184..b792a32 100644
+index 3086184..b5b4849 100644
 --- a/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
 +++ b/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
 @@ -37,12 +37,12 @@ struct ConfigConfirmSheet: View {
@@ -673737,7 +673771,7 @@ index 3086184..b792a32 100644
                                      Text(verbatim: line)
                                          .font(.subheadline)
                                          .fixedSize(horizontal: false, vertical: true)
-@@ -79,23 +79,25 @@ struct ConfigConfirmSheet: View {
+@@ -79,12 +79,14 @@ struct ConfigConfirmSheet: View {
                               : "Confirm change")
              .navigationBarTitleDisplayMode(.inline)
              .toolbar {
@@ -673755,10 +673789,7 @@ index 3086184..b792a32 100644
                      Button(approvedCount == 0 ? "Reject All" : "Apply") {
                          confirmSheetLogger.info("tap primary pending=\(change.id) items=\(workingItems.count) approved=\(approvedCount)")
                          gate.userApprove(items: workingItems)
-                     }
--                    .bold()
-+                    .fontWeight(.semibold)
-                     .disabled(workingItems.isEmpty)
+@@ -94,8 +96,8 @@ struct ConfigConfirmSheet: View {
                  }
              }
          }
@@ -673823,7 +673854,7 @@ index 3086184..b792a32 100644
                                           : item.risk == .sensitive ? .orange
                                           : .primary)
 -                        .fontWeight(.medium)
-+                        .fontWeight(.semibold)
++                        .bold()
                  }
              }
              .font(.system(.footnote, design: .monospaced))
@@ -675199,7 +675230,7 @@ index 8b5fc56..68d09b9 100644
      }
  
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView.swift b/src/ios/Views/Chat/AIChatView/AIChatView.swift
-index ac78164..c06ab15 100644
+index ac78164..99e7716 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView.swift
 @@ -220,7 +220,7 @@ struct AIChatView: View {
@@ -675248,7 +675279,7 @@ index ac78164..c06ab15 100644
 -                }
 -                .overlay {
 +                }, alignment: .bottomTrailing)
-+                .compatoverlay {
++                .compatOverlay {
                      // Session-loading indicator, two flavors by scenario:
                      //  • ENTERING the session (first load, nothing rendered yet)
                      //    → centered soft loading card with a gentle fade+scale
@@ -675257,7 +675288,7 @@ index ac78164..c06ab15 100644
                      .allowsHitTesting(false)
                  }
 -                .overlay {
-+                .compatoverlay {
++                .compatOverlay {
                      SessionLockGateOverlay(sessionId: vm.sessionId)
                  }
                  .onChange(of: vm.isLoadingSession) { newValue in
@@ -675266,7 +675297,7 @@ index ac78164..c06ab15 100644
              return true
          }
 -        .overlay {
-+        .compatoverlay {
++        .compatOverlay {
              if isDropTargeted {
                  RoundedRectangle(cornerRadius: 16)
                      .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8]))
@@ -675607,7 +675638,22 @@ index ac78164..c06ab15 100644
                      // [T-ios-session-coldload-listsessions-block] .userInitiated
                      // so the actual session-open work wins the serialized
                      // ChatStore actor queue over background sidebar-refresh
-@@ -1690,7 +1714,7 @@ struct AIChatView: View {
+@@ -1451,7 +1475,13 @@ struct AIChatView: View {
+                         vm.forceScrollToBottom.send()
+                     }
+                     let totalElapsed = (CFAbsoluteTimeGetCurrent() - reuseStart) * 1000
+-                    minisLogger.info("[SessionLoad] \(sessionId) — REUSE: \(String(format: "%.1f", totalElapsed))ms [mount: \(String(format: "%.1f", mountElapsed)) | msgs: \(vm.messages.count)]")
++                    // [ios14] Split out of a single interpolation: the 176-column
++                    // expression pushed the type checker over its time limit on
++                    // the iOS 14 SDK.
++                    let elapsedText = String(format: "%.1f", totalElapsed)
++                    let mountText = String(format: "%.1f", mountElapsed)
++                    let msgCount = vm.messages.count
++                    minisLogger.info("[SessionLoad] \(sessionId) — REUSE: \(elapsedText)ms [mount: \(mountText) | msgs: \(msgCount)]")
+                 }
+             } else {
+                 minisLogger.info("🔄SESSION AIChatView.onAppear nil sessionId — draft mode")
+@@ -1690,7 +1720,7 @@ struct AIChatView: View {
                  inputBarHealthProbe?.cancel()
                  let probeBaseline = inputBarGeometryTick
                  inputBarHealthProbe = Task { @MainActor in
@@ -676009,7 +676055,7 @@ index e50f8f3..aebf2f4 100644
          }
          .onAppear { animating = true }
 diff --git a/src/ios/Views/Chat/AIChatView/Overlays/SessionLockGateOverlay.swift b/src/ios/Views/Chat/AIChatView/Overlays/SessionLockGateOverlay.swift
-index 445341d..76ac02a 100644
+index 445341d..117540a 100644
 --- a/src/ios/Views/Chat/AIChatView/Overlays/SessionLockGateOverlay.swift
 +++ b/src/ios/Views/Chat/AIChatView/Overlays/SessionLockGateOverlay.swift
 @@ -84,9 +84,9 @@ struct SessionLockGateOverlay: View {
@@ -676020,7 +676066,7 @@ index 445341d..76ac02a 100644
 +                .compatFill(CompatMaterial.regular)
                  .ignoresSafeArea()
 -                .overlay {
-+                .compatoverlay {
++                .compatOverlay {
                      Color(UIColor.systemBackground).opacity(0.4)
                          .ignoresSafeArea()
                  }
@@ -677071,7 +677117,7 @@ index b2d0d3d..b6ad9b0 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..b5d14f7 100644
+index 37adac1..dcdda74 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -677122,7 +677168,7 @@ index 37adac1..b5d14f7 100644
                              toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
          case .fileReadTool:
 -            ToolCapsuleView(block: block, icon: "doc.text", accentColor: .cyan,
-+            ToolCapsuleView(block: block, icon: "doc.text", accentColor: Color(UIColor.systemCyan),
++            ToolCapsuleView(block: block, icon: "doc.text", accentColor: Color.compatCyan,
                              commandStartTime: commandStartTime, onStop: onStop,
                              toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
          case .fileWriteTool:
@@ -681393,7 +681439,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..913eea1 100644
+index e1b5472..ea0f852 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -681445,7 +681491,7 @@ index e1b5472..913eea1 100644
 +        guard m.range.location >= cursor else { continue }
 +        let prefix = ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
 +        if !prefix.isEmpty { result = result + Text(verbatim: prefix) }
-+        result = result + Text(verbatim: matched).foregroundColor(Color(UIColor.systemCyan)).underline()
++        result = result + Text(verbatim: matched).foregroundColor(Color.compatCyan).underline()
 +        cursor = m.range.location + m.range.length
 +    }
 +    if cursor < ns.length {
@@ -682391,7 +682437,7 @@ index e1b5472..913eea1 100644
          switch block.kind {
          case .shellTool: return .green
 -        case .fileReadTool: return .cyan
-+        case .fileReadTool: return Color(UIColor.systemCyan)
++        case .fileReadTool: return Color.compatCyan
          case .fileWriteTool: return .blue
          case .fileEditTool: return .orange
          case .browserTool: return .blue
@@ -682567,7 +682613,7 @@ index 3d47f6c..da901dd 100644
          .font(.subheadline)
      }
 diff --git a/src/ios/Views/Chat/UserAskCardView.swift b/src/ios/Views/Chat/UserAskCardView.swift
-index a25b587..c60c9a2 100644
+index a25b587..4f43fd7 100644
 --- a/src/ios/Views/Chat/UserAskCardView.swift
 +++ b/src/ios/Views/Chat/UserAskCardView.swift
 @@ -476,16 +476,16 @@ struct UserAskCardView: View {
@@ -682661,7 +682707,7 @@ index a25b587..c60c9a2 100644
                          .accessibilityLabel(left <= 30 ? AppLocalized("\(left) seconds left") : AppLocalized("Time left"))
                  }
              }
-@@ -721,7 +721,7 @@ private struct UserAskPendingCard: View {
+@@ -721,14 +721,14 @@ private struct UserAskPendingCard: View {
      private var content: some View {
          VStack(alignment: .leading, spacing: 0) {
              questionText
@@ -682670,6 +682716,14 @@ index a25b587..c60c9a2 100644
                  .lineLimit(questionExpanded ? nil : 3)
                  .fixedSize(horizontal: false, vertical: true)
                  // [T-user-ask-expand-measured] Two hidden copies at the same
+                 // width and font - capped at 3 lines and uncapped - measure
+                 // whether the collapsed text is cut off. They sit in the
+                 // background, so they never change the card's layout.
+-                .background(alignment: .topLeading) {
++                .compatBackground(alignment: .topLeading) {
+                     ZStack(alignment: .topLeading) {
+                         questionText
+                             .lineLimit(3)
 @@ -752,9 +752,11 @@ private struct UserAskPendingCard: View {
                      if abs(h - questionFullHeight) > 0.5 { questionFullHeight = h }
                  }
@@ -682974,16 +683028,27 @@ index a25b587..c60c9a2 100644
                      .padding(.horizontal, 12)
                      .padding(.vertical, 10)
                      .overlay(
-@@ -1399,7 +1414,7 @@ private struct UserAskInputSheet: View {
+@@ -1399,7 +1414,10 @@ private struct UserAskInputSheet: View {
                              .stroke(Color(UIColor.separator), lineWidth: 0.5)
                      )
                      .allowsHitTesting(!voiceActive)
 -                    .overlay {
-+                    .compatoverlay {
++                    .compatOverlay {
++                        // `Group` gives the builder a concrete type; without it the
++                        // iOS 14 SDK's checker times out on this chain.
++                        Group {
                          if voiceActive {
                              Color.clear
                                  .contentShape(Rectangle())
-@@ -1417,11 +1432,11 @@ private struct UserAskInputSheet: View {
+@@ -1409,6 +1427,7 @@ private struct UserAskInputSheet: View {
+                                 .accessibilityAddTraits(.isButton)
+                                 .accessibilityAction(named: Text(AppLocalized("Edit"))) { editFromVoice() }
+                         }
++                        }
+                     }
+                 HStack {
+                     Button {
+@@ -1417,11 +1436,11 @@ private struct UserAskInputSheet: View {
                          Label(voiceActive ? AppLocalized("Stop dictation") : AppLocalized("Dictate"),
                                systemImage: voiceActive ? "keyboard" : "mic.fill")
                      }
@@ -682991,13 +683056,14 @@ index a25b587..c60c9a2 100644
 +                    .buttonStyle(Compat14BorderedButtonStyle())
                      Spacer()
                      Text("\(text.count)/\(UserAskParser.maxInputLength)")
-                         .font(.caption.monospacedDigit())
+-                        .font(.caption.monospacedDigit())
 -                        .foregroundStyle(.secondary)
++                        .font(.caption)
 +                        .foregroundColor(.secondary)
                  }
                  if voiceActive {
                      // [T-user-ask-dictation-below] The composer's own voice panel,
-@@ -1741,7 +1756,12 @@ extension UserAskSummary {
+@@ -1741,7 +1760,12 @@ extension UserAskSummary {
          let locale = bundle.bundleURL.pathExtension == "lproj"
              ? Locale(identifier: bundle.bundleURL.deletingPathExtension().lastPathComponent)
              : Locale.current
@@ -683011,7 +683077,7 @@ index a25b587..c60c9a2 100644
      }
  }
  
-@@ -1843,14 +1863,14 @@ struct UserAskSummaryView: View {
+@@ -1843,14 +1867,14 @@ struct UserAskSummaryView: View {
              HStack(spacing: 2) {
                  Text(content.title)
                      .font(.system(size: t.thumbTitle, weight: .bold))
@@ -683028,7 +683094,7 @@ index a25b587..c60c9a2 100644
                          .fixedSize()
                  }
              }
-@@ -1863,7 +1883,7 @@ struct UserAskSummaryView: View {
+@@ -1863,7 +1887,7 @@ struct UserAskSummaryView: View {
              if fitted.more > 0 {
                  Text(verbatim: "+\(fitted.more)")
                      .font(.system(size: t.thumbLine, weight: .medium))
@@ -683037,7 +683103,7 @@ index a25b587..c60c9a2 100644
              }
          }
          .padding(.horizontal, 4)
-@@ -1905,7 +1925,7 @@ struct UserAskSummaryView: View {
+@@ -1905,7 +1929,7 @@ struct UserAskSummaryView: View {
          return VStack(alignment: .leading, spacing: 1) {
              Text(AppLocalized("Question for you"))
                  .font(.system(size: t.thumbTitle, weight: .bold))
@@ -683046,7 +683112,7 @@ index a25b587..c60c9a2 100644
                  .lineLimit(1)
                  .padding(.bottom, 1)
              ForEach(Array(fitted.rows.enumerated()), id: \.offset) { _, row in
-@@ -1916,7 +1936,7 @@ struct UserAskSummaryView: View {
+@@ -1916,7 +1940,7 @@ struct UserAskSummaryView: View {
              if fitted.more > 0 {
                  Text(verbatim: "+\(fitted.more)")
                      .font(.system(size: t.thumbLine, weight: .medium))
@@ -683055,7 +683121,7 @@ index a25b587..c60c9a2 100644
              }
          }
          .padding(.horizontal, 4)
-@@ -1943,18 +1963,18 @@ struct UserAskSummaryView: View {
+@@ -1943,18 +1967,18 @@ struct UserAskSummaryView: View {
      private var sheet: some View {
          ScrollView {
              VStack(alignment: .leading, spacing: 10) {
@@ -683078,7 +683144,7 @@ index a25b587..c60c9a2 100644
                          }
                      }
                      .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1963,7 +1983,7 @@ struct UserAskSummaryView: View {
+@@ -1963,7 +1987,7 @@ struct UserAskSummaryView: View {
                     UserAskCardModel.request(block) == nil {
                      Text(AppLocalized("Details missing; the assistant will retry or ask in text"))
                          .font(.system(size: t.meta))
@@ -684220,10 +684286,18 @@ index d5c574b..bdb8c7a 100644
                              .modifier(FABGlassMorphID(namespace: fabGlassNamespace))
                      }
 diff --git a/src/ios/Views/ContentView/ContentView+Layout.swift b/src/ios/Views/ContentView/ContentView+Layout.swift
-index 7d1e9c4..548beaf 100644
+index 7d1e9c4..9407564 100644
 --- a/src/ios/Views/ContentView/ContentView+Layout.swift
 +++ b/src/ios/Views/ContentView/ContentView+Layout.swift
-@@ -29,67 +29,100 @@ extension ContentView {
+@@ -17,6 +17,7 @@ private let draftLog = AppLogger(category: "DraftSession")
+ extension ContentView {
+     // MARK: - Split Layout (iPad / wide window)
+ 
++    @ViewBuilder
+     var splitLayout: some View {
+         // [T-ios-gh29-font-scale-split-column] App-base font scale for the iPad
+         // split view. `appFontScale()` is environment-based (`.dynamicTypeSize`),
+@@ -29,67 +30,100 @@ extension ContentView {
          // session-switch / tap lag is a separate issue (ChatSession Array `==`
          // in SwiftUI's transaction flush; an A/B test confirmed the font
          // injection is not its cause), so per-column injection is safe here.
@@ -684376,7 +684450,7 @@ index 7d1e9c4..548beaf 100644
      }
  
      // MARK: - Detail View
-@@ -113,12 +146,12 @@ extension ContentView {
+@@ -113,12 +147,12 @@ extension ContentView {
              VStack(spacing: 12) {
                  Image(systemName: "bubble.left.and.bubble.right")
                      .font(.system(size: 48))
@@ -685162,7 +685236,7 @@ index 0272660..49dd368 100644
                      #endif
                  } label: {
 diff --git a/src/ios/Views/ContentView/ContentView.swift b/src/ios/Views/ContentView/ContentView.swift
-index 2f76a8c..75a06d8 100644
+index 2f76a8c..5a699df 100644
 --- a/src/ios/Views/ContentView/ContentView.swift
 +++ b/src/ios/Views/ContentView/ContentView.swift
 @@ -365,7 +365,7 @@ struct ContentView: View {
@@ -685196,23 +685270,25 @@ index 2f76a8c..75a06d8 100644
  
      /// [T-ios-bg-nav-push-watchdog] How long a deferred push stays valid.
      ///
-@@ -571,13 +575,13 @@ struct ContentView: View {
+@@ -571,13 +575,15 @@ struct ContentView: View {
                      stackLayout
                  }
              }
 -            .overlay(alignment: .top) {
-+            .overlay(Group {
++            // `AnyView` erases the `Group { if … }` type so the iOS 14 SDK's
++            // type checker can finish this body (it timed out with the inline form).
++            .overlay(AnyView(Group {
                  if let toast = forceSyncToast {
                      ForceSyncToastBanner(text: toast)
                          .transition(.move(edge: .top).combined(with: .opacity))
                          .padding(.top, 8)
                  }
 -            }
-+            }, alignment: .top)
++            }), alignment: .top)
              .animation(.easeInOut(duration: 0.25), value: forceSyncToast)
              .onChange(of: wide) { newWide in
                  isWideLayout = newWide
-@@ -718,7 +722,7 @@ struct ContentView: View {
+@@ -718,7 +724,7 @@ struct ContentView: View {
          // [T-ios-listsessions-perf] The refresh cooldown timer. See
          // `sessionRefreshCooldownDeadline` for why this is a task keyed on a
          // Date rather than a stored DispatchWorkItem.
@@ -685221,7 +685297,7 @@ index 2f76a8c..75a06d8 100644
              guard let deadline = sessionRefreshCooldownDeadline else { return }
              let delay = deadline.timeIntervalSinceNow
              if delay > 0 {
-@@ -771,7 +775,7 @@ struct ContentView: View {
+@@ -771,7 +777,7 @@ struct ContentView: View {
              }
          }
          .fullScreenCover(isPresented: $showTerminal) {
@@ -685230,7 +685306,7 @@ index 2f76a8c..75a06d8 100644
                  ISHTerminalView(showCloseButton: true)
              }
          }
-@@ -793,26 +797,26 @@ struct ContentView: View {
+@@ -793,26 +799,26 @@ struct ContentView: View {
              case .settings:
                  SettingsSheet(showTerminal: $showTerminal)
              case .rootfsManagement:
@@ -685264,7 +685340,7 @@ index 2f76a8c..75a06d8 100644
                              }
                          }
                  }
-@@ -835,9 +839,12 @@ struct ContentView: View {
+@@ -835,9 +841,12 @@ struct ContentView: View {
                  singleDeleteInfo = nil
              }
              .onAppear {
@@ -685279,7 +685355,7 @@ index 2f76a8c..75a06d8 100644
          }
          .sheet(item: $sessionToEdit) { session in
              SessionEditSheet(session: session) { newTitle, newCategory in
-@@ -849,7 +856,7 @@ struct ContentView: View {
+@@ -849,7 +858,7 @@ struct ContentView: View {
                  }
                  sessionToEdit = nil
              }
@@ -685288,7 +685364,7 @@ index 2f76a8c..75a06d8 100644
          }
          .sheet(isPresented: $showDeleteConfirm, onDismiss: {
              if deleteInfo == nil {
-@@ -866,7 +873,7 @@ struct ContentView: View {
+@@ -866,7 +875,7 @@ struct ContentView: View {
                  deleteSelectedSessions()
                  showDeleteConfirm = false
              }
@@ -685297,7 +685373,7 @@ index 2f76a8c..75a06d8 100644
          }
          .sheet(isPresented: $showExportPreview) {
              ExportPreviewSheet(fileURL: exportFileURL, previewURL: exportPreviewURL, summary: exportSummary)
-@@ -901,7 +908,7 @@ struct ContentView: View {
+@@ -901,7 +910,7 @@ struct ContentView: View {
                  if req.fromMultiSelect { folderMoveApplied = true }
                  folderPickerRequest = nil
              }
@@ -685306,16 +685382,16 @@ index 2f76a8c..75a06d8 100644
          }
          .modifier(FolderAlertsModifier(
              folderToRename: $folderToRename,
-@@ -941,7 +948,7 @@ struct ContentView: View {
+@@ -941,7 +950,7 @@ struct ContentView: View {
                  }
              }
          ))
 -        .overlay {
-+        .compatoverlay {
++        .compatOverlay {
              if isExporting {
                  ZStack {
                      Color.black.opacity(0.3).ignoresSafeArea()
-@@ -958,26 +965,26 @@ struct ContentView: View {
+@@ -958,26 +967,26 @@ struct ContentView: View {
                          // on dark, so this fixes light mode without touching
                          // how dark mode looks today.
                          ProgressView()
@@ -685348,7 +685424,7 @@ index 2f76a8c..75a06d8 100644
              // [T-p1-delegate-task] Hidden child sessions never reach the
              // sidebar; they are entered from their parent's helper block.
              sessions = await ChatStore.shared.listSessions().filter { !$0.isChild }
-@@ -1226,9 +1233,7 @@ struct ContentView: View {
+@@ -1226,9 +1235,7 @@ struct ContentView: View {
              // iPhone (only the launch / share / notification paths append), so
              // name every page: a ghost page under a new chat shows up here.
              if navigationPath.count > 1 {
@@ -685359,7 +685435,7 @@ index 2f76a8c..75a06d8 100644
                  shareLog.warning("[NavStack] depth=\(navigationPath.count) top=\(currentStackSessionId ?? "nil") path=\(ids)")
              }
              if navigationPath.isEmpty { CrashBreadcrumbs.setSlot("page", value: "home") }
-@@ -1472,7 +1477,7 @@ struct ContentView: View {
+@@ -1472,7 +1479,7 @@ struct ContentView: View {
  
      // Used by ContentView+FAB.swift (and the search field focus).
      @State var fabDidDrag = false
@@ -685557,7 +685633,7 @@ index 65a5a68..6f9917a 100644
          }
      }
 diff --git a/src/ios/Views/ContentView/Sheets/SessionEditSheet.swift b/src/ios/Views/ContentView/Sheets/SessionEditSheet.swift
-index dc78f34..379e975 100644
+index dc78f34..a619541 100644
 --- a/src/ios/Views/ContentView/Sheets/SessionEditSheet.swift
 +++ b/src/ios/Views/ContentView/Sheets/SessionEditSheet.swift
 @@ -16,7 +16,7 @@ struct SessionEditSheet: View {
@@ -685581,16 +685657,16 @@ index dc78f34..379e975 100644
          ("chat",         "Chat",         "bubble.left.fill",            .green),
          ("math",         "Math",         "number.circle.fill",          .purple),
 -        ("translation",  "Translation",  "character.bubble",            .cyan),
-+        ("translation",  "Translation",  "character.bubble",            Color(UIColor.systemCyan)),
++        ("translation",  "Translation",  "character.bubble",            Color.compatCyan),
          ("health",       "Health",       "heart.fill",                  .red),
 -        ("finance",      "Finance",      "banknote.fill",               .mint),
-+        ("finance",      "Finance",      "banknote.fill",               Color(UIColor.systemMint)),
++        ("finance",      "Finance",      "banknote.fill",               Color.compatMint),
          ("travel",       "Travel",       "map.fill",                    .orange),
          ("education",    "Education",    "book.closed.fill",            .blue),
          ("design",       "Design",       "paintpalette.fill",           .pink),
          ("productivity", "Productivity", "calendar.badge.checkmark",    .yellow),
 -        ("support",      "Support",      "gearshape.fill",              .brown),
-+        ("support",      "Support",      "gearshape.fill",              Color(UIColor.systemBrown)),
++        ("support",      "Support",      "gearshape.fill",              Color.compatBrown),
          ("other",        "Other",        "square.grid.2x2.fill",       .gray),
      ]
  
@@ -686085,7 +686161,7 @@ index de29b70..a0a2d7d 100644
                              bottomLeadingRadius: isLastInFolder ? 16 : 0,
                              bottomTrailingRadius: isLastInFolder ? 16 : 0,
 diff --git a/src/ios/Views/ContentView/Sidebar/SessionRow.swift b/src/ios/Views/ContentView/Sidebar/SessionRow.swift
-index eaf9fd9..0e6c725 100644
+index eaf9fd9..bf22968 100644
 --- a/src/ios/Views/ContentView/Sidebar/SessionRow.swift
 +++ b/src/ios/Views/ContentView/Sidebar/SessionRow.swift
 @@ -24,19 +24,19 @@ func sessionCategoryIcon(for category: String?) -> (systemName: String, color: C
@@ -686100,16 +686176,16 @@ index eaf9fd9..0e6c725 100644
      case "chat":         return ("bubble.left.fill", .green)
      case "math":         return ("number.circle.fill", .purple)
 -    case "translation":  return ("character.bubble", .cyan)
-+    case "translation":  return ("character.bubble", Color(UIColor.systemCyan))
++    case "translation":  return ("character.bubble", Color.compatCyan)
      case "health":       return ("heart.fill", .red)
 -    case "finance":      return ("banknote.fill", .mint)
-+    case "finance":      return ("banknote.fill", Color(UIColor.systemMint))
++    case "finance":      return ("banknote.fill", Color.compatMint)
      case "travel":       return ("map.fill", .orange)
      case "education":    return ("book.closed.fill", .blue)
      case "design":       return ("paintpalette.fill", .pink)
      case "productivity": return ("calendar.badge.checkmark", .yellow)
 -    case "support":      return ("gearshape.fill", .brown)
-+    case "support":      return ("gearshape.fill", Color(UIColor.systemBrown))
++    case "support":      return ("gearshape.fill", Color.compatBrown)
      case "other":        return ("square.grid.2x2.fill", .gray)
      default:             return ("bubble.left.fill", .gray)
      }
@@ -687258,7 +687334,7 @@ index 54da527..7e436f5 100644
                  Text(value).font(.system(.subheadline, design: .monospaced))
              }
 diff --git a/src/ios/Views/Providers/AddProviderView.swift b/src/ios/Views/Providers/AddProviderView.swift
-index 6957c50..4c4acfb 100644
+index 6957c50..cb1861a 100644
 --- a/src/ios/Views/Providers/AddProviderView.swift
 +++ b/src/ios/Views/Providers/AddProviderView.swift
 @@ -11,27 +11,27 @@ struct AIDataSharingConsentView: View {
@@ -687316,7 +687392,7 @@ index 6957c50..4c4acfb 100644
                                  providerRow("OpenAI", description: "GPT and o-series models (openai.com)", color: .green)
                                  providerRow("Google", description: "Gemini models (google.com)", color: .blue)
 -                                providerRow("OpenRouter", description: "Multi-provider routing (openrouter.ai)", color: .cyan)
-+                                providerRow("OpenRouter", description: "Multi-provider routing (openrouter.ai)", color: Color(UIColor.systemCyan))
++                                providerRow("OpenRouter", description: "Multi-provider routing (openrouter.ai)", color: Color.compatCyan)
                                  providerRow("Custom Endpoints", description: "Self-hosted or third-party compatible APIs you configure", color: .gray)
                              }
  
@@ -687900,11 +687976,11 @@ index 6957c50..4c4acfb 100644
          case .openRouter:
              Image(systemName: "arrow.triangle.branch")
 -                .foregroundStyle(.cyan)
-+                .foregroundColor(Color(UIColor.systemCyan))
++                .foregroundColor(Color.compatCyan)
          case .openAIResponses:
              Image(systemName: "arrow.trianglehead.2.counterclockwise")
 -                .foregroundStyle(.mint)
-+                .foregroundColor(Color(UIColor.systemMint))
++                .foregroundColor(Color.compatMint)
          case .xAI:
              Image(systemName: "x.circle")
 -                .foregroundStyle(.gray)
@@ -687930,8 +688006,8 @@ index 6957c50..4c4acfb 100644
          case .antigravity: return .orange
 -        case .openRouter: return .cyan
 -        case .openAIResponses: return .mint
-+        case .openRouter: return Color(UIColor.systemCyan)
-+        case .openAIResponses: return Color(UIColor.systemMint)
++        case .openRouter: return Color.compatCyan
++        case .openAIResponses: return Color.compatMint
          case .xAI: return .gray
 -        case .kimiCode: return .indigo
 +        case .kimiCode: return Color(UIColor.systemIndigo)
@@ -687939,7 +688015,7 @@ index 6957c50..4c4acfb 100644
          case .unsupported: return .gray
          }
 diff --git a/src/ios/Views/Providers/AgentLoopModelsView.swift b/src/ios/Views/Providers/AgentLoopModelsView.swift
-index a7843e7..fe223f5 100644
+index a7843e7..5f35d1e 100644
 --- a/src/ios/Views/Providers/AgentLoopModelsView.swift
 +++ b/src/ios/Views/Providers/AgentLoopModelsView.swift
 @@ -19,9 +19,9 @@ struct AgentLoopModelsSection: View {
@@ -688053,7 +688129,7 @@ index a7843e7..fe223f5 100644
          case "OpenAI": return .green
          case "Antigravity": return .orange
 -        case "OpenRouter": return .cyan
-+        case "OpenRouter": return Color(UIColor.systemCyan)
++        case "OpenRouter": return Color.compatCyan
          default: return .gray
          }
      }
@@ -688465,7 +688541,7 @@ index 611a6d9..b2eadfb 100644
  
      /// Dismiss the `SFSafariViewController` this sheet presented, if present.
 diff --git a/src/ios/Views/Providers/ModelDisplayTraits.swift b/src/ios/Views/Providers/ModelDisplayTraits.swift
-index 7b3f360..46c331a 100644
+index 7b3f360..2ed6f19 100644
 --- a/src/ios/Views/Providers/ModelDisplayTraits.swift
 +++ b/src/ios/Views/Providers/ModelDisplayTraits.swift
 @@ -79,7 +79,7 @@ extension ModelEntry {
@@ -688473,12 +688549,12 @@ index 7b3f360..46c331a 100644
          case "OpenAI": return .green
          case "Antigravity": return .orange
 -        case "OpenRouter": return .cyan
-+        case "OpenRouter": return Color(UIColor.systemCyan)
++        case "OpenRouter": return Color.compatCyan
          default: return .gray
          }
      }
 diff --git a/src/ios/Views/Providers/ModelGroupDetailView.swift b/src/ios/Views/Providers/ModelGroupDetailView.swift
-index a373bba..fa535c3 100644
+index a373bba..c4c1330 100644
 --- a/src/ios/Views/Providers/ModelGroupDetailView.swift
 +++ b/src/ios/Views/Providers/ModelGroupDetailView.swift
 @@ -4,7 +4,7 @@ import SwiftUI
@@ -688612,7 +688688,7 @@ index a373bba..fa535c3 100644
                          HStack {
 -                            settingsIcon("arrow.2.squarepath", color: .mint)
 -                            Text("Always")
-+                            settingsIcon("arrow.2.squarepath", color: Color(UIColor.systemMint))
++                            settingsIcon("arrow.2.squarepath", color: Color.compatMint)
 +                            Text(AppLocalized("Always"))
                          }
                          .tag(FallbackStrategy.always)
@@ -688726,12 +688802,16 @@ index a373bba..fa535c3 100644
              // MARK: Danger Zone
              Section {
 -                Button("Delete Group", role: .destructive) {
-+                Button(AppLocalized("Delete Group"), role: .destructive) {
++                CompatRoleButton(AppLocalized("Delete Group"), role: .destructive) {
                      showDeleteConfirm = true
                  }
              }
-@@ -360,14 +363,14 @@ struct ModelGroupDetailView: View {
-         .scrollDismissesKeyboard(.immediately)
+@@ -357,17 +360,17 @@ struct ModelGroupDetailView: View {
+         // keyboard drag and the sheet's drag-to-dismiss can share one gesture —
+         // the iPadOS 27 abort described at ModelEntryDetailSheet
+         // (ProviderInstanceDetailView.swift).
+-        .scrollDismissesKeyboard(.immediately)
++        .compat14ScrollDismissesKeyboardImmediately()
          .environment(\.editMode, $editMode)
          .sheet(isPresented: $showAddModels) {
 -            NavigationStack {
@@ -691798,7 +691878,7 @@ index 2e03ff4..2094edc 100644
          .contentShape(Rectangle())
      }
 diff --git a/src/ios/Views/Providers/UnifiedModelPicker.swift b/src/ios/Views/Providers/UnifiedModelPicker.swift
-index 67bbc22..7c4d779 100644
+index 67bbc22..8edbb98 100644
 --- a/src/ios/Views/Providers/UnifiedModelPicker.swift
 +++ b/src/ios/Views/Providers/UnifiedModelPicker.swift
 @@ -252,7 +252,7 @@ struct UnifiedModelPicker: View {
@@ -692360,16 +692440,52 @@ index 67bbc22..7c4d779 100644
                      }
                      // [T-model-row-premature-wrap] The id line has the same trap as
                      // the group rows' name line: in one HStack the fixed-width tags
-@@ -1491,7 +1527,7 @@ struct UnifiedModelPicker: View {
-                             if !badges.isEmpty {
-                                 Text("·")
-                                     .font(.caption2)
+@@ -1484,23 +1520,32 @@ struct UnifiedModelPicker: View {
+                     // of a 245 pt column). One line when it all fits; otherwise the
+                     // id keeps the full width and the tags drop below it.
+                     let badges = traits.subtitle == nil ? modalityBadges(entry.model) : []
+-                    ViewThatFits(in: .horizontal) {
+-                        HStack(spacing: 4) {
+-                            entryRowSubtitle(entry, traits: traits)
+-                                .fixedSize(horizontal: true, vertical: false)
+-                            if !badges.isEmpty {
+-                                Text("·")
+-                                    .font(.caption2)
 -                                    .foregroundStyle(.quaternary)
-+                                    .foregroundColor(Color(UIColor.quaternaryLabel))
++                    if #available(iOS 16.0, *) {
++                        ViewThatFits(in: .horizontal) {
++                            HStack(spacing: 4) {
++                                entryRowSubtitle(entry, traits: traits)
++                                    .fixedSize(horizontal: true, vertical: false)
++                                if !badges.isEmpty {
++                                    Text("·")
++                                        .font(.caption2)
++                                        .foregroundColor(Color(UIColor.quaternaryLabel))
++                                }
++                                entryRowTags(badges, disabled: disabled)
++                            }
++                            VStack(alignment: .leading, spacing: 2) {
++                                entryRowSubtitle(entry, traits: traits)
++                                if !badges.isEmpty || disabled {
++                                    HStack(spacing: 4) {
++                                        entryRowTags(badges, disabled: disabled)
++                                    }
++                                }
                              }
-                             entryRowTags(badges, disabled: disabled)
+-                            entryRowTags(badges, disabled: disabled)
                          }
-@@ -1518,6 +1554,9 @@ struct UnifiedModelPicker: View {
++                    } else {
+                         VStack(alignment: .leading, spacing: 2) {
+                             entryRowSubtitle(entry, traits: traits)
+                             if !badges.isEmpty || disabled {
+-                                HStack(spacing: 4) {
+-                                    entryRowTags(badges, disabled: disabled)
+-                                }
++                                HStack(spacing: 4) { entryRowTags(badges, disabled: disabled) }
+                             }
+                         }
+                     }
+@@ -1518,6 +1563,9 @@ struct UnifiedModelPicker: View {
              if isMulti {
                  toggleSelection(entry.id)
              } else {
@@ -692379,7 +692495,7 @@ index 67bbc22..7c4d779 100644
                  config.onSelect?(entry)
                  dismissIfNeeded()
              }
-@@ -1527,7 +1566,7 @@ struct UnifiedModelPicker: View {
+@@ -1527,7 +1575,7 @@ struct UnifiedModelPicker: View {
                  UIPasteboard.general.string = "entry:\(entry.compositeKey)"
                  MinisToast.show(AppLocalized("Copied: \(entry.model.displayName)"))
              } label: {
@@ -692388,7 +692504,7 @@ index 67bbc22..7c4d779 100644
              }
          }
      }
-@@ -1544,7 +1583,7 @@ struct UnifiedModelPicker: View {
+@@ -1544,7 +1592,7 @@ struct UnifiedModelPicker: View {
              // for built-ins; the raw model id for cloud models.
              Text(traits.subtitle ?? entry.model.id)
                  .font(.caption2)
@@ -692397,7 +692513,7 @@ index 67bbc22..7c4d779 100644
          }
      }
  
-@@ -1554,7 +1593,7 @@ struct UnifiedModelPicker: View {
+@@ -1554,7 +1602,7 @@ struct UnifiedModelPicker: View {
          ForEach(badges, id: \.self) { badge in
              Text(badge)
                  .font(.system(size: 9, weight: .medium))
@@ -692406,7 +692522,7 @@ index 67bbc22..7c4d779 100644
                  .padding(.horizontal, 4)
                  .padding(.vertical, 1)
                  .background(Color(UIColor.tertiarySystemFill))
-@@ -1563,7 +1602,7 @@ struct UnifiedModelPicker: View {
+@@ -1563,7 +1611,7 @@ struct UnifiedModelPicker: View {
          if disabled {
              Text("unavailable", comment: "Modality-incompatible model tag")
                  .font(.system(size: 9, weight: .medium))
@@ -692415,7 +692531,7 @@ index 67bbc22..7c4d779 100644
          }
      }
  
-@@ -1574,15 +1613,15 @@ struct UnifiedModelPicker: View {
+@@ -1574,15 +1622,15 @@ struct UnifiedModelPicker: View {
              VStack(spacing: 8) {
                  Image(systemName: searchText.isEmpty ? "cpu" : "magnifyingglass")
                      .font(.system(size: 28))
@@ -692434,7 +692550,7 @@ index 67bbc22..7c4d779 100644
                      .multilineTextAlignment(.center)
              }
              .frame(maxWidth: .infinity)
-@@ -1593,7 +1632,7 @@ struct UnifiedModelPicker: View {
+@@ -1593,7 +1641,7 @@ struct UnifiedModelPicker: View {
      // MARK: - Helpers
  
      private func dismissIfNeeded() {
@@ -692444,7 +692560,7 @@ index 67bbc22..7c4d779 100644
  
      @ViewBuilder
 diff --git a/src/ios/Views/Rootfs/AOJITSettingsView.swift b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-index 4731141..a4ef47e 100644
+index 4731141..925ca6e 100644
 --- a/src/ios/Views/Rootfs/AOJITSettingsView.swift
 +++ b/src/ios/Views/Rootfs/AOJITSettingsView.swift
 @@ -609,10 +609,10 @@ struct AOJITSettingsSection: View {
@@ -692494,7 +692610,7 @@ index 4731141..a4ef47e 100644
 -            presenting: pendingRestore
 +            presenting: pendingRestore,
 +            message: { image -> String in
-+                (image.coreRole ?? "") + "\n\n" + AppLocalized("This is a core system package: if it breaks, no program in the Shell Container can start. Minis first downloads the installed build for a rollback and does a dry run, stops without changing anything if other packages would be affected, and rolls back if the install fails. Back up files you cannot lose before continuing. The next apk upgrade may replace the restored build again.")
++                (image.coreRole ?? "") + "\n\n" + String(AppLocalized("This is a core system package: if it breaks, no program in the Shell Container can start. Minis first downloads the installed build for a rollback and does a dry run, stops without changing anything if other packages would be affected, and rolls back if the install fails. Back up files you cannot lose before continuing. The next apk upgrade may replace the restored build again."))
 +            }
          ) { image in
 -            Button("Restore", role: .destructive) { model.restore(image) }
@@ -693996,7 +694112,7 @@ index 6f8f1fc..29cc727 100644
      }
  }
 diff --git a/src/ios/Views/Settings/BackupCategoryIcon.swift b/src/ios/Views/Settings/BackupCategoryIcon.swift
-index ddfb8a4..c269757 100644
+index ddfb8a4..b94d25b 100644
 --- a/src/ios/Views/Settings/BackupCategoryIcon.swift
 +++ b/src/ios/Views/Settings/BackupCategoryIcon.swift
 @@ -32,10 +32,9 @@ struct BackupActionIcon: View {
@@ -694037,10 +694153,10 @@ index ddfb8a4..c269757 100644
 -        case .providers: return .teal
 -        case .mcpServers: return .cyan
 +        case .providers: return Color(UIColor.systemTeal)
-+        case .mcpServers: return Color(UIColor.systemCyan)
++        case .mcpServers: return Color.compatCyan
          case .voiceCorrections: return .purple
 -        case .environmentVariables: return .brown
-+        case .environmentVariables: return Color(UIColor.systemBrown)
++        case .environmentVariables: return Color.compatBrown
          }
      }
  }
@@ -695774,7 +695890,7 @@ index 47b3c95..d344c69 100644
      }
  
 diff --git a/src/ios/Views/Settings/BackupSettingsView.swift b/src/ios/Views/Settings/BackupSettingsView.swift
-index b562f67..e7606a9 100644
+index b562f67..2e0e5eb 100644
 --- a/src/ios/Views/Settings/BackupSettingsView.swift
 +++ b/src/ios/Views/Settings/BackupSettingsView.swift
 @@ -152,29 +152,28 @@ struct BackupSettingsView: View {
@@ -696049,7 +696165,7 @@ index b562f67..e7606a9 100644
          // NavigationLink(isActive:) rather than navigationDestination(item:):
          // the app target is iOS 16 and that modifier is 17+.
 -        .background {
-+        .compatbackground {
++        .compatBackground {
              NavigationLink(isActive: Binding(
                  get: { openedRemoteName != nil },
                  set: { if !$0 { openedRemoteName = nil } }
@@ -696369,7 +696485,7 @@ index 1e8d0f5..9ef1fcc 100644
      }
  }
 diff --git a/src/ios/Views/Settings/CloudSyncSettingsView.swift b/src/ios/Views/Settings/CloudSyncSettingsView.swift
-index 709c8c8..a541706 100644
+index 709c8c8..7c10d90 100644
 --- a/src/ios/Views/Settings/CloudSyncSettingsView.swift
 +++ b/src/ios/Views/Settings/CloudSyncSettingsView.swift
 @@ -27,41 +27,51 @@ struct CloudSyncSettingsView: View {
@@ -696595,7 +696711,7 @@ index 709c8c8..a541706 100644
                  HStack {
 -                    settingsIcon("terminal", color: .mint)
 -                    Text("Environments")
-+                    settingsIcon("terminal", color: Color(UIColor.systemMint))
++                    settingsIcon("terminal", color: Color.compatMint)
 +                    Text(AppLocalized("Environments"))
                      Spacer()
                      Text(formatSize(envVarsSize))
@@ -696713,7 +696829,7 @@ index 709c8c8..a541706 100644
 -        ContentTypeInfo(type: "Providers", label: "Providers", icon: "server.rack", color: .teal),
 -        ContentTypeInfo(type: "Environments", label: "Environments", icon: "terminal", color: .mint),
 +        ContentTypeInfo(type: "Providers", label: "Providers", icon: "server.rack", color: Color(UIColor.systemTeal)),
-+        ContentTypeInfo(type: "Environments", label: "Environments", icon: "terminal", color: Color(UIColor.systemMint)),
++        ContentTypeInfo(type: "Environments", label: "Environments", icon: "terminal", color: Color.compatMint),
      ]
  
      private var availableTypes: [ContentTypeInfo] {
@@ -699539,7 +699655,7 @@ index c71e7c6..769161b 100644
  
      /// Whether this failure was a TLS trust problem rather than a wrong
 diff --git a/src/ios/Views/Settings/SettingsSheet.swift b/src/ios/Views/Settings/SettingsSheet.swift
-index 247e7f9..1ec7630 100644
+index 247e7f9..5176e07 100644
 --- a/src/ios/Views/Settings/SettingsSheet.swift
 +++ b/src/ios/Views/Settings/SettingsSheet.swift
 @@ -23,6 +23,8 @@ private enum SettingsDestination: Hashable {
@@ -699766,7 +699882,7 @@ index 247e7f9..1ec7630 100644
 +                                    .font(.system(size: 10.5))
 +                                    .foregroundColor(.white)
 +                                    .frame(width: 25, height: 25)
-+                                    .compatBackground(Color(UIColor.systemCyan), in: Circle())
++                                    .compatBackground(Color.compatCyan, in: Circle())
                              }
                          }
                      }
@@ -700547,7 +700663,7 @@ index 710c4cf..43530a1 100644
              await MainActor.run { iconError = AppLocalized("That image couldn't be read.") }
              return
 diff --git a/src/ios/Views/Settings/StorageManagementView.swift b/src/ios/Views/Settings/StorageManagementView.swift
-index 4df987e..c7b6f7b 100644
+index 4df987e..02911ac 100644
 --- a/src/ios/Views/Settings/StorageManagementView.swift
 +++ b/src/ios/Views/Settings/StorageManagementView.swift
 @@ -569,21 +569,26 @@ struct StorageManagementView: View {
@@ -700736,7 +700852,7 @@ index 4df987e..c7b6f7b 100644
          // permanent "0 bytes" row would read as a normal part of the app.
          if vm.orphanedSessionSize > 0 {
 -            storageRow(icon: "questionmark.folder", color: .brown, label: "Orphaned Session Files", value: vm.format(vm.orphanedSessionSize))
-+            storageRow(icon: "questionmark.folder", color: Color(UIColor.systemBrown), label: "Orphaned Session Files", value: vm.format(vm.orphanedSessionSize))
++            storageRow(icon: "questionmark.folder", color: Color.compatBrown, label: "Orphaned Session Files", value: vm.format(vm.orphanedSessionSize))
          }
          if vm.staleRootfsSize > 0 {
              storageRow(icon: "exclamationmark.triangle", color: .red, label: "Stale Shell Leftovers", value: vm.format(vm.staleRootfsSize))
@@ -703365,7 +703481,7 @@ index ef46cfb..a675412 100644
      }
  }
 diff --git a/src/ios/WebApp/WebAppAddToHomeSheet.swift b/src/ios/WebApp/WebAppAddToHomeSheet.swift
-index 7570153..53a21fe 100644
+index 7570153..74c726d 100644
 --- a/src/ios/WebApp/WebAppAddToHomeSheet.swift
 +++ b/src/ios/WebApp/WebAppAddToHomeSheet.swift
 @@ -22,7 +22,7 @@ struct WebAppAddToHomeSheet: View {
@@ -703517,16 +703633,16 @@ index 7570153..53a21fe 100644
          case .chat:         return .green
          case .math:         return .purple
 -        case .translation:  return .cyan
-+        case .translation:  return Color(UIColor.systemCyan)
++        case .translation:  return Color.compatCyan
          case .health:       return .red
 -        case .finance:      return .mint
-+        case .finance:      return Color(UIColor.systemMint)
++        case .finance:      return Color.compatMint
          case .travel:       return .orange
          case .education:    return .blue
          case .design:       return .pink
          case .productivity: return .yellow
 -        case .support:      return .brown
-+        case .support:      return Color(UIColor.systemBrown)
++        case .support:      return Color.compatBrown
          case .other:        return .gray
          }
      }
