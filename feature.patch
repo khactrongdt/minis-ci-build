@@ -298973,7 +298973,7 @@ index 3c4105d..5ad6256 100644
              }
          }
 diff --git a/src/ios/Agent/BrowserUse/BrowserSheetView.swift b/src/ios/Agent/BrowserUse/BrowserSheetView.swift
-index 3335c3f..98eccf8 100644
+index 3335c3f..15985f5 100644
 --- a/src/ios/Agent/BrowserUse/BrowserSheetView.swift
 +++ b/src/ios/Agent/BrowserUse/BrowserSheetView.swift
 @@ -5,16 +5,16 @@ struct BrowserSheetView: View {
@@ -298986,7 +298986,7 @@ index 3335c3f..98eccf8 100644
      @State private var showHistory = false
      @State private var isFullscreen = false
 -    @FocusState private var addressFocused: Bool
-+    @State private var addressFocused: Bool
++    @State private var addressFocused: Bool = false
  
      private var manager: BrowserUseManager? { pool.activeManager }
  
