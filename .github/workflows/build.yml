@@ -327,17 +327,34 @@ jobs:
           run-id: ${{ inputs.publish_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # dSYMs too: crash reports from a stripped Release binary can only be
+      # symbolicated with them, and the artifact store is not reachable from
+      # every client.
+      - name: Download dSYMs from the target run
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: Minis-dSYMs
+          path: dsyms
+          run-id: ${{ inputs.publish_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish IPA as a release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh
+          if [ -d dsyms ]; then
+            (cd dsyms && zip -qry ../Minis-dSYMs.zip .)
+          fi
           tag="ipa-run-${{ inputs.publish_run_id }}"
+          extra=""
+          [ -f Minis-dSYMs.zip ] && extra="Minis-dSYMs.zip"
           if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$tag" Minis-unsigned.ipa \
+            gh release upload "$tag" Minis-unsigned.ipa $extra \
               --repo "${{ github.repository }}" --clobber
           else
-            gh release create "$tag" Minis-unsigned.ipa \
+            gh release create "$tag" Minis-unsigned.ipa $extra \
               --repo "${{ github.repository }}" \
               --title "Minis unsigned IPA (run ${{ inputs.publish_run_id }})" \
               --notes "Unsigned IPA republished from workflow run ${{ inputs.publish_run_id }} so it can be downloaded as a release asset."
