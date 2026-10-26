@@ -703925,7 +703925,7 @@ index 861cc8b..049ff39 100644
          let url: URL
          do {
 diff --git a/src/ios/Views/Settings/MountedFoldersSettingsView.swift b/src/ios/Views/Settings/MountedFoldersSettingsView.swift
-index 3c0c8e0..b34c82a 100644
+index 3c0c8e0..c712423 100644
 --- a/src/ios/Views/Settings/MountedFoldersSettingsView.swift
 +++ b/src/ios/Views/Settings/MountedFoldersSettingsView.swift
 @@ -30,6 +30,9 @@ struct MountedFoldersSettingsView: View {
@@ -704028,7 +704028,8 @@ index 3c0c8e0..b34c82a 100644
 +                        Image(systemName: CompatSymbol.resolve("plus"))
 +                    }
 +                    .disabled(model.isAtCapacity)
-+                }
+                 }
+-                .disabled(model.isAtCapacity)
 +            }
 +        }
 +        .sheet(isPresented: $showSystemMount) {
@@ -704038,8 +704039,7 @@ index 3c0c8e0..b34c82a 100644
 +                    showSystemMount = false
 +                } catch {
 +                    errorText = error.localizedDescription
-                 }
--                .disabled(model.isAtCapacity)
++                }
 +            } onCancel: {
 +                showSystemMount = false
              }
@@ -704116,7 +704116,7 @@ index 3c0c8e0..b34c82a 100644
              .padding(.horizontal, 5)
              .padding(.vertical, 1)
              .background(
-@@ -325,6 +362,104 @@ private struct MountedFolderRow: View {
+@@ -325,6 +362,109 @@ private struct MountedFolderRow: View {
  
  // MARK: - Add mount sheet
  
@@ -704135,13 +704135,18 @@ index 3c0c8e0..b34c82a 100644
 +
 +    /// Common roots offered as one-tap shortcuts. Each is inside
 +    /// `DeviceFilePolicy.readRoots`, so none is a blocked/sensitive location.
-+    private static let suggestions: [(path: String, label: String)] = [
-+        ("/var/mobile", "/var/mobile"),
-+        ("/var/mobile/Documents", "Documents"),
-+        ("/var/jb", "/var/jb"),
-+        ("/etc", "/etc"),
-+        ("/var/log", "/var/log"),
-+        ("/var/tmp", "/var/tmp"),
++    private struct Suggestion: Identifiable {
++        let id = UUID()
++        let path: String
++        let label: String
++    }
++    private static let suggestions: [Suggestion] = [
++        Suggestion(path: "/var/mobile", label: "/var/mobile"),
++        Suggestion(path: "/var/mobile/Documents", label: "Documents"),
++        Suggestion(path: "/var/jb", label: "/var/jb"),
++        Suggestion(path: "/etc", label: "/etc"),
++        Suggestion(path: "/var/log", label: "/var/log"),
++        Suggestion(path: "/var/tmp", label: "/var/tmp"),
 +    ]
 +
 +    private var trimmedPath: String { path.trimmingCharacters(in: .whitespaces) }
@@ -704172,7 +704177,7 @@ index 3c0c8e0..b34c82a 100644
 +                }
 +
 +                Section {
-+                    ForEach(Self.suggestions, id: \.path) { s in
++                    ForEach(Self.suggestions) { s in
 +                        Button {
 +                            path = s.path
 +                        } label: {
@@ -704221,7 +704226,7 @@ index 3c0c8e0..b34c82a 100644
  private struct AddMountSheet: View {
      let sourceURL: URL?
      @Binding var name: String
-@@ -333,55 +468,55 @@ private struct AddMountSheet: View {
+@@ -333,55 +473,55 @@ private struct AddMountSheet: View {
      let onConfirm: () -> Void
  
      var body: some View {
@@ -704294,7 +704299,7 @@ index 3c0c8e0..b34c82a 100644
              .navigationBarTitleDisplayMode(.inline)
              .toolbar {
                  ToolbarItem(placement: .cancellationAction) {
-@@ -468,6 +603,18 @@ final class MountedFoldersViewModel: ObservableObject {
+@@ -468,6 +608,18 @@ final class MountedFoldersViewModel: ObservableObject {
          return entry
      }
  
