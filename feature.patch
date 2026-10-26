@@ -298588,6 +298588,21 @@ index 61536fe..633b842 100644
      }
  
      var continuedTaskRunning: Bool { continuedTask != nil }
+diff --git a/src/ios/Agent/Background/CacheKeepAliveManager.swift b/src/ios/Agent/Background/CacheKeepAliveManager.swift
+index 907c805..4c0bf59 100644
+--- a/src/ios/Agent/Background/CacheKeepAliveManager.swift
++++ b/src/ios/Agent/Background/CacheKeepAliveManager.swift
+@@ -118,7 +118,9 @@ final class CacheKeepAliveManager {
+             let usage = try await provider.sendWarmupRequest(
+                 messages: vm.keepAliveHistory,
+                 systemPrompt: vm.keepAliveSystemPrompt,
+-                tools: vm.keepAliveTools
++                tools: vm.keepAliveTools,
++                thinkingLevel: vm.lastRequestThinkingLevel,
++                realMaxTokens: vm.lastRequestMaxTokens
+             )
+ 
+             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
 diff --git a/src/ios/Agent/BrowserUse/BrowserHistory.swift b/src/ios/Agent/BrowserUse/BrowserHistory.swift
 index ec0e4fc..bfce965 100644
 --- a/src/ios/Agent/BrowserUse/BrowserHistory.swift
@@ -300268,7 +300283,7 @@ index e34f703..361243b 100644
              toolOutput = "Error: Unknown tool '\(tu.name)'"
              toolSuccess = false
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift b/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift
-index a4a01e4..e787da3 100644
+index a4a01e4..2b4f4fd 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift
 @@ -44,6 +44,10 @@ extension AIChatViewModel {
@@ -300282,7 +300297,7 @@ index a4a01e4..e787da3 100644
          tools: [AgentToolDefinition],
          maxTokens: Int,
          chatMessage: ChatMessage?,
-@@ -124,6 +128,11 @@ extension AIChatViewModel {
+@@ -124,6 +128,14 @@ extension AIChatViewModel {
                      logger.error("🔀ROUTE auto-retry: entry=\(checkedEntryId ?? "nil") \(String(describing: hit.problem)) instance=\(hit.identity.instanceId) — not sending")
                      throw LLMError.providerError(message: ProviderAvailabilityRules.message(hit.problem, identity: hit.identity))
                  }
@@ -300291,10 +300306,13 @@ index a4a01e4..e787da3 100644
 +                // during the countdown (model switch), so this cannot be done
 +                // once at entry.
 +                currentProvider.applySystemPromptStablePrefix(systemPromptStable)
++                // [T-cache-warmup-thinking] Remembered for the keep-alive warm-up.
++                self.lastRequestThinkingLevel = thinkLvl
++                self.lastRequestMaxTokens = maxTokens
                  let stream = try await currentProvider.streamAgentMessage(
                      messages: messages,
                      systemPrompt: systemPrompt,
-@@ -192,6 +201,10 @@ extension AIChatViewModel {
+@@ -192,6 +204,10 @@ extension AIChatViewModel {
          messages: [AgentMessage],
          baseSystemPrompt: String,
          systemPrompt initialSystemPrompt: String?,
@@ -300305,7 +300323,7 @@ index a4a01e4..e787da3 100644
          tools: [AgentToolDefinition],
          model: LLMModel,
          lastContextTokens: Int = 0,
-@@ -297,6 +310,12 @@ extension AIChatViewModel {
+@@ -297,6 +313,15 @@ extension AIChatViewModel {
                  if let eid = currentEntryId, let entry = ProviderConfigStore.shared.entry(for: eid) {
                      thinkLvl = min(thinkLvl, entry.effectiveMaxThinkingLevel)
                  }
@@ -300315,10 +300333,13 @@ index a4a01e4..e787da3 100644
 +                // re-assembled for its model. The provider cuts the dynamic
 +                // half out of whatever string it is actually given.
 +                currentProvider.applySystemPromptStablePrefix(systemPromptStable)
++                // [T-cache-warmup-thinking] Remembered for the keep-alive warm-up.
++                self.lastRequestThinkingLevel = thinkLvl
++                self.lastRequestMaxTokens = maxTok
                  let stream = try await currentProvider.streamAgentMessage(
                      messages: messages,
                      systemPrompt: currentSystemPrompt,
-@@ -463,6 +482,10 @@ extension AIChatViewModel {
+@@ -463,6 +488,10 @@ extension AIChatViewModel {
                          provider: currentProvider,
                          messages: messages,
                          systemPrompt: currentSystemPrompt,
@@ -300329,7 +300350,7 @@ index a4a01e4..e787da3 100644
                          tools: tools,
                          maxTokens: dynamicMaxTokens(provider: currentProvider, model: retryModel, lastContextTokens: lastContextTokens),
                          chatMessage: chatMessage,
-@@ -551,6 +574,8 @@ extension AIChatViewModel {
+@@ -551,6 +580,8 @@ extension AIChatViewModel {
          messages: [AgentMessage],
          baseSystemPrompt: String,
          systemPrompt: String?,
@@ -300338,7 +300359,7 @@ index a4a01e4..e787da3 100644
          tools: [AgentToolDefinition],
          model: LLMModel,
          lastContextTokens: Int,
-@@ -568,6 +593,7 @@ extension AIChatViewModel {
+@@ -568,6 +599,7 @@ extension AIChatViewModel {
                  messages: messages,
                  baseSystemPrompt: baseSystemPrompt,
                  systemPrompt: systemPrompt,
@@ -303517,7 +303538,7 @@ index 0000000..e627844
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel.swift b/src/ios/Agent/Chat/AIChatViewModel.swift
-index 2dbd8e0..0e21057 100644
+index 2dbd8e0..5396771 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel.swift
 @@ -89,6 +89,16 @@ final class AIChatViewModel: ObservableObject, SpeechControlling {
@@ -303547,6 +303568,21 @@ index 2dbd8e0..0e21057 100644
      /// Signal sent when a text block transitions from empty to non-empty content.
      /// The coordinator reconfigures the affected cell so UIHostingConfiguration
      /// re-measures its height (UIKit doesn't always trigger preferredLayoutAttributesFitting
+@@ -1597,6 +1610,14 @@ final class AIChatViewModel: ObservableObject, SpeechControlling {
+     var keepAliveHistory: [AgentMessage] = []
+     var keepAliveSystemPrompt: String?
+     var keepAliveTools: [AgentToolDefinition] = []
++    /// [T-cache-warmup-thinking] Thinking level and max_tokens of the last real
++    /// request. A warm-up has to carry the SAME thinking configuration:
++    /// Anthropic keys message-level cache entries on it, so a warm-up sent
++    /// without one refreshed nothing but tools/system for any session whose
++    /// level was not the server default (including "off" on adaptive models,
++    /// where omitting the field means thinking ON).
++    var lastRequestThinkingLevel: ThinkingLevel = .off
++    var lastRequestMaxTokens: Int = 0
+ 
+     // MARK: - Compact Marker (Phase B)
+     /// Cached latest compact marker for this session. Phase B agent loop uses this
 diff --git a/src/ios/Agent/Chat/ChatModels.swift b/src/ios/Agent/Chat/ChatModels.swift
 index 7fa2377..fb9e2c3 100644
 --- a/src/ios/Agent/Chat/ChatModels.swift
@@ -662477,7 +662513,7 @@ index 55af4b7..980d651 100644
          messages: [AgentMessage],
          systemPrompt: String?,
 diff --git a/src/ios/Providers/Anthropic/AnthropicAgentProvider.swift b/src/ios/Providers/Anthropic/AnthropicAgentProvider.swift
-index d06a3f7..32a9dd3 100644
+index d06a3f7..a80c627 100644
 --- a/src/ios/Providers/Anthropic/AnthropicAgentProvider.swift
 +++ b/src/ios/Providers/Anthropic/AnthropicAgentProvider.swift
 @@ -44,6 +44,43 @@ final class AnthropicAgentProvider: AgentProvider {
@@ -662534,7 +662570,43 @@ index d06a3f7..32a9dd3 100644
  
          // [T-anthropic-toolimages-cross-request] Tool-result images travel to the
          // URLProtocol patcher through process-global storage, so they must be
-@@ -193,7 +231,7 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -92,34 +130,7 @@ final class AnthropicAgentProvider: AgentProvider {
+         // into the body dictionary the way the OpenAI path does. Behaviour is
+         // byte-for-byte unchanged, pinned by
+         // ThinkingWireGeminiAnthropicSnapshotTests (182 rows from the OLD code).
+-        let thinkShape = ThinkingRuleResolver.anthropicThinkingShape(
+-            modelId: model.id,
+-            supportsReasoning: model.supportsReasoning,
+-            level: thinkingLevel,
+-            maxTokens: maxTokens
+-        )
+-        thinkingLogger.info("[resolve] provider=anthropic model=\(model.id) level=\(thinkingLevel.rawValue) shape=[\(thinkShape.keys.sorted().joined(separator: ","))]")
+-        if let effort = thinkShape["effort"] as? String {
+-            RequestBodyPatcher.setThinkingEffort(effort)
+-            logger.info("Thinking enabled (adaptive): effort=\(effort)")
+-        } else if let budget = thinkShape["budget_tokens"] as? Int {
+-            RequestBodyPatcher.setThinkingBudget(budget)
+-            logger.info("Thinking enabled (budget): budget_tokens=\(budget)")
+-        } else if thinkShape["disabled"] != nil {
+-            // Adaptive-generation models (4.6+/5) think by DEFAULT when the
+-            // request carries no thinking field at all — "off" must be sent
+-            // explicitly, or small-maxTokens calls burn the whole budget on
+-            // thinking_tokens and return zero text (observed: voice-correction
+-            // call with max_tokens=256 → stop_reason=max_tokens,
+-            // thinking_tokens=256/256, empty body). Legacy (<=4.5) models
+-            // default to no thinking, so absence is fine there.
+-            // [T-ios-thinking-flag-cross-request] Stamp the model this intent
+-            // belongs to — the flag is process-global and another Anthropic
+-            // request (e.g. title generation, also `.off`, possibly a different
+-            // model) may reach the wire between this set and its take.
+-            RequestBodyPatcher.setThinkingDisabled(modelId: model.id)
+-            logger.info("Thinking OFF intent (adaptive model, level=off) model=\(self.model.id) wire=\(AnthropicProvider.offThinking(for: self.model.id))")
+-        }
++        stageThinkingConfig(level: thinkingLevel, maxTokens: maxTokens)
+ 
+         // Anthropic-compat proxies (e.g. DeepSeek's deepseek-v4-pro endpoint
+         // that speaks the Anthropic protocol) reject history requests where a
+@@ -193,7 +204,7 @@ final class AnthropicAgentProvider: AgentProvider {
              logger.info("Compat-proxy thinking echo: queued \(history.compactMap { $0 }.count) reasoning block(s) across \(history.count) assistant turn(s), placeholder=\(injectPlaceholder)")
          }
  
@@ -662543,7 +662615,7 @@ index d06a3f7..32a9dd3 100644
                                           systemPrompt: systemPrompt, maxTokens: maxTokens)
  
          #if DEBUG
-@@ -241,7 +279,7 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -241,7 +252,7 @@ final class AnthropicAgentProvider: AgentProvider {
                  let errorDesc = (error as NSError).localizedDescription
                  logger.error("streamMessage failed: \(errorDesc)")
                  #if DEBUG
@@ -662552,7 +662624,56 @@ index d06a3f7..32a9dd3 100644
                  LastAPIRequestBody.shared.set(debugBody, provider: "Anthropic")
                  LastAPIRequestBody.shared.setRequestMeta(
                      url: "anthropic:///v1/messages",
-@@ -903,25 +941,49 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -445,16 +456,42 @@ final class AnthropicAgentProvider: AgentProvider {
+     /// Returns 0 if the model doesn't support thinking.
+     static func thinkingBudget(for model: LLMModel, maxTokens: Int, level: ThinkingLevel = .medium) -> Int {
+         guard model.supportsReasoning ?? false else { return 0 }
+-        let cap: Int = switch level {
++        // [T-cache-stable-budget] The budget is part of the cache key for every
++        // message block ("changing the thinking budget invalidates message
++        // cache breakpoints"). It used to follow `maxTokens`, which the agent
++        // loop shrinks to `contextWindow - inputTokens` once a conversation gets
++        // long — so on High and above the budget changed on EVERY request and
++        // every turn re-wrote the whole history instead of reading it, exactly
++        // when the history is largest.
++        //
++        // The target now comes from the model's STATIC output limit (the same
++        // 128K ceiling as AIChatViewModel.globalMaxTokensCeiling), and only
++        // steps down — by halving — when it no longer fits under this request's
++        // max_tokens. A conversation therefore sees a handful of budget values
++        // over its whole life instead of a new one per turn.
++        let staticLimit = min(128_000, model.maxOutputTokens ?? maxTokens)
++        let levelCap: Int = switch level {
+         case .off: 0
+         case .low: 8192
+         case .medium: 32768
+-        case .high: min(maxTokens, 65536)
+-        case .xhigh, .max, .ultra: maxTokens
++        case .high: 65536
++        case .xhigh, .max, .ultra: Int.max
++        }
++        let target = min(levelCap, staticLimit - 1)
++        guard target > 0, maxTokens > 1 else { return 0 }
++        // Anthropic requires budget_tokens < max_tokens (strict inequality) and
++        // at least 1024.
++        let minimumBudget = 1024
++        var budget = target
++        while budget >= maxTokens, budget / 2 >= minimumBudget {
++            budget /= 2
+         }
+-        // Anthropic requires budget_tokens < max_tokens (strict inequality).
+-        let clamped = min(cap, maxTokens)
+-        return clamped >= maxTokens && maxTokens > 1 ? maxTokens - 1 : clamped
++        if budget >= maxTokens {
++            // Too little room for even the minimum: old behaviour (the request
++            // is about to need compaction anyway).
++            return maxTokens - 1
++        }
++        return budget
+     }
+ 
+     /// Map our ThinkingLevel onto Anthropic adaptive thinking effort strings.
+@@ -903,25 +940,49 @@ final class AnthropicAgentProvider: AgentProvider {
  
      // MARK: - Prompt Caching
  
@@ -662614,7 +662735,7 @@ index d06a3f7..32a9dd3 100644
          // some user messages may only contain content types that don't support cache_control.
          var injectedCount = 0
          for i in stride(from: result.count - 1, through: 0, by: -1) {
-@@ -933,7 +995,7 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -933,7 +994,7 @@ final class AnthropicAgentProvider: AgentProvider {
                  #if DEBUG
                  logger.debug("cache breakpoint [\(i)/\(result.count)] injected (#\(injectedCount))")
                  #endif
@@ -662623,7 +662744,69 @@ index d06a3f7..32a9dd3 100644
              } else {
                  #if DEBUG
                  logger.debug("cache breakpoint [\(i)/\(result.count)] SKIP contentTypes=\(Self.contentTypesSummary(result[i]))")
-@@ -1013,7 +1075,6 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -1001,6 +1062,53 @@ final class AnthropicAgentProvider: AgentProvider {
+         }
+     }
+ 
++    // MARK: - Thinking config staging
++
++    /// Hand this request's thinking configuration to `RequestBodyPatcher`
++    /// (the SDK has no native thinking field). Returns the legacy
++    /// `budget_tokens` when that shape was chosen, so a caller sizing
++    /// `max_tokens` around it (the keep-alive warm-up) can keep
++    /// `budget_tokens < max_tokens`.
++    ///
++    /// [T-cache-warmup-thinking] Shared by the streaming path and
++    /// `sendWarmupRequest`: Anthropic keys message-level cache entries on the
++    /// thinking configuration, so a warm-up only refreshes what the next real
++    /// request reads if it stages exactly the same one.
++    @discardableResult
++    private func stageThinkingConfig(level thinkingLevel: ThinkingLevel, maxTokens: Int) -> Int? {
++        var stagedBudget: Int?
++        let thinkShape = ThinkingRuleResolver.anthropicThinkingShape(
++            modelId: model.id,
++            supportsReasoning: model.supportsReasoning,
++            level: thinkingLevel,
++            maxTokens: maxTokens
++        )
++        thinkingLogger.info("[resolve] provider=anthropic model=\(model.id) level=\(thinkingLevel.rawValue) shape=[\(thinkShape.keys.sorted().joined(separator: ","))]")
++        if let effort = thinkShape["effort"] as? String {
++            RequestBodyPatcher.setThinkingEffort(effort)
++            logger.info("Thinking enabled (adaptive): effort=\(effort)")
++        } else if let budget = thinkShape["budget_tokens"] as? Int {
++            RequestBodyPatcher.setThinkingBudget(budget)
++            stagedBudget = budget
++            logger.info("Thinking enabled (budget): budget_tokens=\(budget)")
++        } else if thinkShape["disabled"] != nil {
++            // Adaptive-generation models (4.6+/5) think by DEFAULT when the
++            // request carries no thinking field at all — "off" must be sent
++            // explicitly, or small-maxTokens calls burn the whole budget on
++            // thinking_tokens and return zero text (observed: voice-correction
++            // call with max_tokens=256 → stop_reason=max_tokens,
++            // thinking_tokens=256/256, empty body). Legacy (<=4.5) models
++            // default to no thinking, so absence is fine there.
++            // [T-ios-thinking-flag-cross-request] Stamp the model this intent
++            // belongs to — the flag is process-global and another Anthropic
++            // request (e.g. title generation, also `.off`, possibly a different
++            // model) may reach the wire between this set and its take.
++            RequestBodyPatcher.setThinkingDisabled(modelId: model.id)
++            logger.info("Thinking OFF intent (adaptive model, level=off) model=\(self.model.id) wire=\(AnthropicProvider.offThinking(for: self.model.id))")
++        }
++        return stagedBudget
++    }
++
+     // MARK: - Warmup (Cache Keep-Alive)
+ 
+     /// Send a minimal `max_tokens:1` request that replicates the same prefix as
+@@ -1008,12 +1116,13 @@ final class AnthropicAgentProvider: AgentProvider {
+     func sendWarmupRequest(
+         messages: [AgentMessage],
+         systemPrompt: String?,
+-        tools: [AgentToolDefinition]
++        tools: [AgentToolDefinition],
++        thinkingLevel: ThinkingLevel = .off,
++        realMaxTokens: Int = 0
+     ) async throws -> LLMUsage {
          pendingToolResultImages.removeAll()
          let anthropicMessages = convertMessages(messages)
          let anthropicTools = convertTools(tools)
@@ -662631,14 +662814,15 @@ index d06a3f7..32a9dd3 100644
  
          // [T-anthropic-toolimages-cross-request] Same per-request addressing as
          // the streaming path; a warm-up must not consume another turn's images.
-@@ -1028,15 +1089,29 @@ final class AnthropicAgentProvider: AgentProvider {
+@@ -1028,15 +1137,41 @@ final class AnthropicAgentProvider: AgentProvider {
              role: .user,
              content: .list([.text("keepalive")])
          )
 -        let allMessages = cachedMessages + [warmupUserMsg]
 +        let allMessages = anthropicMessages + [warmupUserMsg]
  
-         logger.info("🔥 warmup request: model=\(self.model.id) messages=\(allMessages.count) (original=\(messages.count) + 1 keepalive) tools=\(anthropicTools.count) systemPromptLen=\(systemPrompt?.count ?? 0) maxTokens=1 temp=0")
+-        logger.info("🔥 warmup request: model=\(self.model.id) messages=\(allMessages.count) (original=\(messages.count) + 1 keepalive) tools=\(anthropicTools.count) systemPromptLen=\(systemPrompt?.count ?? 0) maxTokens=1 temp=0")
++        logger.info("🔥 warmup request: model=\(self.model.id) messages=\(allMessages.count) (original=\(messages.count) + 1 keepalive) tools=\(anthropicTools.count) systemPromptLen=\(systemPrompt?.count ?? 0) thinking=\(thinkingLevel.rawValue) temp=0")
  
 +        // [T-cache-breakpoint-budget] Same four-slot layout as a real turn —
 +        // the keepalive message is the tail, so the warm-up refreshes exactly
@@ -662654,17 +662838,30 @@ index d06a3f7..32a9dd3 100644
 +                                                      dynamic: warmupHalves.dynamic)
 +        let warmupPlan = AnthropicCacheBudget.plan(system: warmupSystem,
 +                                                   isClaudeCode: provider.isClaudeCode)
++        // [T-cache-warmup-thinking] Same thinking configuration as the session's
++        // real requests (same clamp as `streamAgentMessage`). Without it the
++        // warm-up's message-level entries were keyed on a different thinking
++        // config and the next real request missed them. A legacy budget needs
++        // `max_tokens > budget_tokens`; adaptive effort / explicit off keep the
++        // one-token warm-up.
++        let warmupLevel = min(thinkingLevel, model.catalogMaxThinkingLevel)
++        let stagedBudget = stageThinkingConfig(
++            level: warmupLevel,
++            maxTokens: realMaxTokens > 0 ? realMaxTokens : defaultMaxTokens
++        )
++        let warmupMaxTokens = stagedBudget.map { $0 + 1 } ?? 1
          let parameter = MessageParameter(
              model: .other(model.id),
 -            messages: allMessages,
-+            messages: messagesWithCacheBreakpoints(allMessages, count: warmupPlan.messageBreakpoints),
-             maxTokens: 1,
+-            maxTokens: 1,
 -            system: provider.resolveSystemPrompt(systemPrompt),
++            messages: messagesWithCacheBreakpoints(allMessages, count: warmupPlan.messageBreakpoints),
++            maxTokens: warmupMaxTokens,
 +            system: warmupSystem,
              temperature: provider.effectiveTemperature(0),
              tools: anthropicTools
          )
-@@ -1136,6 +1211,97 @@ enum AnthropicToolInputConverter {
+@@ -1136,6 +1271,97 @@ enum AnthropicToolInputConverter {
  }
  // END AnthropicToolInputConverter
  
@@ -662762,7 +662959,7 @@ index d06a3f7..32a9dd3 100644
  // MARK: - The request body, without sending it [T-image-real-seams]
  
  // BEGIN AnthropicRequestBody
-@@ -1164,14 +1330,37 @@ extension AnthropicAgentProvider {
+@@ -1164,14 +1390,37 @@ extension AnthropicAgentProvider {
  extension AnthropicAgentProvider {
      /// The SDK parameter for converted messages and tools; shared by
      /// streamAgentMessageClamped and requestBody.
@@ -662804,7 +663001,7 @@ index d06a3f7..32a9dd3 100644
              temperature: provider.effectiveTemperature(0.7),
              tools: anthropicTools,
              toolChoice: .init(type: .auto)
-@@ -1206,9 +1395,8 @@ extension AnthropicAgentProvider {
+@@ -1206,9 +1455,8 @@ extension AnthropicAgentProvider {
          pendingToolResultImages.removeAll()
          let anthropicMessages = convertMessages(messages)
          let anthropicTools = convertTools(tools)

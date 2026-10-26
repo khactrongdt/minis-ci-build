@@ -236,48 +236,6 @@ jobs:
           zip -qry Minis-unsigned.ipa Payload
           ls -lh Minis-unsigned.ipa
 
-      # TrollStore keeps the entitlements already in the binary's signature, and
-      # the archive above is built with CODE_SIGNING_ALLOWED=NO, i.e. with none.
-      # Without this step a TrollStore install gets no dynamic-codesigning (JIT
-      # needs a debugger), no no-sandbox (system files read-only) and no
-      # persona-mgmt (no root). ldid signs the main binary with
-      # Minis-TrollStore.entitlements and each extension with its own file.
-      # Kept separate from the plain IPA: the private keys make an ordinary
-      # sideload signer fail.
-      - name: Package TrollStore tipa
-        run: |
-          set -e
-          brew install ldid
-          rm -rf tipa && mkdir -p tipa
-          cp -R out/Payload tipa/
-          APP=$(find tipa/Payload -maxdepth 1 -name '*.app' | head -1)
-          ENT_DIR=app/src/ios
-          # Inner code first: frameworks and dylibs (ad-hoc, no entitlements).
-          find "$APP/Frameworks" -type f \( -name '*.dylib' -o -perm -u+x \) 2>/dev/null | while read -r f; do
-            if file "$f" | grep -q 'Mach-O'; then ldid -S "$f"; fi
-          done
-          # App extensions keep their own app-group entitlements.
-          for appex in "$APP"/PlugIns/*.appex; do
-            [ -d "$appex" ] || continue
-            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$appex/Info.plist")
-            case "$(basename "$appex")" in
-              *Share*) ent="$ENT_DIR/ShareExtension/ShareExtension.entitlements" ;;
-              *FileProvider*) ent="$ENT_DIR/FileProvider/FileProvider.entitlements" ;;
-              *Widget*) ent="$ENT_DIR/AgentWidget/AgentWidget.entitlements" ;;
-              *) ent="" ;;
-            esac
-            if [ -n "$ent" ]; then ldid -S"$ent" "$appex/$exe"; else ldid -S "$appex/$exe"; fi
-            echo "signed $(basename "$appex") with ${ent:-no entitlements}"
-          done
-          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          ldid -S"$ENT_DIR/Minis-TrollStore.entitlements" "$APP/$exe"
-          echo "== main binary entitlements =="
-          ldid -e "$APP/$exe"
-          cd tipa
-          zip -qry ../out/Minis-TrollStore.tipa Payload
-          ls -lh ../out/Minis-TrollStore.tipa
-
-
       - name: Symbolicate known crash offsets
         run: |
           DSYM=$(find build/Minis.xcarchive/dSYMs -path '*DWARF/Minis' | head -1)
@@ -304,13 +262,6 @@ jobs:
           path: out/Minis-unsigned.ipa
           if-no-files-found: error
 
-      - name: Upload TrollStore tipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: Minis-TrollStore-tipa
-          path: out/Minis-TrollStore.tipa
-          if-no-files-found: error
-
       # Release assets are served from a host that stays reachable where the
       # Actions artifact blob store is not; one release per run.
       - name: Publish build as a release
@@ -318,11 +269,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="ipa-run-${{ github.run_id }}"
-          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa \
+          gh release create "$tag" out/Minis-unsigned.ipa \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: plain unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (JIT without a debugger, system file access, root)."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers (and TrollStore)."
 
   # Lightweight republish path. The Actions artifact store serves downloads
   # from an Azure blob host that some network policies block; a GitHub Release
