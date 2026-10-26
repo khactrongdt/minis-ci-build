@@ -300347,7 +300347,7 @@ index a4a01e4..e787da3 100644
                  model: model,
                  lastContextTokens: lastContextTokens,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
-index 24c9c76..70d272a 100644
+index 24c9c76..397e8ae 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 @@ -143,6 +143,44 @@ extension AIChatViewModel {
@@ -300747,7 +300747,7 @@ index 24c9c76..70d272a 100644
              #endif
          }
  
-@@ -545,6 +833,29 @@ extension AIChatViewModel {
+@@ -545,6 +833,38 @@ extension AIChatViewModel {
          let appendMode = (dict["append"] as? Bool) ?? false
          let createDirs = (dict["create_dirs"] as? Bool) ?? false
  
@@ -300765,11 +300765,20 @@ index 24c9c76..70d272a 100644
 +            let fm = FileManager.default
 +            var parentIsDirectory: ObjCBool = false
 +            let parentPath = hostURL.deletingLastPathComponent().path
-+            let parentExists = fm.fileExists(atPath: parentPath, isDirectory: &parentIsDirectory)
++            var parentExists = fm.fileExists(atPath: parentPath, isDirectory: &parentIsDirectory)
++            // [T-jb-file-rw] Inside the device write allowlist the parent may be
++            // created: on TrollStore without a jailbreak there is no shell, so
++            // "mkdir -p via shell_execute" was advice the agent could not follow
++            // and new folders under /var/mobile were impossible. Outside the
++            // allowlist the refusal below still applies.
++            if !parentExists, case .allow = DeviceFilePolicy.writeDecision(parentPath),
++               (try? fm.createDirectory(atPath: parentPath, withIntermediateDirectories: true)) != nil {
++                parentExists = fm.fileExists(atPath: parentPath, isDirectory: &parentIsDirectory)
++            }
 +            guard parentExists, parentIsDirectory.boolValue else {
 +                return FileToolResult(
-+                    output: "Error: parent directory \(parentPath) does not exist (or is not a directory) in device environment mode — file_write never creates directories there. Nothing was written. "
-+                        + "Create it first (`mkdir -p \(parentPath)` via shell_execute), or write under /var/mobile/Documents, /var/mobile/Library/Minis, /tmp, or /var/minis (workspace/attachments/…).",
++                    output: "Error: parent directory \(parentPath) does not exist (or is not a directory) in device environment mode — file_write only creates directories inside the device write allowlist. Nothing was written. "
++                        + "Create it first (`mkdir -p \(parentPath)` via shell_execute), or write under \(DeviceFilePolicy.writeRootsDescription), or /var/minis (workspace/attachments/…).",
 +                    success: false
 +                )
 +            }
@@ -300777,7 +300786,7 @@ index 24c9c76..70d272a 100644
          guard let contentData = content.data(using: .utf8) else {
              return FileToolResult(output: "Error: Content is not valid UTF-8", success: false)
          }
-@@ -587,7 +898,7 @@ extension AIChatViewModel {
+@@ -587,7 +907,7 @@ extension AIChatViewModel {
          do {
              try await FileToolIO.run("Writing \(path)", writes: true, url: hostURL) {
                  try FileToolIO.writeData(contentData, to: hostURL, append: appendMode,
@@ -300786,7 +300795,7 @@ index 24c9c76..70d272a 100644
              }
              #if DEBUG
              print("[FileWrite] \(appendMode ? "APPENDED" : "WROTE") \(contentData.count) bytes to \(hostURL.path)")
-@@ -602,17 +913,25 @@ extension AIChatViewModel {
+@@ -602,17 +922,25 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error writing \(path): \(error.localizedDescription)", success: false)
          }
  
@@ -300818,7 +300827,7 @@ index 24c9c76..70d272a 100644
              result += "\nminis_url: \(minisURL)"
          }
          return FileToolResult(output: result, success: true)
-@@ -636,6 +955,11 @@ extension AIChatViewModel {
+@@ -636,6 +964,11 @@ extension AIChatViewModel {
              return offloadRefusal
          }
  
@@ -300830,7 +300839,7 @@ index 24c9c76..70d272a 100644
          // Pre-reject edits to read-only mounts via Linux path first — immune
          // to firmlink / case-sensitivity issues that can hide mount membership.
          if MountedFolderCoordinator.isLinuxPathUnderReadOnlyMount(path) {
-@@ -645,10 +969,38 @@ extension AIChatViewModel {
+@@ -645,10 +978,38 @@ extension AIChatViewModel {
              )
          }
  
@@ -300870,7 +300879,7 @@ index 24c9c76..70d272a 100644
          // Defense-in-depth after host-URL resolution.
          if MountedFolderCoordinator.isUnderReadOnlyMount(hostURL) {
              return FileToolResult(
-@@ -693,17 +1045,258 @@ extension AIChatViewModel {
+@@ -693,17 +1054,289 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error editing \(path)", success: false)
          }
  
@@ -300934,14 +300943,43 @@ index 24c9c76..70d272a 100644
 +        "/usr", "/bin", "/sbin", "/Library", "/Applications", "/System",
 +    ]
 +
-+    /// Directories the agent may WRITE in device mode. Deliberately tiny — the
-+    /// spec for this feature lists user-visible Documents, the app's own
-+    /// container and temp, and nothing else. Everything under /var/mobile that
-+    /// is not one of these (Preferences, Caches, Media, other apps' containers)
-+    /// is refused even though it is readable.
++    /// [T-jb-roots] `readRoots` plus the jailbreak root as `realpath` reports
++    /// it. Every path is canonicalised before matching, and rootless /var/jb
++    /// (and roothide's /.jbroot-<hash>) resolve to /private/preboot/<hash>/…,
++    /// which no static root covered — so every /var/jb read was refused as
++    /// "outside the device read allowlist".
++    static var readRootsEffective: [String] {
++        readRoots + jailbreakResolvedRoots
++    }
++
++    /// The jailbreak prefixes after symlink resolution (empty on stock iOS).
++    static var jailbreakResolvedRoots: [String] {
++        var roots: [String] = []
++        for prefix in DeviceShellExecutor.jailbreakPrefixes {
++            if let resolved = DeviceEnvironmentInfo.resolvedPath(prefix), !roots.contains(resolved) {
++                roots.append(resolved)
++            }
++        }
++        return roots
++    }
++
++    /// [T-jb-file-rw] The jailbreak's own user-writable trees. They sit under
++    /// /private/preboot once resolved, so `writeDecision` lets them through
++    /// ahead of `writeDeniedRoots`.
++    static var jailbreakWritableRoots: [String] {
++        jailbreakResolvedRoots.flatMap { [$0 + "/var/mobile", $0 + "/tmp", $0 + "/var/tmp"] }
++    }
++
++    /// Directories the agent may WRITE in device mode.
++    ///
++    /// [T-jb-file-rw] Widened from Documents / Library/Minis / tmp to the whole
++    /// mobile home: on a TrollStore or jailbroken install "system file access"
++    /// is expected to be read & write, and every device write already goes
++    /// through the System File Writes permission (ask every time by default).
++    /// `sensitiveRoots` (keychains, accounts, SMS, photo database, …) stay
++    /// refused, and system trees stay read-only for the file tools.
 +    static let writeRoots = [
-+        "/private/var/mobile/Documents", "/var/mobile/Documents",
-+        "/private/var/mobile/Library/Minis", "/var/mobile/Library/Minis",
++        "/private/var/mobile", "/var/mobile",
 +        "/private/var/tmp", "/var/tmp", "/tmp", "/private/tmp",
 +    ]
 +
@@ -300950,6 +300988,7 @@ index 24c9c76..70d272a 100644
 +    /// with HOME=/var/mobile, and whitelisting that would whitelist everything.
 +    static var writeRootsEffective: [String] {
 +        var roots = writeRoots
++        roots += jailbreakWritableRoots
 +        let home = DeviceEnvironmentInfo.resolvedPath(NSHomeDirectory()) ?? NSHomeDirectory()
 +        if home != "/", home != "/var/mobile", home != "/private/var/mobile",
 +           !matches(home, roots) {
@@ -300960,7 +300999,8 @@ index 24c9c76..70d272a 100644
 +
 +    /// Human-readable list for refusal messages.
 +    static var writeRootsDescription: String {
-+        "/var/mobile/Documents, /var/mobile/Library/Minis, the app's own container, /tmp"
++        "/var/mobile (except keychains and private databases), the app's own container, /tmp, "
++            + "and the jailbreak's var/mobile and tmp"
 +    }
 +
 +    /// Read-only system trees. Also covered by `writeRoots` being narrow, but
@@ -300992,7 +301032,7 @@ index 24c9c76..70d272a 100644
 +        if matches(canonical, sensitiveRoots) {
 +            return .deny("\(canonical) holds credentials or private user databases")
 +        }
-+        if !matches(canonical, readRoots) {
++        if !matches(canonical, readRootsEffective) {
 +            return .deny("\(canonical) is outside the device read allowlist")
 +        }
 +        return .allow(URL(fileURLWithPath: canonical))
@@ -301005,7 +301045,7 @@ index 24c9c76..70d272a 100644
 +        if matches(canonical, sensitiveRoots) {
 +            return .deny("\(canonical) holds credentials or private user databases")
 +        }
-+        if matches(canonical, writeDeniedRoots) {
++        if matches(canonical, writeDeniedRoots), !matches(canonical, jailbreakWritableRoots) {
 +            return .deny("\(canonical) is a read-only system location")
 +        }
 +        if !matches(canonical, writeRootsEffective) {
@@ -301132,10 +301172,10 @@ index 24c9c76..70d272a 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..eb8bb95 100644
+index 7255ea3..5a926ab 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-@@ -16,10 +16,80 @@ extension AIChatViewModel {
+@@ -16,10 +16,96 @@ extension AIChatViewModel {
  
      /// Execute a command via ISHExecutionCoordinator (serialized, mount-safe).
      /// Returns clean stdout+stderr output without any TTY artifacts, plus the exit code.
@@ -301157,6 +301197,22 @@ index 7255ea3..eb8bb95 100644
 +            break
 +
 +        case .device:
++            // [T-trollstore-noshell] TrollStore on a stock (non-jailbroken)
++            // device has the device file access but no shell binary at all, so
++            // every posix_spawn failed with ENOENT. Run the command in the app
++            // environment instead and say so; file tools keep using the device.
++            if DeviceEnvironmentInfo.shared.supportsDeviceShell, !DeviceShellExecutor.hasShell {
++                logger.warning("[DeviceShell] no shell binary on this device — running in App (iSH) shell")
++                let appResult = try await runAppEnvironmentCommand(command, timeout: effectiveTimeout,
++                                                                   lineCallback: lineCallback,
++                                                                   partialCallback: partialCallback)
++                return CommandResult(
++                    output: "[fallback: app] this device has no shell (/bin/sh) — TrollStore without a "
++                        + "jailbreak ships none — so the command ran in the app's Linux environment. "
++                        + "Device files are still reachable with file_read / file_write.\n" + appResult.output,
++                    exitCode: appResult.exitCode
++                )
++            }
 +            if DeviceEnvironmentInfo.shared.supportsDeviceShell {
 +                logger.info("Executing command via DEVICE shell (posix_spawn, timeout: \(Int(effectiveTimeout))s): \(command)")
 +                return await runDeviceCommand(command, timeout: effectiveTimeout,
@@ -301168,7 +301224,7 @@ index 7255ea3..eb8bb95 100644
 +            logger.warning("[DeviceShell] device mode selected without a JB/TrollStore marker — using App (iSH) shell")
 +
 +        case .hybrid:
-+            guard DeviceEnvironmentInfo.shared.supportsDeviceShell else { break }
++            guard DeviceEnvironmentInfo.shared.supportsDeviceShell, DeviceShellExecutor.hasShell else { break }
 +            if await Self.deviceCommandAvailable(command, timeout: min(effectiveTimeout, 8)) {
 +                let deviceResult = await runDeviceCommand(command, timeout: effectiveTimeout,
 +                                                          lineCallback: lineCallback,
@@ -301217,7 +301273,7 @@ index 7255ea3..eb8bb95 100644
          // [T-p2-shared-workspace] A helper's shell runs in its parent's bucket.
          guard let sid = fsSessionId else {
              return CommandResult(output: "Error: no session", exitCode: -1)
-@@ -40,7 +110,7 @@ extension AIChatViewModel {
+@@ -40,7 +126,7 @@ extension AIChatViewModel {
                      // §3.2 M3: run the script via bash by self-writing it in the
                      // guest (base64, single line, no host→fakefs write, self-cleaning).
                      return try await runViaBash(command, sessionId: sid, timeout: effectiveTimeout,
@@ -301226,7 +301282,7 @@ index 7255ea3..eb8bb95 100644
                  }
                  // T1 only (script already invokes bash itself) — run as-is under sh.
              case .unavailable(let reason):
-@@ -52,7 +122,7 @@ extension AIChatViewModel {
+@@ -52,7 +138,7 @@ extension AIChatViewModel {
          }
          return try await runWithReminder(command, sessionId: sid, timeout: effectiveTimeout,
                                           reminder: bashReminder, silentClass: bashism.hasSilent,
@@ -301235,7 +301291,7 @@ index 7255ea3..eb8bb95 100644
      }
  
      /// Executor adapter handing OnDemandBash a way to run guest commands.
-@@ -60,7 +130,7 @@ extension AIChatViewModel {
+@@ -60,7 +146,7 @@ extension AIChatViewModel {
          OnDemandBash.Executor(run: { command, timeout in
              let r = try? await ISHExecutionCoordinator.shared.execute(
                  sessionId: sid, command: command, timeout: timeout,
@@ -301244,7 +301300,7 @@ index 7255ea3..eb8bb95 100644
              return r?.exitCode ?? -1
          })
      }
-@@ -79,6 +149,7 @@ extension AIChatViewModel {
+@@ -79,6 +165,7 @@ extension AIChatViewModel {
      private func runViaBash(_ script: String, sessionId sid: String,
                              timeout: TimeInterval,
                              lineCallback: @escaping (String) -> Void,
@@ -301252,7 +301308,7 @@ index 7255ea3..eb8bb95 100644
                              allowReinstall: Bool = true) async throws -> CommandResult {
          // [T-heredoc-trailing-newline] Same heredoc-terminator rule applies to
          // the decoded script bash runs: a heredoc that ends the file with no
-@@ -88,7 +159,8 @@ extension AIChatViewModel {
+@@ -88,7 +175,8 @@ extension AIChatViewModel {
          let f = "/tmp/.minis-exec-$$.sh"
          let wrapped = "command -v bash >/dev/null 2>&1 || exit \(Self.bashMissingSentinel); "
              + "printf %s '\(b64)' | base64 -d > \(f) && bash \(f); rc=$?; rm -f \(f); exit $rc"
@@ -301262,7 +301318,7 @@ index 7255ea3..eb8bb95 100644
  
          // M5 self-heal: bash disappeared after we cached it available. Re-probe
          // and, once only, try to reinstall + rerun under bash inline so THIS
-@@ -102,11 +174,13 @@ extension AIChatViewModel {
+@@ -102,11 +190,13 @@ extension AIChatViewModel {
                  let outcome = await OnDemandBash.shared.ensureBash(executor: ishExecutor(sessionId: sid))
                  if case .available = outcome {
                      return try await runViaBash(script, sessionId: sid, timeout: timeout,
@@ -301278,7 +301334,7 @@ index 7255ea3..eb8bb95 100644
          }
          return result
      }
-@@ -115,8 +189,10 @@ extension AIChatViewModel {
+@@ -115,8 +205,10 @@ extension AIChatViewModel {
      /// per the §4.2 trigger rules (non-zero exit, OR any silent-class hit).
      private func runWithReminder(_ command: String, sessionId sid: String,
                                   timeout: TimeInterval, reminder: String?, silentClass: Bool,
@@ -301291,7 +301347,7 @@ index 7255ea3..eb8bb95 100644
          guard let reminder else { return result }
          let shouldAppend = result.exitCode != 0 || silentClass
          guard shouldAppend else { return result }
-@@ -126,7 +202,8 @@ extension AIChatViewModel {
+@@ -126,7 +218,8 @@ extension AIChatViewModel {
      /// The original coordinator call + output sanitation/truncation, factored
      /// out so the bash/sh/reminder wrappers share one implementation.
      private func runRaw(_ command: String, sessionId sid: String, timeout: TimeInterval,
@@ -301301,7 +301357,7 @@ index 7255ea3..eb8bb95 100644
          let effectiveTimeout = timeout
  
          let cmdIdx = await ShellCommandRingBuffer.shared.didStart(command: command, sessionId: sid)
-@@ -164,6 +241,9 @@ extension AIChatViewModel {
+@@ -164,6 +257,9 @@ extension AIChatViewModel {
                  lineCallback: { line in
                      MainActor.assumeIsolated { lineCallback(line) }
                  },
@@ -301311,7 +301367,7 @@ index 7255ea3..eb8bb95 100644
                  pidCallback: { [weak self] pid in
                      // Unlike lineCallback, pidCallback is invoked from the
                      // coordinator actor context (not the main queue), so we
-@@ -189,19 +269,10 @@ extension AIChatViewModel {
+@@ -189,19 +285,10 @@ extension AIChatViewModel {
          // so only the final state of each line is kept — matching what you would actually see on screen.
          var output = Self.sanitizeTerminalOutput(result.output)
  
@@ -301335,7 +301391,7 @@ index 7255ea3..eb8bb95 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +342,1002 @@ extension AIChatViewModel {
+@@ -271,3 +358,1025 @@ extension AIChatViewModel {
      }
  
  }
@@ -301881,19 +301937,42 @@ index 7255ea3..eb8bb95 100644
 +
 +enum DeviceShellExecutor {
 +
-+    /// Jailbreak prefixes first so /var/jb/usr/bin tools win over the handful of
-+    /// binaries iOS keeps in /usr/bin and /bin.
-+    static let pathValue = "/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:"
-+        + "/var/jb/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
++    /// [T-jb-roots] Jailbreak prefixes, most specific first. rootless keeps its
++    /// tree behind /var/jb; roothide has NO /var/jb and uses a hidden
++    /// /.jbroot-<hash> instead, which only `DeviceEnvironmentInfo` knows — a
++    /// hard-coded /var/jb found no shell and no tools there at all.
++    static var jailbreakPrefixes: [String] {
++        var prefixes: [String] = []
++        if let root = DeviceEnvironmentInfo.shared.jailbreakRoot, root != "/" {
++            prefixes.append(root)
++        }
++        if !prefixes.contains("/var/jb") { prefixes.append("/var/jb") }
++        return prefixes
++    }
 +
-+    /// First existing shell wins; /bin/sh is the always-present fallback.
-+    static let shellCandidates = [
-+        "/var/jb/usr/bin/sh",
-+        "/var/jb/bin/sh",
-+        "/var/jb/usr/bin/bash",
-+        "/bin/sh",
-+        "/usr/bin/sh",
-+    ]
++    /// Jailbreak prefixes first so their usr/bin tools win over the handful of
++    /// binaries iOS keeps in /usr/bin and /bin.
++    static var pathValue: String {
++        let jb = jailbreakPrefixes.flatMap { root in
++            ["usr/bin", "bin", "usr/sbin", "sbin", "usr/local/bin"].map { root + "/" + $0 }
++        }
++        return (jb + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
++    }
++
++    /// First existing shell wins. Stock iOS (TrollStore without a jailbreak)
++    /// ships NO shell, so `hasShell` can be false — see `runDeviceCommand`.
++    static var shellCandidates: [String] {
++        let jb = jailbreakPrefixes.flatMap { root in
++            ["usr/bin/sh", "bin/sh", "usr/bin/bash", "bin/bash", "usr/bin/zsh"].map { root + "/" + $0 }
++        }
++        return jb + ["/bin/sh", "/usr/bin/sh", "/bin/bash", "/usr/bin/bash"]
++    }
++
++    /// [T-trollstore-noshell] True when any shell binary exists on the device.
++    static var hasShell: Bool {
++        let fm = FileManager.default
++        return shellCandidates.contains { fm.isExecutableFile(atPath: $0) }
++    }
 +
 +    /// Shell builtins — a hybrid-mode probe must not look for these on PATH.
 +    static let shellBuiltins: Set<String> = [
@@ -306867,7 +306946,7 @@ index f890965..72fde71 100644
          }
          return words
 diff --git a/src/ios/Agent/Session/SessionLockStore.swift b/src/ios/Agent/Session/SessionLockStore.swift
-index dc5d134..920019a 100644
+index dc5d134..c58d7d9 100644
 --- a/src/ios/Agent/Session/SessionLockStore.swift
 +++ b/src/ios/Agent/Session/SessionLockStore.swift
 @@ -42,7 +42,9 @@ enum SessionLockDefaultsKey {
@@ -306904,6 +306983,80 @@ index dc5d134..920019a 100644
      ]
  }
  
+@@ -384,9 +386,9 @@ enum BiometricAuth {
+     /// `(available: false, name: "Biometrics")`, which only means the
+     /// optional Face ID menu item is briefly hidden — never a wrong unlock.
+     private static let lock = NSLock()
+-    nonisolated(unsafe) private static var _cached: (available: Bool, name: String)?
++    nonisolated(unsafe) private static var _cached: (available: Bool, name: String, icon: String)?
+ 
+-    private static func probe() -> (available: Bool, name: String) {
++    private static func probe() -> (available: Bool, name: String, icon: String) {
+         let ctx = LAContext()
+         var err: NSError?
+         let available = ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err)
+@@ -401,23 +403,25 @@ enum BiometricAuth {
+         // biometrics wasn't immediately evaluable. Read biometryType directly so
+         // the title is a stable "Face ID Protection" / "Touch ID Protection".
+         let name: String
++        let icon: String
+         switch ctx.biometryType {
+-        case .faceID:  name = "Face ID"
+-        case .touchID: name = "Touch ID"
+-        case .opticID: name = "Optic ID"
++        case .faceID:  name = "Face ID"; icon = "faceid"
++        case .touchID: name = "Touch ID"; icon = "touchid"
++        case .opticID: name = "Optic ID"; icon = "opticid"
+         default:
+             // Only reached when there is genuinely no biometric sensor
+             // (biometryType == .none) — a passcode-only device.
+             name = AppLocalized("Biometrics")
++            icon = "lock.shield"
+         }
+-        return (available, name)
++        return (available, name, icon)
+     }
+ 
+     /// Resolve the cached capability, computing it inline if `prewarm()`
+     /// hasn't completed yet. The inline path is the slow XPC; the whole
+     /// point of `prewarm()` is to make sure we never reach it on the main
+     /// thread. Reads after prewarm are a single locked pointer load.
+-    private static func cached() -> (available: Bool, name: String) {
++    private static func cached() -> (available: Bool, name: String, icon: String) {
+         lock.lock()
+         if let c = _cached { lock.unlock(); return c }
+         lock.unlock()
+@@ -458,20 +462,16 @@ enum BiometricAuth {
+     /// SF Symbol name matching the device's biometric sensor. Use in icon
+     /// slots so a Touch ID device doesn't show a Face ID glyph (and vice
+     /// versa). Falls back to a generic lock for non-biometric / unknown.
+-    private static let iconNameCached: String = {
+-        let ctx = LAContext()
+-        var err: NSError?
+-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) else {
+-            return "lock.shield"
+-        }
+-        switch ctx.biometryType {
+-        case .faceID:  return "faceid"
+-        case .touchID: return "touchid"
+-        case .opticID: return "opticid"
+-        default:       return "lock.shield"
+-        }
+-    }()
+-    static var biometryIconName: String { iconNameCached }
++    ///
++    /// [T-ios27-settings-hang] Read from the launch-time prewarm cache. The old
++    /// separate `static let` ran its own LAContext probe — the blocking XPC
++    /// described above — on the main thread the first time the Settings sheet
++    /// rendered the Face ID row. Before the prewarm lands this is the generic
++    /// lock, which the row never shows anyway (`isAvailable` is false then).
++    static var biometryIconName: String {
++        lock.lock(); defer { lock.unlock() }
++        return _cached?.icon ?? "lock.shield"
++    }
+ 
+     /// Prompt the user. Tries biometrics first, falls back to passcode if
+     /// biometrics is unavailable / not enrolled / locked-out — matches
 diff --git a/src/ios/Agent/Session/SkillStore.swift b/src/ios/Agent/Session/SkillStore.swift
 index 338365e..1f6bbd0 100644
 --- a/src/ios/Agent/Session/SkillStore.swift
@@ -703424,7 +703577,7 @@ index c71e7c6..8b2f6ad 100644
  
      /// Whether this failure was a TLS trust problem rather than a wrong
 diff --git a/src/ios/Views/Settings/SettingsSheet.swift b/src/ios/Views/Settings/SettingsSheet.swift
-index 247e7f9..ea3e3c6 100644
+index 247e7f9..39470ea 100644
 --- a/src/ios/Views/Settings/SettingsSheet.swift
 +++ b/src/ios/Views/Settings/SettingsSheet.swift
 @@ -23,6 +23,8 @@ private enum SettingsDestination: Hashable {
@@ -703875,7 +704028,7 @@ index 247e7f9..ea3e3c6 100644
                  applyPendingDeepLink()
                  // Legacy flags — kept so older call sites keep working.
                  if deepLink.showEnvironmentVariables {
-@@ -464,14 +118,447 @@ struct SettingsSheet: View {
+@@ -464,14 +118,487 @@ struct SettingsSheet: View {
                      }
                  }
              }
@@ -703959,7 +704112,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var providersSection: some View {
 +        Section {
 +            NavigationLink {
-+                ProviderInstancesView()
++                LazyDestination {
++                    ProviderInstancesView()
++                }
 +            } label: {
 +                if #available(iOS 26, *) {
 +                    Label("Manage Providers", systemImage: CompatSymbol.resolve("key.circle.fill"))
@@ -703969,13 +704124,17 @@ index 247e7f9..ea3e3c6 100644
 +            }
 +
 +            NavigationLink {
-+                ModelGroupsView()
++                LazyDestination {
++                    ModelGroupsView()
++                }
 +            } label: {
 +                Label("Model Groups", systemImage: CompatSymbol.resolve("gearshape.circle.fill"))
 +            }
 +
 +            NavigationLink {
-+                UsageStatsView()
++                LazyDestination {
++                    UsageStatsView()
++                }
 +            } label: {
 +                Label("Token Usage", systemImage: CompatSymbol.resolve("chart.line.uptrend.xyaxis.circle.fill"))
 +            }
@@ -703992,7 +704151,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var appearanceSection: some View {
 +        Section(header: Text("Appearance")) {
 +            NavigationLink {
-+                AppearanceSettingsView()
++                LazyDestination {
++                    AppearanceSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Appearance")
@@ -704014,7 +704175,9 @@ index 247e7f9..ea3e3c6 100644
 +        Section(header: Text("Agent Runtime")) {
 +            // [T-tools-granular-switches] First row: per-tool switches.
 +            NavigationLink {
-+                ToolsSettingsView()
++                LazyDestination {
++                    ToolsSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text(AppLocalized("Agent Tools"))
@@ -704030,7 +704193,9 @@ index 247e7f9..ea3e3c6 100644
 +            // are the tool surface (which tools exist) and the delegation
 +            // surface (who runs a delegated task), so they read as a pair.
 +            NavigationLink {
-+                HelperSettingsView()
++                LazyDestination {
++                    HelperSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text(AppLocalized("Sub Agents"))
@@ -704049,7 +704214,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                SkillsManagementView()
++                LazyDestination {
++                    SkillsManagementView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Skills")
@@ -704062,7 +704229,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                SoulSettingsView()
++                LazyDestination {
++                    SoulSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Soul")
@@ -704075,7 +704244,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                MemoryManagementView()
++                LazyDestination {
++                    MemoryManagementView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Memory")
@@ -704088,7 +704259,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                MCPIntegrationsView()
++                LazyDestination {
++                    MCPIntegrationsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("MCP Integrations")
@@ -704101,7 +704274,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                EnvironmentVariablesView()
++                LazyDestination {
++                    EnvironmentVariablesView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Environment Variables")
@@ -704122,7 +704297,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var storageSection: some View {
 +        Section(header: Text("Storage")) {
 +            NavigationLink {
-+                StorageManagementView()
++                LazyDestination {
++                    StorageManagementView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Storage")
@@ -704135,7 +704312,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                SharedFoldersSettingsView()
++                LazyDestination {
++                    SharedFoldersSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Shared Folders")
@@ -704148,7 +704327,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                MountedFoldersSettingsView()
++                LazyDestination {
++                    MountedFoldersSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Mount External Folders")
@@ -704162,9 +704343,11 @@ index 247e7f9..ea3e3c6 100644
 +            }
 +            if #available(iOS 17.0, *) {
 +                NavigationLink {
-+                    // v2 is the default sync engine; legacy v1
-+                    // settings page is unreachable from here.
-+                    CloudSyncSettingsV2View()
++                    LazyDestination {
++                        // v2 is the default sync engine; legacy v1
++                        // settings page is unreachable from here.
++                        CloudSyncSettingsV2View()
++                    }
 +                } label: {
 +                    Label {
 +                        Text("iCloud Sync")
@@ -704178,7 +704361,9 @@ index 247e7f9..ea3e3c6 100644
 +                }
 +            }
 +            NavigationLink {
-+                BackupAndRestoreView()
++                LazyDestination {
++                    BackupAndRestoreView()
++                }
 +            } label: {
 +                Label {
 +                    // Not just "Backup": this screen is both halves of
@@ -704204,7 +704389,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var permissionsSection: some View {
 +        Section(header: Text("Permissions")) {
 +            NavigationLink {
-+                OffloadPermissionSettingsView()
++                LazyDestination {
++                    OffloadPermissionSettingsView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Permissions")
@@ -704218,7 +704405,9 @@ index 247e7f9..ea3e3c6 100644
 +            }
 +            if BiometricAuth.isAvailable {
 +                NavigationLink {
-+                    FaceIDProtectionSettingsView()
++                    LazyDestination {
++                        FaceIDProtectionSettingsView()
++                    }
 +                } label: {
 +                    Label {
 +                        Text("\(BiometricAuth.biometryDisplayName) Protection")
@@ -704242,7 +704431,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var logsSection: some View {
 +        Section(header: Text("Logs")) {
 +            NavigationLink {
-+                LogManagementView()
++                LazyDestination {
++                    LogManagementView()
++                }
 +            } label: {
 +                Label {
 +                    Text("Logs")
@@ -704263,7 +704454,9 @@ index 247e7f9..ea3e3c6 100644
 +    private var aboutSection: some View {
 +        Section(header: Text("About")) {
 +            NavigationLink {
-+                AboutView()
++                LazyDestination {
++                    AboutView()
++                }
 +            } label: {
 +                Label {
 +                    Text("About Minis")
@@ -704325,7 +704518,7 @@ index 247e7f9..ea3e3c6 100644
      /// Translate `DeepLinkCoordinator.pendingSettingsTarget` into a
      /// NavigationStack push and clear the pending value. Called from
      /// `onAppear` (cold-start deep link) and `onChange` (deep link
-@@ -485,7 +572,7 @@ struct SettingsSheet: View {
+@@ -485,7 +612,7 @@ struct SettingsSheet: View {
          // Reset path so deep links are predictable: a deep link always
          // lands on the requested destination as the only stack entry,
          // not on top of whatever the user was browsing earlier.
@@ -704334,7 +704527,7 @@ index 247e7f9..ea3e3c6 100644
          switch target {
          case .home:
              break // already at Settings root
-@@ -507,6 +594,8 @@ struct SettingsSheet: View {
+@@ -507,6 +634,8 @@ struct SettingsSheet: View {
              navPath.append(SettingsDestination.soul)
          case .tools:
              navPath.append(SettingsDestination.tools)
@@ -704343,6 +704536,32 @@ index 247e7f9..ea3e3c6 100644
          case .memory:
              navPath.append(SettingsDestination.memory)
          case .storage:
+@@ -638,6 +767,25 @@ struct SettingsSheet: View {
+     }
+ }
+ 
++/// [T-ios27-settings-hang] Defers building a settings destination until it is
++/// pushed. `NavigationLink { Destination() }` evaluates the destination's
++/// initialiser while the ROOT list is being built, and many of these pages hold
++/// `@ObservedObject var x = SomeStore.shared` — so opening Settings used to
++/// initialise a dozen stores on the main thread at once (SkillStore opens
++/// SQLite, reads every SKILL.md and installs bundled skills; MCPStore and
++/// SubAgentStore read their files). On iOS 26/27 that work lands inside the
++/// sheet-presentation layout pass and the tap appears to hang. Only this cheap
++/// wrapper is created up front; the page itself is built when it is opened.
++private struct LazyDestination<Content: View>: View {
++    private let build: () -> Content
++
++    init(@ViewBuilder _ build: @escaping () -> Content) {
++        self.build = build
++    }
++
++    var body: Content { build() }
++}
++
+ #Preview {
+     ContentView()
+ }
 diff --git a/src/ios/Views/Settings/SharedFoldersSettingsView.swift b/src/ios/Views/Settings/SharedFoldersSettingsView.swift
 index 666c867..95492e6 100644
 --- a/src/ios/Views/Settings/SharedFoldersSettingsView.swift
