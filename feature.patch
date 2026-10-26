@@ -301193,7 +301193,7 @@ index 24c9c76..397e8ae 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..a9f6c35 100644
+index 7255ea3..e46252a 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 @@ -16,10 +16,96 @@ extension AIChatViewModel {
@@ -301412,7 +301412,7 @@ index 7255ea3..a9f6c35 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +358,1034 @@ extension AIChatViewModel {
+@@ -271,3 +358,1066 @@ extension AIChatViewModel {
      }
  
  }
@@ -301463,6 +301463,29 @@ index 7255ea3..a9f6c35 100644
 +    /// Posted on the main queue once the background device-environment probe
 +    /// finishes, so views that read `DeviceEnvironmentInfo.current` can refresh.
 +    static let deviceEnvironmentDidUpdate = Notification.Name("minis.deviceEnvironmentDidUpdate")
++}
++
++/// [T-env-tag-refresh] Views read `DeviceEnvironmentInfo.current`, which is the
++/// placeholder ("App 环境") until the background probe lands. Nothing observed
++/// the completion notification, so the chat-title tag and the Runtime
++/// Environment picker stayed on the placeholder even on a jailbroken or
++/// TrollStore device. Holding this object re-renders them when it lands.
++@MainActor
++final class DeviceEnvironmentObserver: ObservableObject {
++    static let shared = DeviceEnvironmentObserver()
++
++    @Published private(set) var info: DeviceEnvironmentInfo = DeviceEnvironmentInfo.current
++    private var token: NSObjectProtocol?
++
++    private init() {
++        token = NotificationCenter.default.addObserver(
++            forName: .deviceEnvironmentDidUpdate, object: nil, queue: .main
++        ) { _ in
++            Task { @MainActor in
++                DeviceEnvironmentObserver.shared.info = DeviceEnvironmentInfo.current
++            }
++        }
++    }
 +}
 +
 +/// What this install is running on. `current` never blocks; `shared` resolves
@@ -301528,10 +301551,19 @@ index 7255ea3..a9f6c35 100644
 +        cacheLock.unlock()
 +        let info = detect()
 +        cacheLock.lock()
-+        if cached == nil { cached = info }
++        let firstToLand = cached == nil
++        if firstToLand { cached = info }
 +        let value = cached ?? info
 +        probing = false
 +        cacheLock.unlock()
++        // [T-env-tag-refresh] The synchronous path can be the one that lands
++        // the result (agent code reaches it before the UI probe finishes); tell
++        // the UI either way, or it keeps showing the placeholder.
++        if firstToLand {
++            DispatchQueue.main.async {
++                NotificationCenter.default.post(name: .deviceEnvironmentDidUpdate, object: nil)
++            }
++        }
 +        return value
 +    }
 +
@@ -676869,7 +676901,7 @@ index daeda00..a9da398 100644
                  } action: { newH in
                      floatingBarHeight = newH
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift b/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
-index 8b5fc56..b6a8d02 100644
+index 8b5fc56..717b4bf 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
 @@ -168,7 +168,8 @@ extension AIChatView {
@@ -676878,7 +676910,7 @@ index 8b5fc56..b6a8d02 100644
              fallbackPulse: fallbackPulseOpacity,
 -            titleLocked: titleIsVisuallyLocked
 +            titleLocked: titleIsVisuallyLocked,
-+            environmentTag: DeviceEnvironmentInfo.current.shortLabel
++            environmentTag: deviceEnvironment.info.shortLabel
          )
      }
  
@@ -677128,7 +677160,7 @@ index 8b5fc56..b6a8d02 100644
 +    /// pass cached in `DeviceEnvironmentInfo.shared`, so this costs nothing per
 +    /// redraw — App Store builds always render the plain "App 环境" label.
 +    private var environmentTag: some View {
-+        let info = DeviceEnvironmentInfo.current
++        let info = deviceEnvironment.info
 +        return Text(info.shortLabel)
 +            .font(.system(size: 8, weight: .medium))
 +            .foregroundColor(info.supportsDeviceShell ? Color.orange : ChatColors.tertiaryText)
@@ -677164,10 +677196,19 @@ index 8b5fc56..b6a8d02 100644
      }
  
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView.swift b/src/ios/Views/Chat/AIChatView/AIChatView.swift
-index ac78164..99e7716 100644
+index ac78164..942c6c7 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView.swift
-@@ -220,7 +220,7 @@ struct AIChatView: View {
+@@ -149,6 +149,8 @@ final class CachedViewModel: ObservableObject {
+ 
+ struct AIChatView: View {
+     var sessionId: String? = nil
++    /// [T-env-tag-refresh] Re-renders the environment tag when detection lands.
++    @ObservedObject var deviceEnvironment = DeviceEnvironmentObserver.shared
+     /// The draft ID from the parent (e.g. "__new__<UUID>") for notification correlation.
+     var draftId: String? = nil
+     /// If non-nil, this is a read-only view of a remote device's session.
+@@ -220,7 +222,7 @@ struct AIChatView: View {
      @ObservedObject var configStore = ProviderConfigStore.shared
      @ObservedObject private var fontSettings = FontSettings.shared
      @ObservedObject private var deepLink = DeepLinkCoordinator.shared
@@ -677176,7 +677217,7 @@ index ac78164..99e7716 100644
      @State var inputFocused: Bool = false
      /// [T-in-chat-search] The search bar is open (mirrors vm.chatSearch.isActive):
      /// it shows under the navigation bar and the composer is hidden.
-@@ -413,7 +413,7 @@ struct AIChatView: View {
+@@ -413,7 +415,7 @@ struct AIChatView: View {
      @State private var providerImportResult: String?
      /// [T-multi-select-share] The open share picker (long-press "Share…" or "…" → Share…).
      @State var shareRequest: ChatShareRequest?
@@ -677185,7 +677226,7 @@ index ac78164..99e7716 100644
      @State var attachmentGridHeight: CGFloat = 0
      @State var transcriptHeight: CGFloat = 0
      /// Tracks how much of recognizedText has already been appended to inputText.
-@@ -552,7 +552,7 @@ struct AIChatView: View {
+@@ -552,7 +554,7 @@ struct AIChatView: View {
              // y = 0, under the status bar's clock and battery. They now live in
              // `topBanners`, below the bar, with the scheduled-task banner.
              messagesArea
@@ -677194,7 +677235,7 @@ index ac78164..99e7716 100644
                      // Tool preview + input bar stacked at the bottom.
                      // Both overlay on top of the message list for immersive scrolling.
                      //
-@@ -683,7 +683,7 @@ struct AIChatView: View {
+@@ -683,7 +685,7 @@ struct AIChatView: View {
                          inputPopupOverlay
                              .padding(.bottom, inputBarHeight)
                      }
@@ -677203,7 +677244,7 @@ index ac78164..99e7716 100644
                  // Collapse the expanded speech player on a tap anywhere in the chat
                  // area. Attached as a SIMULTANEOUS TapGesture directly on the content
                  // (no full-screen hit-test overlay, which blocked scrolling) so a tap
-@@ -698,10 +698,10 @@ struct AIChatView: View {
+@@ -698,10 +700,10 @@ struct AIChatView: View {
                          }
                      }
                  )
@@ -677217,7 +677258,7 @@ index ac78164..99e7716 100644
                      // Session-loading indicator, two flavors by scenario:
                      //  • ENTERING the session (first load, nothing rendered yet)
                      //    → centered soft loading card with a gentle fade+scale
-@@ -737,7 +737,7 @@ struct AIChatView: View {
+@@ -737,7 +739,7 @@ struct AIChatView: View {
                      .animation(.easeOut(duration: 0.28), value: vm.isLoadingSession)
                      .allowsHitTesting(false)
                  }
@@ -677226,7 +677267,7 @@ index ac78164..99e7716 100644
                      SessionLockGateOverlay(sessionId: vm.sessionId)
                  }
                  .onChange(of: vm.isLoadingSession) { newValue in
-@@ -757,7 +757,7 @@ struct AIChatView: View {
+@@ -757,7 +759,7 @@ struct AIChatView: View {
              handleDropProviders(providers)
              return true
          }
@@ -677235,7 +677276,7 @@ index ac78164..99e7716 100644
              if isDropTargeted {
                  RoundedRectangle(cornerRadius: 16)
                      .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8]))
-@@ -776,9 +776,9 @@ struct AIChatView: View {
+@@ -776,9 +778,9 @@ struct AIChatView: View {
          // banner's height (iOS 26 only; see `extraTopInset`) so it starts
          // below it. The banner observes the job registry and ticks in its own
          // view, so this body re-renders only when its height changes.
@@ -677247,7 +677288,7 @@ index ac78164..99e7716 100644
                      if abs(height - topBannersHeight) > 0.5 { topBannersHeight = height }
                  }
          }
-@@ -822,13 +822,16 @@ struct AIChatView: View {
+@@ -822,13 +824,16 @@ struct AIChatView: View {
                  titlePillEditSession = nil
              }
          }
@@ -677269,7 +677310,7 @@ index ac78164..99e7716 100644
          }
          // [T-ios-json-open-provider-import-prompt] Shared/opened Provider-export
          // JSON: let the user choose import-as-provider vs add-as-attachment.
-@@ -839,18 +842,18 @@ struct AIChatView: View {
+@@ -839,18 +844,18 @@ struct AIChatView: View {
              onImport: { json in configStore.importInstanceJSON(json) },
              onAttach: { url in vm.addFileAttachment(from: url) }
          ))
@@ -677292,7 +677333,7 @@ index ac78164..99e7716 100644
          .animation(.spring(response: 0.3), value: forcePullToast)
          // [T-browser-download-ux-v2] Downloads panel opened from the floating
          // download button (mounted next to the scroll buttons, see
-@@ -863,13 +866,13 @@ struct AIChatView: View {
+@@ -863,13 +868,13 @@ struct AIChatView: View {
              }
          }
          .sheet(item: $browseMinisFolder) { target in
@@ -677308,7 +677349,7 @@ index ac78164..99e7716 100644
                      FileBrowserView(
                          rootPath: AIChatViewModel.minisWorkspacePersistentDir(for: sid),
                          rootLabel: "/var/minis/workspace",
-@@ -878,66 +881,82 @@ struct AIChatView: View {
+@@ -878,66 +883,82 @@ struct AIChatView: View {
                  }
              }
          }
@@ -677420,7 +677461,7 @@ index ac78164..99e7716 100644
          }
          // Bridge VM's slash-command "/clear" request into the local @State that
          // drives the confirmation alert above, so the menu and slash-command
-@@ -948,11 +967,13 @@ struct AIChatView: View {
+@@ -948,11 +969,13 @@ struct AIChatView: View {
                  vm.clearChatConfirmRequested = false
              }
          }
@@ -677437,7 +677478,7 @@ index ac78164..99e7716 100644
                  if let id = compactConfirmMessageId {
                      // [T-ios-compact-task-binding] Must go through
                      // startCompactTask, not a bare Task: an unretained task is
-@@ -963,10 +984,11 @@ struct AIChatView: View {
+@@ -963,10 +986,11 @@ struct AIChatView: View {
                          await vm.compactBefore(id)
                      }
                  }
@@ -677452,7 +677493,7 @@ index ac78164..99e7716 100644
          }
          .offloadPermissionDialog()
          .environment(\.openMinisURL, OpenMinisURLAction { url in
-@@ -978,17 +1000,18 @@ struct AIChatView: View {
+@@ -978,17 +1002,18 @@ struct AIChatView: View {
          .fullScreenCover(item: $previewImageFile) { fileURL in
              MinisImageFilePreviewView(fileURL: fileURL)
          }
@@ -677477,7 +677518,7 @@ index ac78164..99e7716 100644
          }
          .fullScreenCover(item: $imageGallery) { presentation in
              MessageImageGallery(items: presentation.items, startIndex: presentation.startIndex)
-@@ -1012,8 +1035,8 @@ struct AIChatView: View {
+@@ -1012,8 +1037,8 @@ struct AIChatView: View {
          }
          .sheet(item: $previewAudioFile) { fileURL in
              MinisAudioPreviewView(fileURL: fileURL)
@@ -677488,7 +677529,7 @@ index ac78164..99e7716 100644
          }
          .sheet(item: $previewTextFile) { fileURL in
              MinisTextPreviewView(fileURL: fileURL)
-@@ -1097,7 +1120,7 @@ struct AIChatView: View {
+@@ -1097,7 +1122,7 @@ struct AIChatView: View {
              })
          }
          .sheet(isPresented: $showFileBrowser) {
@@ -677497,7 +677538,7 @@ index ac78164..99e7716 100644
                  let base = RootfsManager.shared.dataPath
                  FileBrowserView(rootPath: base, initialPath: base.appendingPathComponent("var/minis"), rootLabel: "/")
              }
-@@ -1108,16 +1131,16 @@ struct AIChatView: View {
+@@ -1108,16 +1133,16 @@ struct AIChatView: View {
              })
          }
          .sheet(isPresented: $showModelPicker) {
@@ -677517,7 +677558,7 @@ index ac78164..99e7716 100644
          }
          .sheet(item: $shareRequest) { request in
              ChatShareSelectionView(request: request)
-@@ -1211,7 +1234,7 @@ struct AIChatView: View {
+@@ -1211,7 +1236,7 @@ struct AIChatView: View {
          .fullScreenCover(isPresented: $showTerminal) {
              terminalInitCommand = nil
          } content: {
@@ -677526,7 +677567,7 @@ index ac78164..99e7716 100644
                  ISHTerminalView(sessionId: vm.sessionId, showCloseButton: true, initCommand: terminalInitCommand)
                      .onAppear {
                          if let sid = vm.sessionId {
-@@ -1255,7 +1278,7 @@ struct AIChatView: View {
+@@ -1255,7 +1280,7 @@ struct AIChatView: View {
                  }
              )
          }
@@ -677535,7 +677576,7 @@ index ac78164..99e7716 100644
                        maxSelectionCount: 50, matching: .any(of: [.images, .videos]))
          .onChange(of: selectedPhotoItems) { items in
              guard !items.isEmpty else { return }
-@@ -1273,7 +1296,7 @@ struct AIChatView: View {
+@@ -1273,7 +1298,7 @@ struct AIChatView: View {
  
              // Snapshot per-item metadata synchronously (PHAsset fetch + UTI) so the
              // concurrent loaders don't touch SwiftUI state or PhotosUI mid-flight.
@@ -677544,7 +677585,7 @@ index ac78164..99e7716 100644
              let jobs: [PickJob] = zip(placeholderIDs, items).map { pid, item in
                  let isVideo = item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) })
                  var assetDate: Date?
-@@ -1293,14 +1316,14 @@ struct AIChatView: View {
+@@ -1293,14 +1318,14 @@ struct AIChatView: View {
                      for job in jobs {
                          group.addTask {
                              if job.isVideo {
@@ -677562,7 +677603,7 @@ index ac78164..99e7716 100644
                                  // Preserve original encoded bytes (PNG transparency,
                                  // HEIC, animated GIFs, EXIF) — written verbatim.
                                  await MainActor.run {
-@@ -1398,7 +1421,8 @@ struct AIChatView: View {
+@@ -1398,7 +1423,8 @@ struct AIChatView: View {
                      // Load session if: (a) VM is freshly created, or (b) cache hit but messages
                      // are empty — this can happen on iOS 16 where NavigationStack may recreate
                      // @StateObject unexpectedly, causing isNew=false but an empty VM.
@@ -677572,7 +677613,7 @@ index ac78164..99e7716 100644
                      // [T-ios-session-coldload-listsessions-block] .userInitiated
                      // so the actual session-open work wins the serialized
                      // ChatStore actor queue over background sidebar-refresh
-@@ -1451,7 +1475,13 @@ struct AIChatView: View {
+@@ -1451,7 +1477,13 @@ struct AIChatView: View {
                          vm.forceScrollToBottom.send()
                      }
                      let totalElapsed = (CFAbsoluteTimeGetCurrent() - reuseStart) * 1000
@@ -677587,7 +677628,7 @@ index ac78164..99e7716 100644
                  }
              } else {
                  minisLogger.info("🔄SESSION AIChatView.onAppear nil sessionId — draft mode")
-@@ -1690,7 +1720,7 @@ struct AIChatView: View {
+@@ -1690,7 +1722,7 @@ struct AIChatView: View {
                  inputBarHealthProbe?.cancel()
                  let probeBaseline = inputBarGeometryTick
                  inputBarHealthProbe = Task { @MainActor in
@@ -705891,7 +705932,7 @@ index 4df987e..1cc9a79 100644
      }
  
 diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
-index 0548e4d..8fe4fc4 100644
+index 0548e4d..b641b49 100644
 --- a/src/ios/Views/Settings/ToolsSettingsView.swift
 +++ b/src/ios/Views/Settings/ToolsSettingsView.swift
 @@ -1,4 +1,5 @@
@@ -705900,7 +705941,7 @@ index 0548e4d..8fe4fc4 100644
  import UserNotifications
  
  // [T-tools-granular-switches] Two independent switches over the optional tools.
-@@ -121,34 +122,327 @@ enum AgentToolSwitch: String, CaseIterable {
+@@ -121,34 +122,330 @@ enum AgentToolSwitch: String, CaseIterable {
      }
  }
  
@@ -705972,6 +706013,9 @@ index 0548e4d..8fe4fc4 100644
 +}
 +
  struct ToolsSettingsView: View {
++    /// [T-env-tag-refresh] Re-renders the Runtime Environment picker when the
++    /// device-environment probe lands after this page was opened.
++    @ObservedObject private var deviceEnvironment = DeviceEnvironmentObserver.shared
      @AppStorage(AgentToolSwitch.browser.key) private var browserEnabled: Bool = AgentToolSwitch.browser.defaultValue
 +    @AppStorage(LinuxAcceleration.modeKey) private var accelMode: String = LinuxAcceleration.optimized
 +    @AppStorage("agent.jit.regionMB") private var jitRegionMB: Int = 32
@@ -706230,7 +706274,7 @@ index 0548e4d..8fe4fc4 100644
      // MARK: - [T-user-ask] User interaction
  
      @ViewBuilder
-@@ -176,7 +470,7 @@ struct ToolsSettingsView: View {
+@@ -176,7 +473,7 @@ struct ToolsSettingsView: View {
                  Text(AppLocalized("Lets the assistant ask you to choose between options, or to confirm a risky action before doing it, on a card in the chat. Only in chats you are in — never for sub agents, Shortcuts or scheduled tasks. When off, the assistant decides for itself and does not take risky actions without your go-ahead."))
                  if userAskEnabled && userAskNotify && notificationsDenied {
                      Text(AppLocalized("Notifications are off for Minis in iOS Settings — questions will only show when you open the app."))
@@ -706239,7 +706283,7 @@ index 0548e4d..8fe4fc4 100644
                  }
              }
          }
-@@ -191,13 +485,13 @@ struct ToolsSettingsView: View {
+@@ -191,13 +488,13 @@ struct ToolsSettingsView: View {
                   accent: Color = Color.accentColor, isOn: Binding<Bool>) -> some View {
          Toggle(isOn: isOn) {
              HStack(spacing: Self.toolIconSpacing) {
@@ -706256,7 +706300,7 @@ index 0548e4d..8fe4fc4 100644
                  }
              }
          }
-@@ -213,3 +507,557 @@ extension AIChatViewModel {
+@@ -213,3 +510,557 @@ extension AIChatViewModel {
      static let toolsDisabledMessage =
          "This tool is turned off in the app's settings. Tell the user they can enable it there; do not retry."
  }
