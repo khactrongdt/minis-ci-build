@@ -692730,10 +692730,23 @@ index 67bbc22..8edbb98 100644
  
      @ViewBuilder
 diff --git a/src/ios/Views/Rootfs/AOJITSettingsView.swift b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-index 4731141..d333444 100644
+index 4731141..40580c0 100644
 --- a/src/ios/Views/Rootfs/AOJITSettingsView.swift
 +++ b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-@@ -600,6 +600,33 @@ struct AOJITSettingsSection: View {
+@@ -60,8 +60,10 @@ struct AOJITImage: Identifiable, Equatable {
+     /// packages in the app bundle (AOJITRestore/, run by restore.sh with a
+     /// rollback download, a dry run and a rollback on failure).
+     let restorePackages: [String]
+-    /// What the core package does, for the restore warning.
+-    let coreRole: LocalizedStringKey?
++    /// What the core package does, for the restore warning. Plain `String`:
++    /// it is concatenated into the warning text, and a `LocalizedStringKey`
++    /// cannot take part in string concatenation.
++    let coreRole: String?
+     /// Which commands get faster.
+     let affects: LocalizedStringKey
+ 
+@@ -600,6 +602,33 @@ struct AOJITSettingsSection: View {
      @State private var pendingRestore: AOJITImage?
  
      var body: some View {
@@ -692767,7 +692780,7 @@ index 4731141..d333444 100644
          Section {
              Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) {
                  Label("AOJIT Optimization", systemImage: "bolt.horizontal.circle")
-@@ -609,51 +636,78 @@ struct AOJITSettingsSection: View {
+@@ -609,51 +638,78 @@ struct AOJITSettingsSection: View {
                      row(image)
                  }
                  if let error = model.fixError {
@@ -692881,7 +692894,7 @@ index 4731141..d333444 100644
          }
      }
  
-@@ -666,43 +720,43 @@ struct AOJITSettingsSection: View {
+@@ -666,43 +722,43 @@ struct AOJITSettingsSection: View {
                  Spacer()
                  stateBadge(image)
              }
@@ -692938,7 +692951,7 @@ index 4731141..d333444 100644
                  .disabled(model.fixing != nil)
              }
              if image.apkSpec != nil, needsFix(image) {
-@@ -710,15 +764,15 @@ struct AOJITSettingsSection: View {
+@@ -710,15 +766,15 @@ struct AOJITSettingsSection: View {
                      pendingFix = image
                  } label: {
                      if model.fixing == image.id {
@@ -692957,7 +692970,7 @@ index 4731141..d333444 100644
                  .disabled(model.fixing != nil)
              }
          }
-@@ -747,7 +801,7 @@ struct AOJITSettingsSection: View {
+@@ -747,7 +803,7 @@ struct AOJITSettingsSection: View {
              badge("Rejected", color: .red)
          } else {
              switch model.states[image.id] ?? .checking {
@@ -692966,7 +692979,7 @@ index 4731141..d333444 100644
              case .matched: badge("Ready", color: .green)
              case .family: badge("Partial", color: .blue)
              case .notInstalled: badge("Not installed", color: .secondary)
-@@ -759,7 +813,7 @@ struct AOJITSettingsSection: View {
+@@ -759,7 +815,7 @@ struct AOJITSettingsSection: View {
      private func badge(_ text: LocalizedStringKey, color: Color) -> some View {
          Text(text)
              .font(.caption2.weight(.semibold))
