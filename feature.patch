@@ -90272,10 +90272,10 @@ index 0000000..5b85f1c
 +Open a PR for any proposed change pointing it to `main` branch. Unit tests are highly appreciated ❤️
 diff --git a/deps/spm/SwiftAnthropic/Sources/Anthropic/AIProxy/AIProxyCertificatePinning.swift b/deps/spm/SwiftAnthropic/Sources/Anthropic/AIProxy/AIProxyCertificatePinning.swift
 new file mode 100644
-index 0000000..282236c
+index 0000000..3cb046e
 --- /dev/null
 +++ b/deps/spm/SwiftAnthropic/Sources/Anthropic/AIProxy/AIProxyCertificatePinning.swift
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,207 @@
 +//
 +//  AIProxyCertificatePinning.swift
 +//
@@ -90458,14 +90458,29 @@ index 0000000..282236c
 +]
 +
 +private func getServerCert(secTrust: SecTrust) -> SecCertificate? {
++  // [T-ios14-dyld-sectrust] `SecTrustCopyCertificateChain` is iOS 15 / macOS 12.
++  // Calling it directly leaves a HARD dyld binding in the binary even when the
++  // call sits behind `#available`, so an iOS 14 launch aborts before main():
++  //   Symbol not found: _SecTrustCopyCertificateChain
++  //   Referenced from: .../Minis.app/Minis
++  //   Expected in: /System/Library/Frameworks/Security.framework/Security
++  // Resolve the symbol at runtime instead: the binary then carries only the
++  // name, and iOS 14 simply falls through to the per-index accessor.
 +  if #available(macOS 12.0, iOS 15.0, *) {
-+    guard let certs = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate] else {
-+      return nil
++    if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
++                       "SecTrustCopyCertificateChain") {
++      typealias CopyChainFn = @convention(c) (UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer?
++      let copyChain = unsafeBitCast(sym, to: CopyChainFn.self)
++      let trustPtr = Unmanaged.passUnretained(secTrust).toOpaque()
++      if let raw = copyChain(trustPtr) {
++        let chain = Unmanaged<CFArray>.fromOpaque(raw).takeRetainedValue()
++        if let certs = chain as? [SecCertificate], !certs.isEmpty {
++          return certs[0]
++        }
++      }
 +    }
-+    return certs[0]
-+  } else {
-+    return SecTrustGetCertificateAtIndex(secTrust, 0);
 +  }
++  return SecTrustGetCertificateAtIndex(secTrust, 0)
 +}
 +#endif
 diff --git a/deps/spm/SwiftAnthropic/Sources/Anthropic/AIProxy/AIProxyService.swift b/deps/spm/SwiftAnthropic/Sources/Anthropic/AIProxy/AIProxyService.swift
@@ -301003,7 +301018,7 @@ index 24c9c76..70d272a 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..7250c10 100644
+index 7255ea3..f0a55f6 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 @@ -16,10 +16,80 @@ extension AIChatViewModel {
@@ -301206,7 +301221,7 @@ index 7255ea3..7250c10 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +342,805 @@ extension AIChatViewModel {
+@@ -271,3 +342,880 @@ extension AIChatViewModel {
      }
  
  }
@@ -301253,7 +301268,14 @@ index 7255ea3..7250c10 100644
 +    }
 +}
 +
-+/// What this install is running on. `shared` performs the detection once.
++extension Notification.Name {
++    /// Posted on the main queue once the background device-environment probe
++    /// finishes, so views that read `DeviceEnvironmentInfo.current` can refresh.
++    static let deviceEnvironmentDidUpdate = Notification.Name("minis.deviceEnvironmentDidUpdate")
++}
++
++/// What this install is running on. `current` never blocks; `shared` resolves
++/// synchronously for non-UI callers.
 +struct DeviceEnvironmentInfo {
 +    /// Detected kinds, in display order. Empty = plain App (App Store) sandbox.
 +    let kinds: [DeviceJailbreakKind]
@@ -301264,7 +301286,68 @@ index 7255ea3..7250c10 100644
 +    /// The jailbreak root that was resolved (/var/jb, /.jbroot-*, preboot path).
 +    let jailbreakRoot: String?
 +
-+    static let shared = DeviceEnvironmentInfo.detect()
++    /// Conservative answer used until the background probe lands. Reporting
++    /// "App environment" only hides the device-shell options; it never unlocks
++    /// anything, so it is always safe to show for a few dozen milliseconds.
++    static let placeholder = DeviceEnvironmentInfo(kinds: [],
++                                                  evidence: [],
++                                                  platformApplication: nil,
++                                                  jailbreakRoot: nil)
++
++    private static let cacheLock = NSLock()
++    nonisolated(unsafe) private static var cached: DeviceEnvironmentInfo?
++    nonisolated(unsafe) private static var probing = false
++
++    /// UI path — **never blocks**.
++    ///
++    /// [T-ios26-settings-hang] `static let shared = detect()` made the first
++    /// reader (a SwiftUI body) block inside `dispatch_once` until the probe
++    /// finished. Pre-warming alone did not help: if the settings sheet opened
++    /// while the background probe was still running, the main thread waited for
++    /// it — which is exactly the 10 s scene-update watchdog (`0x8BADF00D`) seen
++    /// on iOS 26/27. `current` returns the cache or the placeholder immediately
++    /// and posts `deviceEnvironmentDidUpdate` on the main queue when the real
++    /// value lands.
++    static var current: DeviceEnvironmentInfo {
++        cacheLock.lock()
++        if let cached { cacheLock.unlock(); return cached }
++        let startProbe = !probing
++        if startProbe { probing = true }
++        cacheLock.unlock()
++        if startProbe {
++            DispatchQueue.global(qos: .utility).async {
++                let info = detect()
++                cacheLock.lock()
++                cached = info
++                probing = false
++                cacheLock.unlock()
++                DispatchQueue.main.async {
++                    NotificationCenter.default.post(name: .deviceEnvironmentDidUpdate, object: nil)
++                }
++            }
++        }
++        return placeholder
++    }
++
++    /// Non-UI path — resolves synchronously. Agent/tool code calls this off the
++    /// main thread and wants the real answer on first use.
++    static var shared: DeviceEnvironmentInfo {
++        cacheLock.lock()
++        if let cached { cacheLock.unlock(); return cached }
++        cacheLock.unlock()
++        let info = detect()
++        cacheLock.lock()
++        if cached == nil { cached = info }
++        let value = cached ?? info
++        probing = false
++        cacheLock.unlock()
++        return value
++    }
++
++    /// Start the one-shot probe at launch, off the main thread.
++    static func prewarm() {
++        _ = current
++    }
 +
 +    var isJailbroken: Bool { kinds.contains { $0 != .trollstore } }
 +    var isTrollStore: Bool { kinds.contains(.trollstore) }
@@ -301297,6 +301380,13 @@ index 7255ea3..7250c10 100644
 +    // MARK: Detection
 +
 +    static func detect() -> DeviceEnvironmentInfo {
++        let probeStart = CFAbsoluteTimeGetCurrent()
++        defer {
++            let ms = (CFAbsoluteTimeGetCurrent() - probeStart) * 1000
++            if ms > 40 {
++                NSLog("[DeviceShell] detect() took %.0f ms", ms)
++            }
++        }
 +        let fm = FileManager.default
 +        let rootNames = (try? fm.contentsOfDirectory(atPath: "/")) ?? []
 +        var kinds: [DeviceJailbreakKind] = []
@@ -658647,7 +658737,7 @@ index 0000000..9023e83
 +</dict>
 +</plist>
 diff --git a/src/ios/Minis.xcodeproj/project.pbxproj b/src/ios/Minis.xcodeproj/project.pbxproj
-index b338001..7b6ad06 100644
+index b338001..d041b6d 100644
 --- a/src/ios/Minis.xcodeproj/project.pbxproj
 +++ b/src/ios/Minis.xcodeproj/project.pbxproj
 @@ -7,6 +7,20 @@
@@ -658898,7 +658988,7 @@ index b338001..7b6ad06 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -658918,7 +659008,7 @@ index b338001..7b6ad06 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -658934,7 +659024,7 @@ index b338001..7b6ad06 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -658963,7 +659053,7 @@ index b338001..7b6ad06 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -659010,7 +659100,7 @@ index b338001..7b6ad06 100644
  				CODE_SIGN_ENTITLEMENTS = Minis.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_PREVIEWS = YES;
@@ -659030,7 +659120,7 @@ index b338001..7b6ad06 100644
  				LD_RUNPATH_SEARCH_PATHS = (
  					"$(inherited)",
  					"@executable_path/Frameworks",
-@@ -4039,15 +4114,24 @@
+@@ -4039,15 +4114,26 @@
  				ISH_LIBS_DIR = "$(SRCROOT)/../../deps/libs";
  				"ISH_LIBS_DIR[sdk=iphonesimulator*]" = "$(SRCROOT)/../../deps/libs/iphonesimulator";
  				LIBRARY_SEARCH_PATHS = "$(ISH_LIBS_DIR)";
@@ -659050,22 +659140,24 @@ index b338001..7b6ad06 100644
 +					"WeatherKit",
 +					"-weak_framework",
 +					"AlarmKit",
++					"-weak_framework",
++					"Security",
  				);
  				OTHER_SWIFT_FLAGS = "";
 +				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "IOS14_NO_VAD $(inherited)";
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SWIFT_EMIT_LOC_STRINGS = YES;
-@@ -4066,7 +4150,7 @@
+@@ -4066,7 +4152,7 @@
  				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
  				CODE_SIGN_ENTITLEMENTS = Minis.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_PREVIEWS = YES;
-@@ -4083,13 +4167,14 @@
+@@ -4083,13 +4169,14 @@
  					"$(SRCROOT)/Vendor/cppjieba/include",
  				);
  				INFOPLIST_FILE = "$(SRCROOT)/Info.plist";
@@ -659081,7 +659173,7 @@ index b338001..7b6ad06 100644
  				LD_RUNPATH_SEARCH_PATHS = (
  					"$(inherited)",
  					"@executable_path/Frameworks",
-@@ -4098,15 +4183,24 @@
+@@ -4098,15 +4185,26 @@
  				ISH_LIBS_DIR = "$(SRCROOT)/../../deps/libs";
  				"ISH_LIBS_DIR[sdk=iphonesimulator*]" = "$(SRCROOT)/../../deps/libs/iphonesimulator";
  				LIBRARY_SEARCH_PATHS = "$(ISH_LIBS_DIR)";
@@ -659101,18 +659193,20 @@ index b338001..7b6ad06 100644
 +					"WeatherKit",
 +					"-weak_framework",
 +					"AlarmKit",
++					"-weak_framework",
++					"Security",
  				);
  				OTHER_SWIFT_FLAGS = "";
 +				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "IOS14_NO_VAD $(inherited)";
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SWIFT_EMIT_LOC_STRINGS = YES;
-@@ -4121,19 +4215,19 @@
+@@ -4121,19 +4219,19 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -659130,12 +659224,12 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.ShareExtension;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4148,19 +4242,19 @@
+@@ -4148,19 +4246,19 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -659153,16 +659247,16 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.ShareExtension;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4175,7 +4269,7 @@
+@@ -4175,7 +4273,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
-@@ -4187,7 +4281,7 @@
+@@ -4187,7 +4285,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -659171,16 +659265,16 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.FileProvider;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4202,7 +4296,7 @@
+@@ -4202,7 +4300,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
-@@ -4214,7 +4308,7 @@
+@@ -4214,7 +4312,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -659189,16 +659283,16 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.FileProvider;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4229,7 +4323,7 @@
+@@ -4229,7 +4327,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
-@@ -4241,7 +4335,7 @@
+@@ -4241,7 +4339,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -659207,16 +659301,16 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.AgentWidget;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4256,7 +4350,7 @@
+@@ -4256,7 +4354,7 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
-@@ -4268,7 +4362,7 @@
+@@ -4268,7 +4366,7 @@
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -659225,12 +659319,12 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.AgentWidget;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4282,18 +4376,18 @@
+@@ -4282,18 +4380,18 @@
  			isa = XCBuildConfiguration;
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_DEBUG_DYLIB = NO;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -659247,12 +659341,12 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.MinisTestHost;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SDKROOT = iphoneos;
-@@ -4307,18 +4401,18 @@
+@@ -4307,18 +4405,18 @@
  			isa = XCBuildConfiguration;
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 6;
++				CURRENT_PROJECT_VERSION = 7;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_DEBUG_DYLIB = NO;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -659269,7 +659363,7 @@ index b338001..7b6ad06 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.MinisTestHost;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SDKROOT = iphoneos;
-@@ -4405,23 +4499,14 @@
+@@ -4405,23 +4503,14 @@
  		};
  /* End XCConfigurationList section */
  
@@ -659300,7 +659394,7 @@ index b338001..7b6ad06 100644
  		E5M000020 /* XCRemoteSwiftPackageReference "swift-cmark" */ = {
  			isa = XCRemoteSwiftPackageReference;
  			repositoryURL = "https://github.com/swiftlang/swift-cmark";
-@@ -4441,14 +4526,9 @@
+@@ -4441,14 +4530,9 @@
  /* End XCRemoteSwiftPackageReference section */
  
  /* Begin XCSwiftPackageProductDependency section */
@@ -659317,10 +659411,22 @@ index b338001..7b6ad06 100644
  		};
  		E5M000021 /* cmark-gfm */ = {
 diff --git a/src/ios/MinisApp.swift b/src/ios/MinisApp.swift
-index 41cd9e9..99c118c 100644
+index 41cd9e9..cb0a0ca 100644
 --- a/src/ios/MinisApp.swift
 +++ b/src/ios/MinisApp.swift
-@@ -225,9 +225,9 @@ struct MinisApp: App {
+@@ -178,6 +178,11 @@ struct MinisApp: App {
+         // inline on the first sessionContextMenu builder during scroll and
+         // hang a frame. (T-ios-biometric-probe-scroll-hang)
+         BiometricAuth.prewarm()
++        // [T-ios26-settings-hang] Same treatment for the jailbreak/TrollStore
++        // probe: it walks the filesystem and queries code-signing, and the
++        // settings sheet reads it from a body. Warm it on a background queue
++        // so opening Settings never pays for it on the main thread.
++        DeviceEnvironmentInfo.prewarm()
+         // Clean up Live Activities left over from a previous app session (e.g. app was killed)
+         AgentLiveActivityManager.shared.cleanupStaleActivities(source: "MinisApp.init")
+         // Start screen-awake controller — it will observe running tasks
+@@ -225,9 +230,9 @@ struct MinisApp: App {
          WindowGroup {
              ZStack {
                  ContentView()
@@ -659332,7 +659438,7 @@ index 41cd9e9..99c118c 100644
                  AudioPiPCapsule()
                  // Global read-replies capsule — a SINGLE app-root instance driven by
                  // VoiceOutputState, so it persists across chat → home (no per-session
-@@ -295,7 +295,7 @@ struct MinisApp: App {
+@@ -295,7 +300,7 @@ struct MinisApp: App {
                      get: { sessionLockStore.appIsLocked ? nil : openRouter.pendingPackage },
                      set: { openRouter.pendingPackage = $0 }
                  )) { pending in
@@ -659341,7 +659447,7 @@ index 41cd9e9..99c118c 100644
                          // Opens on the RESTORE tab with the package already
                          // loaded. Someone who just tapped a .minisbak is mid
                          // device-migration — landing them on the backup form
-@@ -315,7 +315,7 @@ struct MinisApp: App {
+@@ -315,7 +320,7 @@ struct MinisApp: App {
                      appearanceMode == 1 ? .light : appearanceMode == 2 ? .dark : nil
                  )
                  .environment(\.locale, appLanguage.isEmpty ? .current : Locale(identifier: appLanguage))
@@ -659350,7 +659456,7 @@ index 41cd9e9..99c118c 100644
                  .onOpenURL { url in
                      shareLog.info("[Share] onOpenURL: \(url.absoluteString)")
                      guard !SessionLockStore.shared.appIsLocked else {
-@@ -749,11 +749,31 @@ struct MinisApp: App {
+@@ -749,11 +754,31 @@ struct MinisApp: App {
  
      // MARK: - FileProvider
  
@@ -659383,7 +659489,7 @@ index 41cd9e9..99c118c 100644
      /// Bumped when we need to force-rebuild the FileProvider domain on next launch
      /// (e.g. after a bug where iOS Files ended up paused and only a full
      /// remove+re-add of the domain can clear its internal state).
-@@ -920,7 +940,7 @@ struct MinisApp: App {
+@@ -920,7 +945,7 @@ struct MinisApp: App {
                  }
                  lifecycleLog.info("[FileProvider] force-reset snapshot OK files=\(snapshotResult.files) bytes=\(snapshotResult.bytes)")
  
@@ -671129,10 +671235,10 @@ index 0000000..a713b06
 +}
 diff --git a/src/ios/Shared/Compat14/Compat14UI.swift b/src/ios/Shared/Compat14/Compat14UI.swift
 new file mode 100644
-index 0000000..1c484df
+index 0000000..d1d86c5
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14UI.swift
-@@ -0,0 +1,1981 @@
+@@ -0,0 +1,1983 @@
 +//
 +//  Compat14UI.swift
 +//  iOS 14 back-compat layer — part 2: SwiftUI view modifiers.
@@ -671220,11 +671326,13 @@ index 0000000..1c484df
 +    /// to resolve, so the parameter cannot be a bare `View` generic.
 +    @ViewBuilder
 +    func compatBackground<S: Shape>(_ bar: Color, in shape: S) -> some View {
-+        if #available(iOS 15.0, *) {
-+            self.background(bar, in: shape)
-+        } else {
-+            self.background(bar.clipShape(shape))
-+        }
++        // [T-ios26-settings-hang] `background(_:in:)` (iOS 15+) routes through
++        // the shape-background renderer, which on iOS 26/27 re-resolves a glass
++        // material for every row icon on every layout pass. The settings sheet
++        // has ~20 of them and the watchdog killed the app after 10 s of
++        // main-thread work in exactly that path. `background(_:)` + `clipShape`
++        // paints the same pixels without the material pass.
++        self.background(bar).clipShape(shape)
 +    }
 +
 +    /// Material overload (`CompatMaterial` is blur-backed on iOS 14).
@@ -674982,7 +675090,7 @@ index daeda00..b2e16a9 100644
                  } action: { newH in
                      floatingBarHeight = newH
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift b/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
-index 8b5fc56..68d09b9 100644
+index 8b5fc56..711534d 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView+NavigationTitle.swift
 @@ -168,7 +168,8 @@ extension AIChatView {
@@ -674991,7 +675099,7 @@ index 8b5fc56..68d09b9 100644
              fallbackPulse: fallbackPulseOpacity,
 -            titleLocked: titleIsVisuallyLocked
 +            titleLocked: titleIsVisuallyLocked,
-+            environmentTag: DeviceEnvironmentInfo.shared.shortLabel
++            environmentTag: DeviceEnvironmentInfo.current.shortLabel
          )
      }
  
@@ -675237,7 +675345,7 @@ index 8b5fc56..68d09b9 100644
 +    /// pass cached in `DeviceEnvironmentInfo.shared`, so this costs nothing per
 +    /// redraw — App Store builds always render the plain "App 环境" label.
 +    private var environmentTag: some View {
-+        let info = DeviceEnvironmentInfo.shared
++        let info = DeviceEnvironmentInfo.current
 +        return Text(info.shortLabel)
 +            .font(.system(size: 8, weight: .medium))
 +            .foregroundColor(info.supportsDeviceShell ? Color.orange : ChatColors.tertiaryText)
@@ -685089,7 +685197,7 @@ index 1991438..798ea6d 100644
          .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
          .padding(.top, 8)
 diff --git a/src/ios/Views/ContentView/ContentView+SidebarToolbar.swift b/src/ios/Views/ContentView/ContentView+SidebarToolbar.swift
-index 0272660..49dd368 100644
+index 0272660..10d6b79 100644
 --- a/src/ios/Views/ContentView/ContentView+SidebarToolbar.swift
 +++ b/src/ios/Views/ContentView/ContentView+SidebarToolbar.swift
 @@ -123,17 +123,17 @@ extension ContentView {
@@ -685213,7 +685321,7 @@ index 0272660..49dd368 100644
                  // [T-ios-migration-timer-toolbar-uaf-crash] The migration-subtitle
                  // refresh driver used to live HERE, on this `titleLabel` Text inside
                  // the churny toolbar principal item. That item rebuilds whenever
-@@ -337,9 +337,9 @@ extension ContentView {
+@@ -337,21 +337,27 @@ extension ContentView {
                  .frame(maxWidth: .infinity, alignment: .center)
              }
          }
@@ -685225,7 +685333,18 @@ index 0272660..49dd368 100644
                      isSelecting = false
                      selectedIds.removeAll()
                  }
-@@ -351,7 +351,7 @@ extension ContentView {
+             } else {
+                 Button {
+-                    activeToolSheet = .settings
++                    // [T-ios26-settings-hang] Present on the next runloop turn.
++                    // Assigning here runs in the toolbar action, and SwiftUI then
++                    // builds the whole settings sheet inside the same layout pass
++                    // (watchdog trace: _UIHostingView.layoutSubviews →
++                    // preferencesDidChange → SheetBridge.present). One runloop
++                    // hop keeps that work out of the scene-update deadline.
++                    DispatchQueue.main.async { activeToolSheet = .settings }
+                 } label: {
+                     Image(systemName: "gear")
                  }
              }
          }
@@ -685234,7 +685353,7 @@ index 0272660..49dd368 100644
              if isSelecting {
                  Button(selectedIds.count == sessions.count ? "Deselect All" : "Select All") {
                      if selectedIds.count == sessions.count {
-@@ -369,29 +369,29 @@ extension ContentView {
+@@ -369,29 +375,29 @@ extension ContentView {
                  }
              }
          }
@@ -685269,7 +685388,7 @@ index 0272660..49dd368 100644
                      }
                      #if DEBUG
                      Divider()
-@@ -402,7 +402,7 @@ extension ContentView {
+@@ -402,7 +408,7 @@ extension ContentView {
                          keepScreenAwake.toggle()
                          IdleTimerLease.set(.debugMenu, held: keepScreenAwake, reason: "debug menu")
                      } label: {
@@ -699988,7 +700107,7 @@ index c71e7c6..769161b 100644
  
      /// Whether this failure was a TLS trust problem rather than a wrong
 diff --git a/src/ios/Views/Settings/SettingsSheet.swift b/src/ios/Views/Settings/SettingsSheet.swift
-index 247e7f9..5176e07 100644
+index 247e7f9..2555e07 100644
 --- a/src/ios/Views/Settings/SettingsSheet.swift
 +++ b/src/ios/Views/Settings/SettingsSheet.swift
 @@ -23,6 +23,8 @@ private enum SettingsDestination: Hashable {
@@ -700000,463 +700119,455 @@ index 247e7f9..5176e07 100644
      case memory
      case storage
      case mountedFolders
-@@ -41,13 +43,16 @@ private enum SettingsDestination: Hashable {
+@@ -41,402 +43,54 @@ private enum SettingsDestination: Hashable {
  struct SettingsSheet: View {
      @Binding var showTerminal: Bool
      @AppStorage("appearanceMode") private var appearanceMode: Int = 0
 -    @Environment(\.dismiss) private var dismiss
-+    @Environment(\.presentationMode) private var presentationMode
-     @ObservedObject private var deepLink = DeepLinkCoordinator.shared
+-    @ObservedObject private var deepLink = DeepLinkCoordinator.shared
 -    @State private var navPath = NavigationPath()
++    @Environment(\.presentationMode) private var presentationMode
++    /// [T-ios26-settings-hang] Deliberately NOT `@ObservedObject`: subscribing
++    /// to the whole coordinator made every one of its a dozen `@Published`
++    /// writes (including the ones this sheet performs in `onAppear`) re-evaluate
++    /// this entire body — 7 sections and 20 rows — while the sheet was still
++    /// being laid out. Reads go through the singleton; the one event we actually
++    /// care about is subscribed below.
++    private var deepLink: DeepLinkCoordinator { DeepLinkCoordinator.shared }
 +    /// [ios14] `NavigationPath` is iOS 16; the sheet keeps a typed array and
 +    /// `Compat14PathStack` maps it onto `NavigationStack(path:)` (16) or a
 +    /// hidden `NavigationLink(isActive:)` push (14/15).
 +    @State private var navPath: [SettingsDestination] = []
      @State private var showFeedbackDialog = false
++    /// [T-ios26-settings-hang] Present-time probe: `init` runs when the sheet
++    /// is created, `onAppear` once its body has been built and laid out, so the
++    /// delta is the cost the watchdog was measuring. Logged only when slow.
++    nonisolated(unsafe) private static var presentStart: CFAbsoluteTime = 0
++
++    init(showTerminal: Binding<Bool>) {
++        self._showTerminal = showTerminal
++        Self.presentStart = CFAbsoluteTimeGetCurrent()
++    }
  
      var body: some View {
 -        NavigationStack(path: $navPath) {
 +        Compat14PathStack(path: $navPath) {
              List {
-                 Section {
-                     NavigationLink {
-@@ -77,7 +82,7 @@ struct SettingsSheet: View {
-                     Text("Configure which models the agent uses, manage API keys & OAuth for each provider, and create model groups for fallback or load balancing.")
-                 }
- 
+-                Section {
+-                    NavigationLink {
+-                        ProviderInstancesView()
+-                    } label: {
+-                        if #available(iOS 26, *) {
+-                            Label("Manage Providers", systemImage: "key.circle.fill")
+-                        } else {
+-                            Label("Manage Providers", systemImage: "lock.circle.fill")
+-                        }
+-                    }
+-
+-                    NavigationLink {
+-                        ModelGroupsView()
+-                    } label: {
+-                        Label("Model Groups", systemImage: "gearshape.circle.fill")
+-                    }
+-
+-                    NavigationLink {
+-                        UsageStatsView()
+-                    } label: {
+-                        Label("Token Usage", systemImage: "chart.line.uptrend.xyaxis.circle.fill")
+-                    }
+-                } header: {
+-                    Text("LLM Providers")
+-                } footer: {
+-                    Text("Configure which models the agent uses, manage API keys & OAuth for each provider, and create model groups for fallback or load balancing.")
+-                }
+-
 -                Section("Appearance") {
-+                Section(header: Text("Appearance")) {
-                     NavigationLink {
-                         AppearanceSettingsView()
-                     } label: {
-@@ -85,15 +90,15 @@ struct SettingsSheet: View {
-                             Text("Appearance")
-                         } icon: {
-                             Image(systemName: "paintbrush.fill")
+-                    NavigationLink {
+-                        AppearanceSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text("Appearance")
+-                        } icon: {
+-                            Image(systemName: "paintbrush.fill")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.indigo, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemIndigo), in: Circle())
-                         }
-                     }
-                 }
- 
+-                        }
+-                    }
+-                }
+-
 -                Section("Agent Runtime") {
-+                Section(header: Text("Agent Runtime")) {
-                     // [T-tools-granular-switches] First row: per-tool switches.
-                     NavigationLink {
-                         ToolsSettingsView()
-@@ -102,10 +107,10 @@ struct SettingsSheet: View {
-                             Text(AppLocalized("Agent Tools"))
-                         } icon: {
-                             Image(systemName: "wrench.and.screwdriver.fill")
+-                    // [T-tools-granular-switches] First row: per-tool switches.
+-                    NavigationLink {
+-                        ToolsSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text(AppLocalized("Agent Tools"))
+-                        } icon: {
+-                            Image(systemName: "wrench.and.screwdriver.fill")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.indigo, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemIndigo), in: Circle())
-                         }
-                     }
-                     // [T-sub-agents-v1] Directly under Agent Tools: the two pages
-@@ -124,10 +129,10 @@ struct SettingsSheet: View {
-                             // wider person.2.wave.2 reached the edge of the 21pt
-                             // circle at this section's icon size.
-                             Image(systemName: HelperAccent.glyph)
+-                        }
+-                    }
+-                    // [T-sub-agents-v1] Directly under Agent Tools: the two pages
+-                    // are the tool surface (which tools exist) and the delegation
+-                    // surface (who runs a delegated task), so they read as a pair.
+-                    NavigationLink {
+-                        HelperSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text(AppLocalized("Sub Agents"))
+-                        } icon: {
+-                            // [T-agent-icon] Same violet and glyph the agent block
+-                            // and tool sheet use in chat, so the settings row reads
+-                            // as the same feature. `glyph` is the bare figure pair
+-                            // meant for a caller that already draws the disc — the
+-                            // wider person.2.wave.2 reached the edge of the 21pt
+-                            // circle at this section's icon size.
+-                            Image(systemName: HelperAccent.glyph)
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(HelperAccent.color, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(HelperAccent.color, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -137,10 +142,10 @@ struct SettingsSheet: View {
-                             Text("Skills")
-                         } icon: {
-                             Image(systemName: "puzzlepiece.extension")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        SkillsManagementView()
+-                    } label: {
+-                        Label {
+-                            Text("Skills")
+-                        } icon: {
+-                            Image(systemName: "puzzlepiece.extension")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.blue, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.blue, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -151,9 +156,9 @@ struct SettingsSheet: View {
-                         } icon: {
-                             Image(systemName: "sparkles")
-                                 .font(.system(size: 11))
+-                        }
+-                    }
+-                    NavigationLink {
+-                        SoulSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text("Soul")
+-                        } icon: {
+-                            Image(systemName: "sparkles")
+-                                .font(.system(size: 11))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.pink, in: Circle())
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.pink, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -163,10 +168,10 @@ struct SettingsSheet: View {
-                             Text("Memory")
-                         } icon: {
-                             Image(systemName: "brain.head.profile")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        MemoryManagementView()
+-                    } label: {
+-                        Label {
+-                            Text("Memory")
+-                        } icon: {
+-                            Image(systemName: "brain.head.profile")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.purple, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.purple, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -176,10 +181,10 @@ struct SettingsSheet: View {
-                             Text("MCP Integrations")
-                         } icon: {
-                             Image(systemName: "square.stack.3d.up")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        MCPIntegrationsView()
+-                    } label: {
+-                        Label {
+-                            Text("MCP Integrations")
+-                        } icon: {
+-                            Image(systemName: "square.stack.3d.up")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.teal, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemTeal), in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -189,15 +194,15 @@ struct SettingsSheet: View {
-                             Text("Environment Variables")
-                         } icon: {
-                             Image(systemName: "terminal")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        EnvironmentVariablesView()
+-                    } label: {
+-                        Label {
+-                            Text("Environment Variables")
+-                        } icon: {
+-                            Image(systemName: "terminal")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.green, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.green, in: Circle())
-                         }
-                     }
-                 }
- 
+-                        }
+-                    }
+-                }
+-
 -                Section("Storage") {
-+                Section(header: Text("Storage")) {
-                     NavigationLink {
-                         StorageManagementView()
-                     } label: {
-@@ -205,10 +210,10 @@ struct SettingsSheet: View {
-                             Text("Storage")
-                         } icon: {
-                             Image(systemName: "archivebox")
+-                    NavigationLink {
+-                        StorageManagementView()
+-                    } label: {
+-                        Label {
+-                            Text("Storage")
+-                        } icon: {
+-                            Image(systemName: "archivebox")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.blue, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.blue, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -218,10 +223,10 @@ struct SettingsSheet: View {
-                             Text("Shared Folders")
-                         } icon: {
-                             Image(systemName: "folder.fill.badge.person.crop")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        SharedFoldersSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text("Shared Folders")
+-                        } icon: {
+-                            Image(systemName: "folder.fill.badge.person.crop")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.green, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.green, in: Circle())
-                         }
-                     }
-                     NavigationLink {
-@@ -231,10 +236,10 @@ struct SettingsSheet: View {
-                             Text("Mount External Folders")
-                         } icon: {
-                             Image(systemName: "externaldrive.badge.plus")
+-                        }
+-                    }
+-                    NavigationLink {
+-                        MountedFoldersSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text("Mount External Folders")
+-                        } icon: {
+-                            Image(systemName: "externaldrive.badge.plus")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.orange, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.orange, in: Circle())
-                         }
-                     }
-                     if #available(iOS 17.0, *) {
-@@ -247,10 +252,10 @@ struct SettingsSheet: View {
-                                 Text("iCloud Sync")
-                             } icon: {
-                                 Image(systemName: "icloud")
+-                        }
+-                    }
+-                    if #available(iOS 17.0, *) {
+-                        NavigationLink {
+-                            // v2 is the default sync engine; legacy v1
+-                            // settings page is unreachable from here.
+-                            CloudSyncSettingsV2View()
+-                        } label: {
+-                            Label {
+-                                Text("iCloud Sync")
+-                            } icon: {
+-                                Image(systemName: "icloud")
 -                                    .font(.system(size: 9))
 -                                    .foregroundStyle(.white)
 -                                    .frame(width: 21, height: 21)
 -                                    .background(.cyan, in: Circle())
-+                                    .font(.system(size: 10.5))
-+                                    .foregroundColor(.white)
-+                                    .frame(width: 25, height: 25)
-+                                    .compatBackground(Color.compatCyan, in: Circle())
-                             }
-                         }
-                     }
-@@ -266,15 +271,15 @@ struct SettingsSheet: View {
-                             // arrow.triangle.2.circlepath reads as a round trip
-                             // rather than a one-way export.
-                             Image(systemName: "arrow.triangle.2.circlepath")
+-                            }
+-                        }
+-                    }
+-                    NavigationLink {
+-                        BackupAndRestoreView()
+-                    } label: {
+-                        Label {
+-                            // Not just "Backup": this screen is both halves of
+-                            // the feature, and on a new device restore is the
+-                            // only one the user is looking for.
+-                            Text("Backup & Restore")
+-                        } icon: {
+-                            // arrow.triangle.2.circlepath reads as a round trip
+-                            // rather than a one-way export.
+-                            Image(systemName: "arrow.triangle.2.circlepath")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.indigo, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemIndigo), in: Circle())
-                         }
-                     }
-                 }
- 
+-                        }
+-                    }
+-                }
+-
 -                Section("Permissions") {
-+                Section(header: Text("Permissions")) {
-                     NavigationLink {
-                         OffloadPermissionSettingsView()
-                     } label: {
-@@ -282,10 +287,10 @@ struct SettingsSheet: View {
-                             Text("Permissions")
-                         } icon: {
-                             Image(systemName: "lock.shield")
+-                    NavigationLink {
+-                        OffloadPermissionSettingsView()
+-                    } label: {
+-                        Label {
+-                            Text("Permissions")
+-                        } icon: {
+-                            Image(systemName: "lock.shield")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.red, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.red, in: Circle())
-                         }
-                     }
-                     if BiometricAuth.isAvailable {
-@@ -299,15 +304,15 @@ struct SettingsSheet: View {
-                                 // devices showed a Face ID glyph here before.
-                                 Image(systemName: BiometricAuth.biometryIconName)
-                                     .font(.system(size: 11))
+-                        }
+-                    }
+-                    if BiometricAuth.isAvailable {
+-                        NavigationLink {
+-                            FaceIDProtectionSettingsView()
+-                        } label: {
+-                            Label {
+-                                Text("\(BiometricAuth.biometryDisplayName) Protection")
+-                            } icon: {
+-                                // Match SF Symbol to the device's actual sensor — Touch ID
+-                                // devices showed a Face ID glyph here before.
+-                                Image(systemName: BiometricAuth.biometryIconName)
+-                                    .font(.system(size: 11))
 -                                    .foregroundStyle(.white)
 -                                    .frame(width: 21, height: 21)
 -                                    .background(.teal, in: Circle())
-+                                    .foregroundColor(.white)
-+                                    .frame(width: 25, height: 25)
-+                                    .compatBackground(Color(UIColor.systemTeal), in: Circle())
-                             }
-                         }
-                     }
-                 }
- 
+-                            }
+-                        }
+-                    }
+-                }
+-
 -                Section("Logs") {
-+                Section(header: Text("Logs")) {
-                     NavigationLink {
-                         LogManagementView()
-                     } label: {
-@@ -315,15 +320,15 @@ struct SettingsSheet: View {
-                             Text("Logs")
-                         } icon: {
-                             Image(systemName: "doc.text")
+-                    NavigationLink {
+-                        LogManagementView()
+-                    } label: {
+-                        Label {
+-                            Text("Logs")
+-                        } icon: {
+-                            Image(systemName: "doc.text")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.gray, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(.gray, in: Circle())
-                         }
-                     }
-                 }
- 
+-                        }
+-                    }
+-                }
+-
 -                Section("About") {
-+                Section(header: Text("About")) {
-                     NavigationLink {
-                         AboutView()
-                     } label: {
-@@ -331,10 +336,10 @@ struct SettingsSheet: View {
-                             Text("About Minis")
-                         } icon: {
-                             Image(systemName: "info")
+-                    NavigationLink {
+-                        AboutView()
+-                    } label: {
+-                        Label {
+-                            Text("About Minis")
+-                        } icon: {
+-                            Image(systemName: "info")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.indigo, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemIndigo), in: Circle())
-                         }
-                     }
-                     Link(destination: URL(string: "https://openminis.github.io/privacy-policy.html")!) {
-@@ -342,10 +347,10 @@ struct SettingsSheet: View {
-                             Text("Privacy Policy")
-                         } icon: {
-                             Image(systemName: "hand.raised")
+-                        }
+-                    }
+-                    Link(destination: URL(string: "https://openminis.github.io/privacy-policy.html")!) {
+-                        Label {
+-                            Text("Privacy Policy")
+-                        } icon: {
+-                            Image(systemName: "hand.raised")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.teal, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemTeal), in: Circle())
-                         }
-                     }
-                     Button {
-@@ -355,24 +360,30 @@ struct SettingsSheet: View {
-                             Text("Feedback")
-                         } icon: {
-                             Image(systemName: "bubble.left.and.bubble.right.fill")
+-                        }
+-                    }
+-                    Button {
+-                        showFeedbackDialog = true
+-                    } label: {
+-                        Label {
+-                            Text("Feedback")
+-                        } icon: {
+-                            Image(systemName: "bubble.left.and.bubble.right.fill")
 -                                .font(.system(size: 9))
 -                                .foregroundStyle(.white)
 -                                .frame(width: 21, height: 21)
 -                                .background(.indigo, in: Circle())
-+                                .font(.system(size: 10.5))
-+                                .foregroundColor(.white)
-+                                .frame(width: 25, height: 25)
-+                                .compatBackground(Color(UIColor.systemIndigo), in: Circle())
-                         }
-                     }
+-                        }
+-                    }
 -                    .foregroundStyle(.primary)
 -                    .confirmationDialog("Feedback", isPresented: $showFeedbackDialog, titleVisibility: .visible) {
 -                        Button("Report a Bug (GitHub)") {
-+                    .foregroundColor(.primary)
-+                    .compatConfirmationDialog("Feedback", isPresented: $showFeedbackDialog, titleVisibility: .visible) {
-+
-+                        CompatAlertAction("Report a Bug (GitHub)") {
-                             if let url = Self.makeBugReportURL() { UIApplication.shared.open(url) }
-+
-                         }
+-                            if let url = Self.makeBugReportURL() { UIApplication.shared.open(url) }
+-                        }
 -                        Button("Feedback (Telegram)") {
-+                        CompatAlertAction("Feedback (Telegram)") {
-                             if let url = URL(string: "https://t.me/+2NzhOJuzRyI1YmM1") { UIApplication.shared.open(url) }
-+
-                         }
+-                            if let url = URL(string: "https://t.me/+2NzhOJuzRyI1YmM1") { UIApplication.shared.open(url) }
+-                        }
 -                        Button("Feedback (Email)") {
-+                        CompatAlertAction("Feedback (Email)") {
-                             if let url = Self.makeFeedbackEmailURL() { UIApplication.shared.open(url) }
-+
-+                        }
-+                        CompatAlertAction("Cancel", role: .cancel) {
-+
-                         }
+-                            if let url = Self.makeFeedbackEmailURL() { UIApplication.shared.open(url) }
+-                        }
 -                        Button("Cancel", role: .cancel) {}
-                     }
-                 }
+-                    }
+-                }
++                providersSection
++                appearanceSection
++                agentSection
++                storageSection
++                permissionsSection
++                logsSection
++                aboutSection
  
-@@ -380,11 +391,41 @@ struct SettingsSheet: View {
+             }
              .navigationTitle("Settings")
              .navigationBarTitleDisplayMode(.inline)
              .toolbar {
 -                ToolbarItem(placement: .topBarTrailing) {
 -                    Button("Done") { dismiss() }
+-                }
+-            }
+-            .navigationDestination(for: SettingsDestination.self) { dest in
+-                switch dest {
+-                case .providers:
+-                    ProviderInstancesView()
+-                case .providerDetail(let id):
+-                    ProviderInstanceDetailView(instanceId: id)
+-                case .modelGroups:
+-                    ModelGroupsView()
+-                case .modelGroupDetail(let id):
+-                    ModelGroupDetailView(groupId: id)
+-                case .usage:
+-                    UsageStatsView()
+-                case .skills:
+-                    SkillsManagementView()
+-                case .soul:
+-                    SoulSettingsView()
+-                case .tools:
+-                    ToolsSettingsView()
+-                case .memory:
+-                    MemoryManagementView()
+-                case .storage:
+-                    StorageManagementView()
+-                case .mountedFolders:
+-                    MountedFoldersSettingsView()
+-                case .sharedFolders:
+-                    SharedFoldersSettingsView()
+-                case .logs:
+-                    // Pull a one-shot tab hint from the deep link router
+-                    // (e.g. `?tab=config-audit`). LogManagementView clears
+-                    // its local state independently; the published value
+-                    // here is consumed once and reset to nil.
+-                    LogManagementView(initialTab: deepLink.pendingLogsTab ?? "logs")
+-                        .onAppear { deepLink.pendingLogsTab = nil }
+-                case .appearance:
+-                    AppearanceSettingsView()
+-                case .background:
+-                    EnhancedBackgroundSettingsView()
+-                case .about:
+-                    AboutView()
+-                case .environments:
+-                    EnvironmentVariablesView()
+-                case .permissions:
+-                    OffloadPermissionSettingsView()
+-                // [T-mcp-oauth-deeplink] Detail = the list view told to open
+-                // the server's edit sheet on appear; a deleted/unknown server
+-                // just lands on the list (no crash, sensible fallback).
+-                case .mcpIntegrations:
+-                    MCPIntegrationsView()
+-                case .mcpServerDetail(let serverId):
+-                    MCPIntegrationsView(initialEditServerId: serverId)
 +                ToolbarItem(placement: .compatTopBarTrailing) {
 +                    Button("Done") { presentationMode.wrappedValue.dismiss() }
                  }
              }
--            .navigationDestination(for: SettingsDestination.self) { dest in
-+            .onAppear {
-+                applyPendingDeepLink()
-+                // Legacy flags — kept so older call sites keep working.
-+                if deepLink.showEnvironmentVariables {
-+                    navPath.append(SettingsDestination.environments)
-+                    deepLink.showEnvironmentVariables = false
+             .onAppear {
++                if Self.presentStart > 0 {
++                    let ms = (CFAbsoluteTimeGetCurrent() - Self.presentStart) * 1000
++                    Self.presentStart = 0
++                    if ms > 150 { NSLog("[SettingsSheet] present took %.0f ms", ms) }
 +                }
-+                if deepLink.showPermissions {
-+                    navPath.append(SettingsDestination.permissions)
-+                    deepLink.showPermissions = false
-+                }
-+                // Restore the user's location after a language-change rebuild.
-+                // AppearanceSettingsView's language picker writes this flag
-+                // right before flipping `appLanguage`, knowing the root
-+                // `.id(appLanguage)` will tear the whole tree down. ContentView
-+                // re-opens the sheet on re-mount; here we push back to the
-+                // destination so the user lands where they were, now rendered
-+                // in the new language.
-+                if let dest = UserDefaults.standard.string(forKey: "pendingSettingsReopen") {
-+                    UserDefaults.standard.removeObject(forKey: "pendingSettingsReopen")
-+                    switch dest {
-+                    case "appearance":
-+                        navPath.append(SettingsDestination.appearance)
-+                    default:
-+                        break
-+                    }
-+                }
-+            }
-+            .onChange(of: deepLink.pendingSettingsTarget) { _ in
-+                applyPendingDeepLink()
-+            }        } destination: { dest in
-                 switch dest {
-                 case .providers:
-                     ProviderInstancesView()
-@@ -402,6 +443,8 @@ struct SettingsSheet: View {
-                     SoulSettingsView()
-                 case .tools:
-                     ToolsSettingsView()
-+                case .modelOptimization:
-+                    ModelOptimizationSettingsView()
-                 case .memory:
-                     MemoryManagementView()
-                 case .storage:
-@@ -435,43 +478,74 @@ struct SettingsSheet: View {
-                 case .mcpServerDetail(let serverId):
-                     MCPIntegrationsView(initialEditServerId: serverId)
+                 applyPendingDeepLink()
+                 // Legacy flags — kept so older call sites keep working.
+                 if deepLink.showEnvironmentVariables {
+@@ -464,14 +118,447 @@ struct SettingsSheet: View {
+                     }
                  }
--            }
--            .onAppear {
--                applyPendingDeepLink()
--                // Legacy flags — kept so older call sites keep working.
--                if deepLink.showEnvironmentVariables {
--                    navPath.append(SettingsDestination.environments)
--                    deepLink.showEnvironmentVariables = false
--                }
--                if deepLink.showPermissions {
--                    navPath.append(SettingsDestination.permissions)
--                    deepLink.showPermissions = false
--                }
--                // Restore the user's location after a language-change rebuild.
--                // AppearanceSettingsView's language picker writes this flag
--                // right before flipping `appLanguage`, knowing the root
--                // `.id(appLanguage)` will tear the whole tree down. ContentView
--                // re-opens the sheet on re-mount; here we push back to the
--                // destination so the user lands where they were, now rendered
--                // in the new language.
--                if let dest = UserDefaults.standard.string(forKey: "pendingSettingsReopen") {
--                    UserDefaults.standard.removeObject(forKey: "pendingSettingsReopen")
--                    switch dest {
--                    case "appearance":
--                        navPath.append(SettingsDestination.appearance)
--                    default:
--                        break
--                    }
--                }
--            }
+             }
 -            .onChange(of: deepLink.pendingSettingsTarget) { _ in
--                applyPendingDeepLink()
++            .onReceive(DeepLinkCoordinator.shared.$pendingSettingsTarget.dropFirst()) { _ in
+                 applyPendingDeepLink()
 -            }
++            }        } destination: { dest in
++            settingsDestination(dest)
          }
          .preferredColorScheme(appearanceMode == 1 ? .light : appearanceMode == 2 ? .dark : nil)
          .appFontScale()
@@ -700525,10 +700636,379 @@ index 247e7f9..5176e07 100644
 +            }
 +    }
 +
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var providersSection: some View {
++        Section {
++            NavigationLink {
++                ProviderInstancesView()
++            } label: {
++                if #available(iOS 26, *) {
++                    Label("Manage Providers", systemImage: "key.circle.fill")
++                } else {
++                    Label("Manage Providers", systemImage: "lock.circle.fill")
++                }
++            }
++
++            NavigationLink {
++                ModelGroupsView()
++            } label: {
++                Label("Model Groups", systemImage: "gearshape.circle.fill")
++            }
++
++            NavigationLink {
++                UsageStatsView()
++            } label: {
++                Label("Token Usage", systemImage: "chart.line.uptrend.xyaxis.circle.fill")
++            }
++        } header: {
++            Text("LLM Providers")
++        } footer: {
++            Text("Configure which models the agent uses, manage API keys & OAuth for each provider, and create model groups for fallback or load balancing.")
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var appearanceSection: some View {
++        Section(header: Text("Appearance")) {
++            NavigationLink {
++                AppearanceSettingsView()
++            } label: {
++                Label {
++                    Text("Appearance")
++                } icon: {
++                    Image(systemName: "paintbrush.fill")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                }
++            }
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var agentSection: some View {
++        Section(header: Text("Agent Runtime")) {
++            // [T-tools-granular-switches] First row: per-tool switches.
++            NavigationLink {
++                ToolsSettingsView()
++            } label: {
++                Label {
++                    Text(AppLocalized("Agent Tools"))
++                } icon: {
++                    Image(systemName: "wrench.and.screwdriver.fill")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                }
++            }
++            // [T-sub-agents-v1] Directly under Agent Tools: the two pages
++            // are the tool surface (which tools exist) and the delegation
++            // surface (who runs a delegated task), so they read as a pair.
++            NavigationLink {
++                HelperSettingsView()
++            } label: {
++                Label {
++                    Text(AppLocalized("Sub Agents"))
++                } icon: {
++                    // [T-agent-icon] Same violet and glyph the agent block
++                    // and tool sheet use in chat, so the settings row reads
++                    // as the same feature. `glyph` is the bare figure pair
++                    // meant for a caller that already draws the disc — the
++                    // wider person.2.wave.2 reached the edge of the 21pt
++                    // circle at this section's icon size.
++                    Image(systemName: HelperAccent.glyph)
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(HelperAccent.color, in: Circle())
++                }
++            }
++            NavigationLink {
++                SkillsManagementView()
++            } label: {
++                Label {
++                    Text("Skills")
++                } icon: {
++                    Image(systemName: "puzzlepiece.extension")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.blue, in: Circle())
++                }
++            }
++            NavigationLink {
++                SoulSettingsView()
++            } label: {
++                Label {
++                    Text("Soul")
++                } icon: {
++                    Image(systemName: "sparkles")
++                        .font(.system(size: 11))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.pink, in: Circle())
++                }
++            }
++            NavigationLink {
++                MemoryManagementView()
++            } label: {
++                Label {
++                    Text("Memory")
++                } icon: {
++                    Image(systemName: "brain.head.profile")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.purple, in: Circle())
++                }
++            }
++            NavigationLink {
++                MCPIntegrationsView()
++            } label: {
++                Label {
++                    Text("MCP Integrations")
++                } icon: {
++                    Image(systemName: "square.stack.3d.up")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                }
++            }
++            NavigationLink {
++                EnvironmentVariablesView()
++            } label: {
++                Label {
++                    Text("Environment Variables")
++                } icon: {
++                    Image(systemName: "terminal")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.green, in: Circle())
++                }
++            }
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var storageSection: some View {
++        Section(header: Text("Storage")) {
++            NavigationLink {
++                StorageManagementView()
++            } label: {
++                Label {
++                    Text("Storage")
++                } icon: {
++                    Image(systemName: "archivebox")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.blue, in: Circle())
++                }
++            }
++            NavigationLink {
++                SharedFoldersSettingsView()
++            } label: {
++                Label {
++                    Text("Shared Folders")
++                } icon: {
++                    Image(systemName: "folder.fill.badge.person.crop")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.green, in: Circle())
++                }
++            }
++            NavigationLink {
++                MountedFoldersSettingsView()
++            } label: {
++                Label {
++                    Text("Mount External Folders")
++                } icon: {
++                    Image(systemName: "externaldrive.badge.plus")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.orange, in: Circle())
++                }
++            }
++            if #available(iOS 17.0, *) {
++                NavigationLink {
++                    // v2 is the default sync engine; legacy v1
++                    // settings page is unreachable from here.
++                    CloudSyncSettingsV2View()
++                } label: {
++                    Label {
++                        Text("iCloud Sync")
++                    } icon: {
++                        Image(systemName: "icloud")
++                            .font(.system(size: 10.5))
++                            .foregroundColor(.white)
++                            .frame(width: 25, height: 25)
++                            .compatBackground(Color.compatCyan, in: Circle())
++                    }
++                }
++            }
++            NavigationLink {
++                BackupAndRestoreView()
++            } label: {
++                Label {
++                    // Not just "Backup": this screen is both halves of
++                    // the feature, and on a new device restore is the
++                    // only one the user is looking for.
++                    Text("Backup & Restore")
++                } icon: {
++                    // arrow.triangle.2.circlepath reads as a round trip
++                    // rather than a one-way export.
++                    Image(systemName: "arrow.triangle.2.circlepath")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                }
++            }
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var permissionsSection: some View {
++        Section(header: Text("Permissions")) {
++            NavigationLink {
++                OffloadPermissionSettingsView()
++            } label: {
++                Label {
++                    Text("Permissions")
++                } icon: {
++                    Image(systemName: "lock.shield")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.red, in: Circle())
++                }
++            }
++            if BiometricAuth.isAvailable {
++                NavigationLink {
++                    FaceIDProtectionSettingsView()
++                } label: {
++                    Label {
++                        Text("\(BiometricAuth.biometryDisplayName) Protection")
++                    } icon: {
++                        // Match SF Symbol to the device's actual sensor — Touch ID
++                        // devices showed a Face ID glyph here before.
++                        Image(systemName: BiometricAuth.biometryIconName)
++                            .font(.system(size: 11))
++                            .foregroundColor(.white)
++                            .frame(width: 25, height: 25)
++                            .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                    }
++                }
++            }
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var logsSection: some View {
++        Section(header: Text("Logs")) {
++            NavigationLink {
++                LogManagementView()
++            } label: {
++                Label {
++                    Text("Logs")
++                } icon: {
++                    Image(systemName: "doc.text")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(.gray, in: Circle())
++                }
++            }
++        }
++    }
++
++    /// Split out of `body` — [T-ios26-settings-hang] the whole sheet used to
++    /// be one expression, and iOS 26/27 spent the watchdog budget building it.
++    @ViewBuilder
++    private var aboutSection: some View {
++        Section(header: Text("About")) {
++            NavigationLink {
++                AboutView()
++            } label: {
++                Label {
++                    Text("About Minis")
++                } icon: {
++                    Image(systemName: "info")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                }
++            }
++            Link(destination: URL(string: "https://openminis.github.io/privacy-policy.html")!) {
++                Label {
++                    Text("Privacy Policy")
++                } icon: {
++                    Image(systemName: "hand.raised")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                }
++            }
++            Button {
++                showFeedbackDialog = true
++            } label: {
++                Label {
++                    Text("Feedback")
++                } icon: {
++                    Image(systemName: "bubble.left.and.bubble.right.fill")
++                        .font(.system(size: 10.5))
++                        .foregroundColor(.white)
++                        .frame(width: 25, height: 25)
++                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                }
++            }
++            .foregroundColor(.primary)
++            .compatConfirmationDialog("Feedback", isPresented: $showFeedbackDialog, titleVisibility: .visible) {
++
++                CompatAlertAction("Report a Bug (GitHub)") {
++                    if let url = Self.makeBugReportURL() { UIApplication.shared.open(url) }
++
++                }
++                CompatAlertAction("Feedback (Telegram)") {
++                    if let url = URL(string: "https://t.me/+2NzhOJuzRyI1YmM1") { UIApplication.shared.open(url) }
++
++                }
++                CompatAlertAction("Feedback (Email)") {
++                    if let url = Self.makeFeedbackEmailURL() { UIApplication.shared.open(url) }
++
++                }
++                CompatAlertAction("Cancel", role: .cancel) {
++
++                }
++            }
++        }
++    }
++
++
      /// Translate `DeepLinkCoordinator.pendingSettingsTarget` into a
      /// NavigationStack push and clear the pending value. Called from
      /// `onAppear` (cold-start deep link) and `onChange` (deep link
-@@ -485,7 +559,7 @@ struct SettingsSheet: View {
+@@ -485,7 +572,7 @@ struct SettingsSheet: View {
          // Reset path so deep links are predictable: a deep link always
          // lands on the requested destination as the only stack entry,
          // not on top of whatever the user was browsing earlier.
@@ -700537,7 +701017,7 @@ index 247e7f9..5176e07 100644
          switch target {
          case .home:
              break // already at Settings root
-@@ -507,6 +581,8 @@ struct SettingsSheet: View {
+@@ -507,6 +594,8 @@ struct SettingsSheet: View {
              navPath.append(SettingsDestination.soul)
          case .tools:
              navPath.append(SettingsDestination.tools)
@@ -701396,7 +701876,7 @@ index 4df987e..02911ac 100644
      }
  
 diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
-index 0548e4d..8b7a5f3 100644
+index 0548e4d..1a7317f 100644
 --- a/src/ios/Views/Settings/ToolsSettingsView.swift
 +++ b/src/ios/Views/Settings/ToolsSettingsView.swift
 @@ -1,4 +1,5 @@
@@ -701456,7 +701936,7 @@ index 0548e4d..8b7a5f3 100644
 +
 +    /// Options the picker may offer on this device.
 +    static var availableCases: [AgentRunEnvironment] {
-+        DeviceEnvironmentInfo.shared.supportsDeviceShell ? allCases : [.app]
++        DeviceEnvironmentInfo.current.supportsDeviceShell ? allCases : [.app]
 +    }
 +
 +    /// Effective environment. Clamped to `.app` when the device has no
@@ -701466,7 +701946,7 @@ index 0548e4d..8b7a5f3 100644
 +        let stored = UserDefaults.standard.string(forKey: key) ?? app.rawValue
 +        let parsed = AgentRunEnvironment(rawValue: stored) ?? .app
 +        guard parsed != .app else { return .app }
-+        return DeviceEnvironmentInfo.shared.supportsDeviceShell ? parsed : .app
++        return DeviceEnvironmentInfo.current.supportsDeviceShell ? parsed : .app
 +    }
 +
 +    /// True when shell_execute may reach the device at all (device or hybrid).
@@ -701627,7 +702107,7 @@ index 0548e4d..8b7a5f3 100644
 +            // [T-device-shell] Clamp a stored device/hybrid choice that this
 +            // device cannot honour (restored backup, or a build without the
 +            // markers) so the visible picker and the router always agree.
-+            if !DeviceEnvironmentInfo.shared.supportsDeviceShell,
++            if !DeviceEnvironmentInfo.current.supportsDeviceShell,
 +               runEnvironment != AgentRunEnvironment.app.rawValue {
 +                runEnvironment = AgentRunEnvironment.app.rawValue
 +            }
@@ -701656,7 +702136,7 @@ index 0548e4d..8b7a5f3 100644
 +    /// mode actually does — the two things a user needs to choose safely.
 +    private var environmentFooter: String {
 +        let selected = AgentRunEnvironment(rawValue: runEnvironment) ?? .app
-+        return DeviceEnvironmentInfo.shared.diagnosticText + "\n\n" + selected.detailText
++        return DeviceEnvironmentInfo.current.diagnosticText + "\n\n" + selected.detailText
 +    }
 +
 +    /// [T-tool-loading-mode] Extracted from `body`: the ForEach + three-row
