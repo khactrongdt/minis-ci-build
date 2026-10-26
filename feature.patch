@@ -673408,10 +673408,10 @@ index 0000000..a713b06
 +}
 diff --git a/src/ios/Shared/Compat14/Compat14UI.swift b/src/ios/Shared/Compat14/Compat14UI.swift
 new file mode 100644
-index 0000000..ed2b5c3
+index 0000000..aa48261
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14UI.swift
-@@ -0,0 +1,2115 @@
+@@ -0,0 +1,2167 @@
 +//
 +//  Compat14UI.swift
 +//  iOS 14 back-compat layer — part 2: SwiftUI view modifiers.
@@ -673423,6 +673423,7 @@ index 0000000..ed2b5c3
 +import Foundation
 +import SwiftUI
 +import UIKit
++import UniformTypeIdentifiers
 +
 +// MARK: - .buttonStyle(.bordered) / .borderedProminent — iOS 15
 +//
@@ -675527,6 +675528,57 @@ index 0000000..ed2b5c3
 +        return exists(neutral) ? neutral : name
 +    }
 +}
++
++// MARK: - Document picker (UIKit)
++
++/// Presents the system document picker directly from UIKit. SwiftUI's
++/// `.fileImporter` stacked with the chat view's other presentation modifiers
++/// loses its completion on some systems: the picker opens, but tapping Open
++/// does nothing and it never dismisses. Copy mode (`asCopy`) also hands back
++/// files inside the app sandbox, so no security-scoped access is needed.
++@MainActor
++final class DocumentPickerPresenter: NSObject, UIDocumentPickerDelegate {
++    static let shared = DocumentPickerPresenter()
++
++    private var onPick: (([URL]) -> Void)?
++    private var onFinish: (() -> Void)?
++
++    @discardableResult
++    func present(types: [UTType],
++                 allowsMultipleSelection: Bool = true,
++                 onFinish: (() -> Void)? = nil,
++                 onPick: @escaping ([URL]) -> Void) -> Bool {
++        let root = Compat14AppWindow.key?.rootViewController
++        guard let host = Compat14AlertPresenter.Coordinator.topMost(from: root) else {
++            onFinish?()
++            return false
++        }
++        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
++        picker.allowsMultipleSelection = allowsMultipleSelection
++        picker.delegate = self
++        self.onPick = onPick
++        self.onFinish = onFinish
++        host.present(picker, animated: true)
++        return true
++    }
++
++    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
++        let pick = onPick
++        finish()
++        pick?(urls)
++    }
++
++    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
++        finish()
++    }
++
++    private func finish() {
++        let done = onFinish
++        onPick = nil
++        onFinish = nil
++        done?()
++    }
++}
 diff --git a/src/ios/Shared/Compat14/Compat14VAD.swift b/src/ios/Shared/Compat14/Compat14VAD.swift
 new file mode 100644
 index 0000000..a68f388
@@ -676983,7 +677035,7 @@ index 73a2729..b2d20f6 100644
      }
      #endif
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift b/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
-index ec38f18..1777d2c 100644
+index ec38f18..fd32ef0 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
 @@ -31,20 +31,20 @@ extension AIChatView {
@@ -677009,11 +677061,11 @@ index ec38f18..1777d2c 100644
 -                Button { showDocumentPicker = true } label: { Label("Add File", systemImage: "doc") }
 +                Button { showCamera = true } label: { Label(LKey("Take Photo"), systemImage: CompatSymbol.resolve("camera")) }
 +                Button { showPhotoPicker = true } label: { Label(LKey("Choose Photos & Videos"), systemImage: CompatSymbol.resolve("photo.on.rectangle")) }
-+                Button { showDocumentPicker = true } label: { Label(LKey("Add File"), systemImage: CompatSymbol.resolve("doc")) }
++                Button { DispatchQueue.main.async { presentDocumentPicker() } } label: { Label(LKey("Add File"), systemImage: CompatSymbol.resolve("doc")) }
              } label: {
                  icon
              }
-@@ -52,10 +52,24 @@ extension AIChatView {
+@@ -52,10 +52,38 @@ extension AIChatView {
              Button { showAttachmentMenu = true } label: {
                  icon
              }
@@ -677037,12 +677089,26 @@ index ec38f18..1777d2c 100644
 +                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showPhotoPicker = true }
 +                }
 +                CompatAlertAction(AppLocalized("Add File")) {
-+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showDocumentPicker = true }
++                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { presentDocumentPicker() }
 +                }
++            }
++        }
++    }
++
++    /// Opens the system file picker through UIKit (see `DocumentPickerPresenter`)
++    /// and attaches every picked file.
++    func presentDocumentPicker() {
++        showDocumentPicker = true
++        DocumentPickerPresenter.shared.present(
++            types: [.image, .pdf, .plainText, .json, .sourceCode, .presentation, .spreadsheet, .data],
++            onFinish: { showDocumentPicker = false }
++        ) { urls in
++            for url in urls {
++                vm.addFileAttachment(from: url)
              }
          }
      }
-@@ -156,7 +170,7 @@ extension AIChatView {
+@@ -156,7 +184,7 @@ extension AIChatView {
                  // and the row carries visible text — so it is pure decoration
                  // for VoiceOver and would otherwise be read as
                  // "speaker wave 2 fill".
@@ -677051,7 +677117,7 @@ index ec38f18..1777d2c 100644
                      .font(.system(size: 12))
                      .frame(width: 16)
                      .accessibilityHidden(true)
-@@ -172,7 +186,7 @@ extension AIChatView {
+@@ -172,7 +200,7 @@ extension AIChatView {
                  // dropped below `readAloudLabelMinWidth` and the glyph — which
                  // already carries the on/off/muted state — stands alone.
                  if showReadAloudLabel {
@@ -677060,7 +677126,7 @@ index ec38f18..1777d2c 100644
                          .font(.subheadline)
                          .lineLimit(1)
                          .minimumScaleFactor(0.75)
-@@ -180,7 +194,7 @@ extension AIChatView {
+@@ -180,7 +208,7 @@ extension AIChatView {
                          .transition(.opacity)
                  }
              }
@@ -677069,7 +677135,7 @@ index ec38f18..1777d2c 100644
              .padding(.horizontal, 10)
              .padding(.vertical, 6)
              .background(
-@@ -195,7 +209,7 @@ extension AIChatView {
+@@ -195,7 +223,7 @@ extension AIChatView {
          // `accessibilityHidden`, so without this the button would announce as
          // unnamed on a narrow screen. Stating it unconditionally keeps the name
          // identical in both layouts rather than having it appear and disappear.
@@ -677078,7 +677144,7 @@ index ec38f18..1777d2c 100644
          // [T-ios-voiceover-labels] State goes in the VALUE, not the label:
          // folding "on"/"off" into the label would lose VoiceOver's own
          // "on/off" semantics and make the control's name change as it toggles.
-@@ -207,7 +221,7 @@ extension AIChatView {
+@@ -207,7 +235,7 @@ extension AIChatView {
                      : AppLocalized("On", comment: "VoiceOver value for the read-replies toggle when enabled"))
                 : AppLocalized("Off", comment: "VoiceOver value for the read-replies toggle when disabled")
          ))
@@ -677087,7 +677153,7 @@ index ec38f18..1777d2c 100644
      }
  
      /// `/` button that opens the slash command menu.
-@@ -220,10 +234,10 @@ extension AIChatView {
+@@ -220,10 +248,10 @@ extension AIChatView {
                  inputFocused = true
              }
          } label: {
@@ -677100,7 +677166,7 @@ index ec38f18..1777d2c 100644
                  .frame(width: 34, height: 34)
                  .background(ChatColors.inputIconBg)
                  .clipShape(Circle())
-@@ -236,9 +250,9 @@ extension AIChatView {
+@@ -236,9 +264,9 @@ extension AIChatView {
          Button {
              vm.cancelEdit()
          } label: {
@@ -677112,7 +677178,7 @@ index ec38f18..1777d2c 100644
                  .padding(.horizontal, 10)
                  .padding(.vertical, 6)
                  .background(ChatColors.inputIconBg)
-@@ -254,7 +268,7 @@ extension AIChatView {
+@@ -254,7 +282,7 @@ extension AIChatView {
          } label: {
              Text(speechManager.languageLabel)
                  .font(.system(size: 12, weight: .semibold))
@@ -677121,7 +677187,7 @@ index ec38f18..1777d2c 100644
                  .frame(width: 34, height: 34)
                  .background(ChatColors.inputIconBg)
                  .clipShape(Circle())
-@@ -353,7 +367,7 @@ extension AIChatView {
+@@ -353,7 +381,7 @@ extension AIChatView {
                          ScrollView(.vertical, showsIndicators: true) {
                              Text(speechManager.recognizedText)
                                  .font(.subheadline)
@@ -677130,7 +677196,7 @@ index ec38f18..1777d2c 100644
                                  .multilineTextAlignment(.center)
                                  .frame(maxWidth: .infinity)
                                  .background(GeometryReader { geo in
-@@ -473,9 +487,9 @@ extension AIChatView {
+@@ -473,9 +501,9 @@ extension AIChatView {
          .padding(.horizontal, 16)
          .padding(.top, topPadding)
          .padding(.bottom, 10)
@@ -677142,7 +677208,7 @@ index ec38f18..1777d2c 100644
      }
  
      /// The grab affordance. Dragging UP makes the composer taller, so the drag
-@@ -502,7 +516,7 @@ extension AIChatView {
+@@ -502,7 +530,7 @@ extension AIChatView {
                          persistComposerHeight(resolved)
                      }
              )
@@ -677776,7 +677842,7 @@ index 8b5fc56..717b4bf 100644
      }
  
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView.swift b/src/ios/Views/Chat/AIChatView/AIChatView.swift
-index ac78164..942c6c7 100644
+index ac78164..0ace96c 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView.swift
 @@ -149,6 +149,8 @@ final class CachedViewModel: ObservableObject {
@@ -678183,7 +678249,28 @@ index ac78164..942c6c7 100644
                                  // Preserve original encoded bytes (PNG transparency,
                                  // HEIC, animated GIFs, EXIF) — written verbatim.
                                  await MainActor.run {
-@@ -1398,7 +1423,8 @@ struct AIChatView: View {
+@@ -1314,20 +1339,6 @@ struct AIChatView: View {
+                 }
+             }
+         }
+-        .fileImporter(
+-            isPresented: $showDocumentPicker,
+-            allowedContentTypes: [.image, .pdf, .plainText, .json, .sourceCode, .presentation, .spreadsheet, .data],
+-            allowsMultipleSelection: true
+-        ) { result in
+-            switch result {
+-            case .success(let urls):
+-                for url in urls {
+-                    vm.addFileAttachment(from: url)
+-                }
+-            case .failure(let error):
+-                minisLogger.error("File import failed: \(error.localizedDescription)")
+-            }
+-        }
+         // [T-minisurl-wrong-active-session] A draft opened from the UI has
+         // sessionId nil at onAppear; when send() creates the real session,
+         // adopt it as the frontmost one here — this view being mounted IS the
+@@ -1398,7 +1409,8 @@ struct AIChatView: View {
                      // Load session if: (a) VM is freshly created, or (b) cache hit but messages
                      // are empty — this can happen on iOS 16 where NavigationStack may recreate
                      // @StateObject unexpectedly, causing isNew=false but an empty VM.
@@ -678193,7 +678280,7 @@ index ac78164..942c6c7 100644
                      // [T-ios-session-coldload-listsessions-block] .userInitiated
                      // so the actual session-open work wins the serialized
                      // ChatStore actor queue over background sidebar-refresh
-@@ -1451,7 +1477,13 @@ struct AIChatView: View {
+@@ -1451,7 +1463,13 @@ struct AIChatView: View {
                          vm.forceScrollToBottom.send()
                      }
                      let totalElapsed = (CFAbsoluteTimeGetCurrent() - reuseStart) * 1000
@@ -678208,7 +678295,7 @@ index ac78164..942c6c7 100644
                  }
              } else {
                  minisLogger.info("🔄SESSION AIChatView.onAppear nil sessionId — draft mode")
-@@ -1690,7 +1722,7 @@ struct AIChatView: View {
+@@ -1690,7 +1708,7 @@ struct AIChatView: View {
                  inputBarHealthProbe?.cancel()
                  let probeBaseline = inputBarGeometryTick
                  inputBarHealthProbe = Task { @MainActor in
