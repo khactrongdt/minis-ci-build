@@ -708219,7 +708219,7 @@ index a70cd20..e8bc0a2 100644
  /// instead of the gadget engine for the guest modules they cover. On by
  /// default (an unset key reads YES; a stored value wins). Persisted under `AOJITEnabledDefaultsKey`; applied before the
 diff --git a/src/ios/iSH/ISHKernel.m b/src/ios/iSH/ISHKernel.m
-index be9078c..a5b27e4 100644
+index be9078c..3acfd10 100644
 --- a/src/ios/iSH/ISHKernel.m
 +++ b/src/ios/iSH/ISHKernel.m
 @@ -44,6 +44,10 @@ static NSString *const AOJITEnabledDefaultsKey = @"aojitEnabled";
@@ -708233,7 +708233,7 @@ index be9078c..a5b27e4 100644
  #include <unistd.h>     // usleep
  #import <mach/mach.h>   // task_info / TASK_VM_INFO (phys_footprint)
  #include <execinfo.h>
-@@ -1040,6 +1044,229 @@ static void install_jit_crash_handler(void) {
+@@ -1040,6 +1044,264 @@ static void install_jit_crash_handler(void) {
  }
  
  // Forward declaration of private methods for C callbacks
@@ -708420,10 +708420,44 @@ index be9078c..a5b27e4 100644
 +// (TrollStore / jailbreak below iOS 26), so a failure there is the normal
 +// "no route" answer and the code is never executed. When it succeeds the same
 +// "mov w0,#42; ret" self-test as the debugger path confirms the pages run.
++// [T-trollstore-jit] Current protection of the region containing `addr`.
++// iOS 27 answers mprotect(PROT_EXEC) on memory the process may not execute
++// with SUCCESS and silently leaves the pages r-- — jumping there is then a
++// CODESIGNING "Invalid Page" kill that no signal handler can catch (seen in
++// the field from Settings › Agent Tools). The return value of mprotect is
++// therefore never proof; the region's real protection is.
++static BOOL ish_region_is_executable(vm_address_t addr) {
++    vm_address_t address = addr;
++    vm_size_t size = 0;
++    vm_region_basic_info_data_64_t info;
++    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
++    mach_port_t object = MACH_PORT_NULL;
++    kern_return_t kr = vm_region_64(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
++                                    (vm_region_info_t)&info, &count, &object);
++    if (kr != KERN_SUCCESS || address > addr) return NO;
++    return (info.protection & VM_PROT_EXECUTE) != 0;
++}
++
++// [T-trollstore-jit] Only a platform binary (TrollStore) or a process the
++// jailbreak marked CS_DEBUGGED can own self-made executable pages, and only
++// below iOS 26 (TXM). Anything else must not even try: see above.
++static BOOL ish_process_may_self_map(void) {
++    if ([[NSProcessInfo processInfo] operatingSystemVersion].majorVersion >= 26) return NO;
++    typedef int (*csops_fn)(pid_t, unsigned int, void *, size_t);
++    csops_fn csops_ptr = (csops_fn)dlsym(RTLD_DEFAULT, "csops");
++    if (csops_ptr == NULL) return NO;
++    uint32_t flags = 0;
++    if (csops_ptr(getpid(), 0 /* CS_OPS_STATUS */, &flags, sizeof(flags)) != 0) return NO;
++    const uint32_t CS_PLATFORM_BINARY_FLAG = 0x04000000;
++    const uint32_t CS_DEBUGGED_FLAG = 0x10000000;
++    return (flags & (CS_PLATFORM_BINARY_FLAG | CS_DEBUGGED_FLAG)) != 0;
++}
++
 +static BOOL ish_ios_self_map_selftest(void) {
 +#if !defined(__aarch64__)
 +    return NO;
 +#else
++    if (!ish_process_may_self_map()) return NO;
 +    const size_t bytes = 1u << 20;
 +    void *rw = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 +    if (rw == MAP_FAILED) return NO;
@@ -708438,7 +708472,8 @@ index be9078c..a5b27e4 100644
 +        return NO;
 +    }
 +    BOOL ok = NO;
-+    if (mprotect((void *)rx, bytes, PROT_READ | PROT_EXEC) == 0) {
++    if (mprotect((void *)rx, bytes, PROT_READ | PROT_EXEC) == 0
++        && ish_region_is_executable(rx)) {
 +        uint32_t code[2] = {0x52800540u, 0xD65F03C0u};   // mov w0, #42 ; ret
 +        memcpy(rw, code, sizeof(code));
 +        sys_icache_invalidate((void *)rx, sizeof(code));
@@ -708463,7 +708498,7 @@ index be9078c..a5b27e4 100644
  @interface ISHKernel()
  - (void)handleCommandOutputInternal:(NSString *)output;
  @end
-@@ -1199,6 +1426,17 @@ static void handle_process_exit(struct task *task, int code) {
+@@ -1199,6 +1461,17 @@ static void handle_process_exit(struct task *task, int code) {
      // 0. Install JIT crash recovery handler (must be before any JIT code runs)
      install_jit_crash_handler();
  
@@ -708481,7 +708516,7 @@ index be9078c..a5b27e4 100644
      // [T-ish-anon-cap-dynamic] Derive the guest anonymous-memory cap from what
      // THIS device can actually spare, instead of one compile-time number that
      // is decorative on big phones and useless on small ones. os_proc_
-@@ -2939,3 +3177,49 @@ void ish_cpu_top_start(void) {
+@@ -2939,3 +3212,49 @@ void ish_cpu_top_start(void) {
  }
  
  @end
