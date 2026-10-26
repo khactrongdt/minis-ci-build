@@ -300054,6 +300054,41 @@ index 21313cc..a091429 100644
                              tools: tools,
                              model: activeModel,
                              lastContextTokens: dispatchInputTokens,
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift b/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift
+index 4f6a4cf..1baa11d 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift
+@@ -528,7 +528,18 @@ extension AIChatViewModel {
+             // sourceURL may be security-scoped
+             let accessed = sourceURL.startAccessingSecurityScopedResource()
+             defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
+-            try fm.copyItem(at: sourceURL, to: destURL)
++            // [T-jb-attach-copy] On a jailbroken install the security-scoped
++            // resource grant for a Files pick is unreliable (the app's modified
++            // signature breaks the sandbox extension), so `copyItem` fails with
++            // a read error and nothing is attached — "picked a file but nothing
++            // happened" on every OS version. A direct byte read still works when
++            // the path is reachable, so fall back to it before giving up.
++            do {
++                try fm.copyItem(at: sourceURL, to: destURL)
++            } catch {
++                let data = try Data(contentsOf: sourceURL)
++                try data.write(to: destURL)
++            }
+ 
+             if let date = originalDate {
+                 try? fm.setAttributes([.creationDate: date, .modificationDate: date], ofItemAtPath: destURL.path)
+@@ -559,7 +570,10 @@ extension AIChatViewModel {
+             }
+             attachments.append(InputAttachment(fileName: fileName, cacheURL: destURL, kind: kind))
+         } catch {
++            // [T-jb-attach-copy] Surface the failure instead of swallowing it —
++            // a silent catch is exactly why this read as "nothing happened".
+             logger.error("Failed to cache file attachment: \(error.localizedDescription)")
++            errorMessage = AppLocalized("Could not attach \(fileName): \(error.localizedDescription)")
+         }
+     }
+ 
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 index e34f703..361243b 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
