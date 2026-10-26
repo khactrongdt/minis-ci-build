@@ -676948,7 +676948,7 @@ index 73a2729..b2d20f6 100644
      }
      #endif
 diff --git a/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift b/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
-index ec38f18..88a6c3d 100644
+index ec38f18..1777d2c 100644
 --- a/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
 +++ b/src/ios/Views/Chat/AIChatView/AIChatView+ComposerControls.swift
 @@ -31,20 +31,20 @@ extension AIChatView {
@@ -676978,7 +676978,7 @@ index ec38f18..88a6c3d 100644
              } label: {
                  icon
              }
-@@ -52,10 +52,17 @@ extension AIChatView {
+@@ -52,10 +52,24 @@ extension AIChatView {
              Button { showAttachmentMenu = true } label: {
                  icon
              }
@@ -676988,19 +676988,26 @@ index ec38f18..88a6c3d 100644
 -                Button { showDocumentPicker = true } label: { Label("Add File", systemImage: "doc") }
 +            .compatConfirmationDialog(AppLocalized("Add Attachment"), isPresented: $showAttachmentMenu) {
 +
++                // [T-ios16-attach-picker-swallowed] Below iOS 17 the attachment
++                // menu is a confirmation dialog (an action sheet). Setting the
++                // picker flag inside its button fires while the sheet is still
++                // dismissing, and iOS drops the second presentation — the file
++                // importer / photo picker / camera then silently never appears
++                // (reported on iOS 15/16; the iOS 17+ Menu branch has no modal
++                // to collide with). Defer past the dismissal animation.
 +                CompatAlertAction(AppLocalized("Take Photo")) {
-+                    showCamera = true 
++                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showCamera = true }
 +                }
 +                CompatAlertAction(AppLocalized("Choose Photos & Videos")) {
-+                    showPhotoPicker = true 
++                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showPhotoPicker = true }
 +                }
 +                CompatAlertAction(AppLocalized("Add File")) {
-+                    showDocumentPicker = true 
++                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showDocumentPicker = true }
 +                }
              }
          }
      }
-@@ -156,7 +163,7 @@ extension AIChatView {
+@@ -156,7 +170,7 @@ extension AIChatView {
                  // and the row carries visible text — so it is pure decoration
                  // for VoiceOver and would otherwise be read as
                  // "speaker wave 2 fill".
@@ -677009,7 +677016,7 @@ index ec38f18..88a6c3d 100644
                      .font(.system(size: 12))
                      .frame(width: 16)
                      .accessibilityHidden(true)
-@@ -172,7 +179,7 @@ extension AIChatView {
+@@ -172,7 +186,7 @@ extension AIChatView {
                  // dropped below `readAloudLabelMinWidth` and the glyph — which
                  // already carries the on/off/muted state — stands alone.
                  if showReadAloudLabel {
@@ -677018,7 +677025,7 @@ index ec38f18..88a6c3d 100644
                          .font(.subheadline)
                          .lineLimit(1)
                          .minimumScaleFactor(0.75)
-@@ -180,7 +187,7 @@ extension AIChatView {
+@@ -180,7 +194,7 @@ extension AIChatView {
                          .transition(.opacity)
                  }
              }
@@ -677027,7 +677034,7 @@ index ec38f18..88a6c3d 100644
              .padding(.horizontal, 10)
              .padding(.vertical, 6)
              .background(
-@@ -195,7 +202,7 @@ extension AIChatView {
+@@ -195,7 +209,7 @@ extension AIChatView {
          // `accessibilityHidden`, so without this the button would announce as
          // unnamed on a narrow screen. Stating it unconditionally keeps the name
          // identical in both layouts rather than having it appear and disappear.
@@ -677036,7 +677043,7 @@ index ec38f18..88a6c3d 100644
          // [T-ios-voiceover-labels] State goes in the VALUE, not the label:
          // folding "on"/"off" into the label would lose VoiceOver's own
          // "on/off" semantics and make the control's name change as it toggles.
-@@ -207,7 +214,7 @@ extension AIChatView {
+@@ -207,7 +221,7 @@ extension AIChatView {
                      : AppLocalized("On", comment: "VoiceOver value for the read-replies toggle when enabled"))
                 : AppLocalized("Off", comment: "VoiceOver value for the read-replies toggle when disabled")
          ))
@@ -677045,7 +677052,7 @@ index ec38f18..88a6c3d 100644
      }
  
      /// `/` button that opens the slash command menu.
-@@ -220,10 +227,10 @@ extension AIChatView {
+@@ -220,10 +234,10 @@ extension AIChatView {
                  inputFocused = true
              }
          } label: {
@@ -677058,7 +677065,7 @@ index ec38f18..88a6c3d 100644
                  .frame(width: 34, height: 34)
                  .background(ChatColors.inputIconBg)
                  .clipShape(Circle())
-@@ -236,9 +243,9 @@ extension AIChatView {
+@@ -236,9 +250,9 @@ extension AIChatView {
          Button {
              vm.cancelEdit()
          } label: {
@@ -677070,7 +677077,7 @@ index ec38f18..88a6c3d 100644
                  .padding(.horizontal, 10)
                  .padding(.vertical, 6)
                  .background(ChatColors.inputIconBg)
-@@ -254,7 +261,7 @@ extension AIChatView {
+@@ -254,7 +268,7 @@ extension AIChatView {
          } label: {
              Text(speechManager.languageLabel)
                  .font(.system(size: 12, weight: .semibold))
@@ -677079,7 +677086,7 @@ index ec38f18..88a6c3d 100644
                  .frame(width: 34, height: 34)
                  .background(ChatColors.inputIconBg)
                  .clipShape(Circle())
-@@ -353,7 +360,7 @@ extension AIChatView {
+@@ -353,7 +367,7 @@ extension AIChatView {
                          ScrollView(.vertical, showsIndicators: true) {
                              Text(speechManager.recognizedText)
                                  .font(.subheadline)
@@ -677088,7 +677095,7 @@ index ec38f18..88a6c3d 100644
                                  .multilineTextAlignment(.center)
                                  .frame(maxWidth: .infinity)
                                  .background(GeometryReader { geo in
-@@ -473,9 +480,9 @@ extension AIChatView {
+@@ -473,9 +487,9 @@ extension AIChatView {
          .padding(.horizontal, 16)
          .padding(.top, topPadding)
          .padding(.bottom, 10)
@@ -677100,7 +677107,7 @@ index ec38f18..88a6c3d 100644
      }
  
      /// The grab affordance. Dragging UP makes the composer taller, so the drag
-@@ -502,7 +509,7 @@ extension AIChatView {
+@@ -502,7 +516,7 @@ extension AIChatView {
                          persistComposerHeight(resolved)
                      }
              )
