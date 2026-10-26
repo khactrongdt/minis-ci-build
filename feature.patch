@@ -669665,7 +669665,7 @@ index 0000000..3cb8af3
 +// Compat/CompatToolbar.swift; this file only consumes it.
 diff --git a/src/ios/Shared/Compat/CompatShapes.swift b/src/ios/Shared/Compat/CompatShapes.swift
 new file mode 100644
-index 0000000..4ec6cd6
+index 0000000..3d43b03
 --- /dev/null
 +++ b/src/ios/Shared/Compat/CompatShapes.swift
 @@ -0,0 +1,141 @@
@@ -669702,10 +669702,10 @@ index 0000000..4ec6cd6
 +                // `Path(roundedRect:cornerRadius:)` gets shadowed by the
 +                // View-returning overloads in this module, so build the path
 +                // explicitly instead of relying on overload resolution.
-+                SwiftUI.Path { path in
-+                    path.addRoundedRect(in: rect,
-+                                        cornerSize: CGSize(width: radius, height: radius))
-+                }
++                let cg = CGPath(roundedRect: rect,
++                                cornerWidth: radius, cornerHeight: radius,
++                                transform: nil)
++                return SwiftUI.Path(cg)
 +            }
 +        } else {
 +            self.pathBuilder = { rect in shape.path(in: rect) }
@@ -673744,7 +673744,7 @@ index da80069..d34dd0e 100644
  
      // MARK: Appearance & Display
 diff --git a/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift b/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
-index 3086184..b5b4849 100644
+index 3086184..9f23820 100644
 --- a/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
 +++ b/src/ios/Shared/Config/Confirm/ConfigConfirmSheet.swift
 @@ -37,12 +37,12 @@ struct ConfigConfirmSheet: View {
@@ -673771,7 +673771,7 @@ index 3086184..b5b4849 100644
                                      Text(verbatim: line)
                                          .font(.subheadline)
                                          .fixedSize(horizontal: false, vertical: true)
-@@ -79,12 +79,14 @@ struct ConfigConfirmSheet: View {
+@@ -79,23 +79,25 @@ struct ConfigConfirmSheet: View {
                               : "Confirm change")
              .navigationBarTitleDisplayMode(.inline)
              .toolbar {
@@ -673789,7 +673789,10 @@ index 3086184..b5b4849 100644
                      Button(approvedCount == 0 ? "Reject All" : "Apply") {
                          confirmSheetLogger.info("tap primary pending=\(change.id) items=\(workingItems.count) approved=\(approvedCount)")
                          gate.userApprove(items: workingItems)
-@@ -94,8 +96,8 @@ struct ConfigConfirmSheet: View {
+                     }
+-                    .bold()
++                    
+                     .disabled(workingItems.isEmpty)
                  }
              }
          }
@@ -673854,7 +673857,7 @@ index 3086184..b5b4849 100644
                                           : item.risk == .sensitive ? .orange
                                           : .primary)
 -                        .fontWeight(.medium)
-+                        .bold()
++                        
                  }
              }
              .font(.system(.footnote, design: .monospaced))
@@ -685236,7 +685239,7 @@ index 0272660..49dd368 100644
                      #endif
                  } label: {
 diff --git a/src/ios/Views/ContentView/ContentView.swift b/src/ios/Views/ContentView/ContentView.swift
-index 2f76a8c..5a699df 100644
+index 2f76a8c..da68c8f 100644
 --- a/src/ios/Views/ContentView/ContentView.swift
 +++ b/src/ios/Views/ContentView/ContentView.swift
 @@ -365,7 +365,7 @@ struct ContentView: View {
@@ -685340,14 +685343,17 @@ index 2f76a8c..5a699df 100644
                              }
                          }
                  }
-@@ -835,9 +841,12 @@ struct ContentView: View {
+@@ -835,9 +841,15 @@ struct ContentView: View {
                  singleDeleteInfo = nil
              }
              .onAppear {
 -                print("[DELETE] Sheet appeared. singleDeleteInfo is \(singleDeleteInfo == nil ? "nil" : "non-nil, sessionCount=\(singleDeleteInfo!.sessionCount)")")
-+                let deleteInfoText = singleDeleteInfo == nil
++                // Computed in two steps: the nested force-unwrap inside the
++                // ternary's interpolation timed out the iOS 14 type checker.
++                let deleteCount = singleDeleteInfo?.sessionCount ?? 0
++                let deleteInfoText = (singleDeleteInfo == nil)
 +                    ? "nil"
-+                    : "non-nil, sessionCount=\(singleDeleteInfo!.sessionCount)"
++                    : "non-nil, sessionCount=\(deleteCount)"
 +                print("[DELETE] Sheet appeared. singleDeleteInfo is \(deleteInfoText)")
              }
 -            .presentationDetents([.medium])
@@ -685355,7 +685361,7 @@ index 2f76a8c..5a699df 100644
          }
          .sheet(item: $sessionToEdit) { session in
              SessionEditSheet(session: session) { newTitle, newCategory in
-@@ -849,7 +858,7 @@ struct ContentView: View {
+@@ -849,7 +861,7 @@ struct ContentView: View {
                  }
                  sessionToEdit = nil
              }
@@ -685364,7 +685370,7 @@ index 2f76a8c..5a699df 100644
          }
          .sheet(isPresented: $showDeleteConfirm, onDismiss: {
              if deleteInfo == nil {
-@@ -866,7 +875,7 @@ struct ContentView: View {
+@@ -866,7 +878,7 @@ struct ContentView: View {
                  deleteSelectedSessions()
                  showDeleteConfirm = false
              }
@@ -685373,7 +685379,7 @@ index 2f76a8c..5a699df 100644
          }
          .sheet(isPresented: $showExportPreview) {
              ExportPreviewSheet(fileURL: exportFileURL, previewURL: exportPreviewURL, summary: exportSummary)
-@@ -901,7 +910,7 @@ struct ContentView: View {
+@@ -901,7 +913,7 @@ struct ContentView: View {
                  if req.fromMultiSelect { folderMoveApplied = true }
                  folderPickerRequest = nil
              }
@@ -685382,7 +685388,7 @@ index 2f76a8c..5a699df 100644
          }
          .modifier(FolderAlertsModifier(
              folderToRename: $folderToRename,
-@@ -941,7 +950,7 @@ struct ContentView: View {
+@@ -941,7 +953,7 @@ struct ContentView: View {
                  }
              }
          ))
@@ -685391,7 +685397,7 @@ index 2f76a8c..5a699df 100644
              if isExporting {
                  ZStack {
                      Color.black.opacity(0.3).ignoresSafeArea()
-@@ -958,26 +967,26 @@ struct ContentView: View {
+@@ -958,26 +970,26 @@ struct ContentView: View {
                          // on dark, so this fixes light mode without touching
                          // how dark mode looks today.
                          ProgressView()
@@ -685424,7 +685430,7 @@ index 2f76a8c..5a699df 100644
              // [T-p1-delegate-task] Hidden child sessions never reach the
              // sidebar; they are entered from their parent's helper block.
              sessions = await ChatStore.shared.listSessions().filter { !$0.isChild }
-@@ -1226,9 +1235,7 @@ struct ContentView: View {
+@@ -1226,9 +1238,7 @@ struct ContentView: View {
              // iPhone (only the launch / share / notification paths append), so
              // name every page: a ghost page under a new chat shows up here.
              if navigationPath.count > 1 {
@@ -685435,7 +685441,7 @@ index 2f76a8c..5a699df 100644
                  shareLog.warning("[NavStack] depth=\(navigationPath.count) top=\(currentStackSessionId ?? "nil") path=\(ids)")
              }
              if navigationPath.isEmpty { CrashBreadcrumbs.setSlot("page", value: "home") }
-@@ -1472,7 +1479,7 @@ struct ContentView: View {
+@@ -1472,7 +1482,7 @@ struct ContentView: View {
  
      // Used by ContentView+FAB.swift (and the search field focus).
      @State var fabDidDrag = false
@@ -688209,7 +688215,7 @@ index a7843e7..5f35d1e 100644
      }
  }
 diff --git a/src/ios/Views/Providers/CopilotDeviceLoginSheet.swift b/src/ios/Views/Providers/CopilotDeviceLoginSheet.swift
-index 7b4dfe9..3d517ee 100644
+index 7b4dfe9..4f2701f 100644
 --- a/src/ios/Views/Providers/CopilotDeviceLoginSheet.swift
 +++ b/src/ios/Views/Providers/CopilotDeviceLoginSheet.swift
 @@ -17,12 +17,11 @@ private let copilotOAuthLog = AppLogger(category: "CopilotOAuth")
@@ -688337,7 +688343,7 @@ index 7b4dfe9..3d517ee 100644
              .padding(.vertical, 12)
              .padding(.horizontal, 20)
 -            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-+            .compatBackground(.quaternary, in: RoundedRectangle(cornerRadius: 12))
++            .compatBackground(Color.compat14Quaternary, in: RoundedRectangle(cornerRadius: 12))
          }
          .buttonStyle(.plain)
  
@@ -688415,7 +688421,7 @@ index 397fdfd..1ff63f3 100644
              }
          }
 diff --git a/src/ios/Views/Providers/KimiDeviceLoginSheet.swift b/src/ios/Views/Providers/KimiDeviceLoginSheet.swift
-index 611a6d9..b2eadfb 100644
+index 611a6d9..666a6c9 100644
 --- a/src/ios/Views/Providers/KimiDeviceLoginSheet.swift
 +++ b/src/ios/Views/Providers/KimiDeviceLoginSheet.swift
 @@ -10,13 +10,12 @@ import SafariServices
@@ -688508,7 +688514,7 @@ index 611a6d9..b2eadfb 100644
              .padding(.vertical, 12)
              .padding(.horizontal, 20)
 -            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-+            .compatBackground(.quaternary, in: RoundedRectangle(cornerRadius: 12))
++            .compatBackground(Color.compat14Quaternary, in: RoundedRectangle(cornerRadius: 12))
          }
          .buttonStyle(.plain)
  
@@ -688554,7 +688560,7 @@ index 7b3f360..2ed6f19 100644
          }
      }
 diff --git a/src/ios/Views/Providers/ModelGroupDetailView.swift b/src/ios/Views/Providers/ModelGroupDetailView.swift
-index a373bba..c4c1330 100644
+index a373bba..bf9dd55 100644
 --- a/src/ios/Views/Providers/ModelGroupDetailView.swift
 +++ b/src/ios/Views/Providers/ModelGroupDetailView.swift
 @@ -4,7 +4,7 @@ import SwiftUI
@@ -688788,7 +688794,7 @@ index a373bba..c4c1330 100644
                      }
                  }
  
-@@ -340,14 +343,14 @@ struct ModelGroupDetailView: View {
+@@ -340,15 +343,15 @@ struct ModelGroupDetailView: View {
                      )
                  }
              } header: {
@@ -688802,10 +688808,12 @@ index a373bba..c4c1330 100644
              // MARK: Danger Zone
              Section {
 -                Button("Delete Group", role: .destructive) {
-+                CompatRoleButton(AppLocalized("Delete Group"), role: .destructive) {
-                     showDeleteConfirm = true
+-                    showDeleteConfirm = true
++                CompatRoleButton(.destructive, action: { showDeleteConfirm = true }) {
++                    Text(AppLocalized("Delete Group"))
                  }
              }
+         }
 @@ -357,17 +360,17 @@ struct ModelGroupDetailView: View {
          // keyboard drag and the sheet's drag-to-dismiss can share one gesture —
          // the iPadOS 27 abort described at ModelEntryDetailSheet
@@ -692560,7 +692568,7 @@ index 67bbc22..8edbb98 100644
  
      @ViewBuilder
 diff --git a/src/ios/Views/Rootfs/AOJITSettingsView.swift b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-index 4731141..925ca6e 100644
+index 4731141..0d0a021 100644
 --- a/src/ios/Views/Rootfs/AOJITSettingsView.swift
 +++ b/src/ios/Views/Rootfs/AOJITSettingsView.swift
 @@ -609,10 +609,10 @@ struct AOJITSettingsSection: View {
@@ -692576,7 +692584,19 @@ index 4731141..925ca6e 100644
                  }
              }
          } header: {
-@@ -631,29 +631,37 @@ struct AOJITSettingsSection: View {
+@@ -623,7 +623,10 @@ struct AOJITSettingsSection: View {
+                 // [T-aojit-family]
+                 Text("Each library has one image, recorded from the build listed: that build runs at full speed. Other versions of the same library still run the code that did not change from the image and emulate the rest, so they get part of the gain.")
+                 if !model.enabled {
+-                    Text("Covers: \(AOJITImage.catalog.map(\.name).joined(separator: ", "))")
++                    // Joined outside the interpolation: the nested string literal
++                    // inside `\(…)` made the iOS 14 checker give up.
++                    let covered = AOJITImage.catalog.map(\.name).joined(separator: ", ")
++                    Text("Covers: " + covered)
+                 }
+             }
+         }
+@@ -631,29 +634,37 @@ struct AOJITSettingsSection: View {
          // [T-aojit-fix-confirm] Fix runs `apk add <pkg>=<version>` in the
          // user's container, which can replace (even downgrade) an installed
          // package. Say exactly what will be installed and let the user confirm.
@@ -692628,7 +692648,7 @@ index 4731141..925ca6e 100644
          }
      }
  
-@@ -666,43 +674,43 @@ struct AOJITSettingsSection: View {
+@@ -666,43 +677,43 @@ struct AOJITSettingsSection: View {
                  Spacer()
                  stateBadge(image)
              }
@@ -692685,7 +692705,7 @@ index 4731141..925ca6e 100644
                  .disabled(model.fixing != nil)
              }
              if image.apkSpec != nil, needsFix(image) {
-@@ -710,15 +718,15 @@ struct AOJITSettingsSection: View {
+@@ -710,15 +721,15 @@ struct AOJITSettingsSection: View {
                      pendingFix = image
                  } label: {
                      if model.fixing == image.id {
@@ -692704,7 +692724,7 @@ index 4731141..925ca6e 100644
                  .disabled(model.fixing != nil)
              }
          }
-@@ -747,7 +755,7 @@ struct AOJITSettingsSection: View {
+@@ -747,7 +758,7 @@ struct AOJITSettingsSection: View {
              badge("Rejected", color: .red)
          } else {
              switch model.states[image.id] ?? .checking {
@@ -692713,7 +692733,7 @@ index 4731141..925ca6e 100644
              case .matched: badge("Ready", color: .green)
              case .family: badge("Partial", color: .blue)
              case .notInstalled: badge("Not installed", color: .secondary)
-@@ -759,7 +767,7 @@ struct AOJITSettingsSection: View {
+@@ -759,7 +770,7 @@ struct AOJITSettingsSection: View {
      private func badge(_ text: LocalizedStringKey, color: Color) -> some View {
          Text(text)
              .font(.caption2.weight(.semibold))
@@ -695890,7 +695910,7 @@ index 47b3c95..d344c69 100644
      }
  
 diff --git a/src/ios/Views/Settings/BackupSettingsView.swift b/src/ios/Views/Settings/BackupSettingsView.swift
-index b562f67..2e0e5eb 100644
+index b562f67..56e1cbf 100644
 --- a/src/ios/Views/Settings/BackupSettingsView.swift
 +++ b/src/ios/Views/Settings/BackupSettingsView.swift
 @@ -152,29 +152,28 @@ struct BackupSettingsView: View {
@@ -696051,7 +696071,15 @@ index b562f67..2e0e5eb 100644
                  }
                  // The start-time requirements gate STARTING only. Applying
                  // them while running would disable the button mid-run and
-@@ -345,30 +340,30 @@ struct BackupSettingsView: View {
+@@ -332,7 +327,6 @@ struct BackupSettingsView: View {
+                 // spanned the middle of the card (user report: the divider
+                 // above Stop Backup looked broken). Pin it to the row's
+                 // leading edge so it runs the full card width.
+-                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+ 
+                 // A disabled button with no explanation is a dead end — say
+                 // which requirement is unmet rather than leaving the user to
+@@ -345,34 +339,30 @@ struct BackupSettingsView: View {
                          // First, because it is the requirement a new user is
                          // most likely to be missing — the categories arrive
                          // already selected.
@@ -696062,35 +696090,43 @@ index b562f67..2e0e5eb 100644
 +                            .foregroundColor(.secondary)
                              .frame(maxWidth: .infinity)
                              .multilineTextAlignment(.center)
-                             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                     } else if selected.isEmpty {
+-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+-                    } else if selected.isEmpty {
 -                        Text("Choose at least one thing to include.")
++                                } else if selected.isEmpty {
 +                        Text(AppLocalized("Choose at least one thing to include."))
                              .font(.footnote)
 -                            .foregroundStyle(.secondary)
 +                            .foregroundColor(.secondary)
                              .frame(maxWidth: .infinity)
                              .multilineTextAlignment(.center)
-                             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                     } else if encryptBackup && passphrase.isEmpty {
+-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+-                    } else if encryptBackup && passphrase.isEmpty {
 -                        Text("Set a passphrase to encrypt this backup.")
++                                } else if encryptBackup && passphrase.isEmpty {
 +                        Text(AppLocalized("Set a passphrase to encrypt this backup."))
                              .font(.footnote)
 -                            .foregroundStyle(.secondary)
 +                            .foregroundColor(.secondary)
                              .frame(maxWidth: .infinity)
                              .multilineTextAlignment(.center)
-                             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                     } else if encryptBackup && passphrase != confirmPassphrase {
+-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+-                    } else if encryptBackup && passphrase != confirmPassphrase {
 -                        Text("Confirm the passphrase to continue.")
++                                } else if encryptBackup && passphrase != confirmPassphrase {
 +                        Text(AppLocalized("Confirm the passphrase to continue."))
                              .font(.footnote)
 -                            .foregroundStyle(.secondary)
 +                            .foregroundColor(.secondary)
                              .frame(maxWidth: .infinity)
                              .multilineTextAlignment(.center)
-                             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-@@ -380,7 +375,7 @@ struct BackupSettingsView: View {
+-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+-                    }
++                                }
+                 }
+ 
+                 transferRows
+@@ -380,7 +370,7 @@ struct BackupSettingsView: View {
                  if let errorText {
                      Text(errorText)
                          .font(.footnote)
@@ -696099,7 +696135,7 @@ index b562f67..2e0e5eb 100644
                  }
              }
  
-@@ -388,13 +383,13 @@ struct BackupSettingsView: View {
+@@ -388,13 +378,13 @@ struct BackupSettingsView: View {
  
              if let result {
                  Section {
@@ -696115,7 +696151,7 @@ index b562f67..2e0e5eb 100644
                                         ? "Files not included"
                                         : "Excluded (too large)",
                                         value: "\(result.skippedFiles) file(s)")
-@@ -427,12 +422,12 @@ struct BackupSettingsView: View {
+@@ -427,12 +417,12 @@ struct BackupSettingsView: View {
                          Button {
                              showShare = true
                          } label: {
@@ -696130,7 +696166,7 @@ index b562f67..2e0e5eb 100644
                          }
                      }
  
-@@ -443,25 +438,25 @@ struct BackupSettingsView: View {
+@@ -443,25 +433,25 @@ struct BackupSettingsView: View {
                          HStack(alignment: .firstTextBaseline, spacing: 6) {
                              Image(systemName: r.succeeded
                                    ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -696160,7 +696196,7 @@ index b562f67..2e0e5eb 100644
                      } else {
                          let ok = deliveryResults.filter(\.succeeded).count
                          // The local copy is stated explicitly so a user whose
-@@ -522,7 +517,7 @@ struct BackupSettingsView: View {
+@@ -522,7 +512,7 @@ struct BackupSettingsView: View {
          //
          // NavigationLink(isActive:) rather than navigationDestination(item:):
          // the app target is iOS 16 and that modifier is 17+.
@@ -696169,7 +696205,7 @@ index b562f67..2e0e5eb 100644
              NavigationLink(isActive: Binding(
                  get: { openedRemoteName != nil },
                  set: { if !$0 { openedRemoteName = nil } }
-@@ -650,13 +645,13 @@ struct BackupSettingsView: View {
+@@ -650,13 +640,13 @@ struct BackupSettingsView: View {
                      Image(systemName: d.error != nil ? "exclamationmark.triangle.fill"
                            : d.finishedAt != nil ? "checkmark.circle.fill"
                            : "arrow.up.circle")
@@ -696185,7 +696221,7 @@ index b562f67..2e0e5eb 100644
                  }
                  if d.error == nil {
                      ProgressView(value: d.fraction)
-@@ -664,11 +659,11 @@ struct BackupSettingsView: View {
+@@ -664,11 +654,11 @@ struct BackupSettingsView: View {
                  // Bytes / rate / elapsed / remaining — the four numbers that
                  // together answer "is this working, and how long more?".
                  if let error = d.error {
@@ -696199,7 +696235,7 @@ index b562f67..2e0e5eb 100644
                  }
              }
              .padding(.vertical, 2)
-@@ -678,9 +673,9 @@ struct BackupSettingsView: View {
+@@ -678,9 +668,9 @@ struct BackupSettingsView: View {
              Label {
                  Text(note).font(.caption)
              } icon: {
@@ -696211,7 +696247,7 @@ index b562f67..2e0e5eb 100644
          }
  
      }
-@@ -733,17 +728,16 @@ struct BackupSettingsView: View {
+@@ -733,17 +723,16 @@ struct BackupSettingsView: View {
          Section {
              HStack(spacing: 12) {
                  Image(systemName: "iphone")
@@ -696234,7 +696270,7 @@ index b562f67..2e0e5eb 100644
                      // Committed on every change, not only on submit: this
                      // screen is usually left by swiping back or by tapping
                      // Create Backup, neither of which fires onSubmit — and a
-@@ -755,7 +749,7 @@ struct BackupSettingsView: View {
+@@ -755,7 +744,7 @@ struct BackupSettingsView: View {
                      .onChange(of: deviceNameDraft) { _ in commitDeviceName() }
              }
          } header: {
@@ -696243,7 +696279,7 @@ index b562f67..2e0e5eb 100644
          } footer: {
              // Says what the name is FOR — the whole point is the filename —
              // and how to get back to the default, which an empty field does
-@@ -785,32 +779,28 @@ struct BackupSettingsView: View {
+@@ -785,32 +774,28 @@ struct BackupSettingsView: View {
                      } label: {
                          BackupHistoryRow(record: r)
                      }
@@ -696286,7 +696322,7 @@ index b562f67..2e0e5eb 100644
              }
          }
      }
-@@ -848,21 +838,20 @@ struct BackupSettingsView: View {
+@@ -848,21 +833,20 @@ struct BackupSettingsView: View {
                  HStack(spacing: 12) {
                      Image(systemName: RcloneBackendCatalog.backend(for: r.backend)?.icon
                            ?? "externaldrive.connected.to.line.below")
@@ -696312,7 +696348,7 @@ index b562f67..2e0e5eb 100644
                          get: { r.enabled },
                          set: { on in
                              RcloneRemoteStore.setEnabled(r.name, on)
-@@ -874,12 +863,11 @@ struct BackupSettingsView: View {
+@@ -874,12 +858,11 @@ struct BackupSettingsView: View {
                  }
                  .contentShape(Rectangle())
                  .onTapGesture { openedRemoteName = r.name }
@@ -696328,7 +696364,7 @@ index b562f67..2e0e5eb 100644
                      }
                  }
              }
-@@ -895,8 +883,8 @@ struct BackupSettingsView: View {
+@@ -895,8 +878,8 @@ struct BackupSettingsView: View {
                  // lost phone takes the backup with it. Presenting that as a
                  // working fallback invited the user to consider themselves
                  // backed up when nothing had left the device.
@@ -696339,7 +696375,7 @@ index b562f67..2e0e5eb 100644
              } else if !eligible.isEmpty {
                  // Same badge treatment as the category rows above, so the two
                  // lists read as one screen rather than two styles.
-@@ -906,34 +894,32 @@ struct BackupSettingsView: View {
+@@ -906,34 +889,32 @@ struct BackupSettingsView: View {
                      // switch.
                      HStack(spacing: 12) {
                          Image(systemName: "folder.fill")
@@ -696381,7 +696417,7 @@ index b562f67..2e0e5eb 100644
                          }
                      }
                  }
-@@ -948,26 +934,25 @@ struct BackupSettingsView: View {
+@@ -948,26 +929,25 @@ struct BackupSettingsView: View {
              } label: {
                  HStack(spacing: 12) {
                      Image(systemName: "plus")
@@ -696415,7 +696451,7 @@ index b562f67..2e0e5eb 100644
              }
          }
      }
-@@ -1099,8 +1084,8 @@ struct BackupSettingsView: View {
+@@ -1099,8 +1079,8 @@ struct BackupSettingsView: View {
                          BackupHistory.shared.log(runId, text, isTransient: transient)
                      }
                  }
@@ -696426,7 +696462,7 @@ index b562f67..2e0e5eb 100644
                  BackupTransferStatus.shared.begin(names: names, totalBytes: packageBytes)
                  // [T-ios-backup-transient-success] This run's result belongs to
                  // the visit the user is in right now. Marking it presented here
-@@ -1132,11 +1117,11 @@ struct BackupSettingsView: View {
+@@ -1132,11 +1112,11 @@ struct BackupSettingsView: View {
                  // right call once every destination has a verified copy, but
                  // silently is the wrong way to do it: the user has no way to
                  // tell "cleaned up" from "the backup is gone".
