@@ -674550,10 +674550,10 @@ index 0000000..a68f388
 +#endif
 diff --git a/src/ios/Shared/Compat14/Compat14Views.swift b/src/ios/Shared/Compat14/Compat14Views.swift
 new file mode 100644
-index 0000000..4e86afb
+index 0000000..66f7846
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14Views.swift
-@@ -0,0 +1,543 @@
+@@ -0,0 +1,550 @@
 +//
 +//  Compat14Views.swift
 +//  iOS 14 back-compat layer — part 4: the view helpers the Views/ tree needs.
@@ -675083,17 +675083,24 @@ index 0000000..4e86afb
 +
 +// `UIColor.systemCyan` / `.systemMint` / `.systemBrown` are iOS 15; the other
 +// system colours the app uses (indigo, teal, …) are iOS 13 and stay direct.
++//
++// [T-compat-color-recursion] These three used to return THEMSELVES on iOS 15+
++// (`return Color.compatCyan` — the `.cyan` → `.compatCyan` migration rewrote the
++// shim's own body). The tail call compiled to an endless loop of availability
++// checks, so any view showing one of these colours froze the main thread until
++// the 10 s watchdog killed the app: Settings on iOS 17+ (the iCloud row), file
++// tool capsules in chat, the translation/finance/support session icons, …
 +extension Color {
 +    static var compatCyan: Color {
-+        if #available(iOS 15.0, *) { return Color.compatCyan }
++        if #available(iOS 15.0, *) { return Color.cyan }
 +        return Color(red: 0.196, green: 0.678, blue: 0.902)   // light-mode systemCyan
 +    }
 +    static var compatMint: Color {
-+        if #available(iOS 15.0, *) { return Color.compatMint }
++        if #available(iOS 15.0, *) { return Color.mint }
 +        return Color(red: 0.0, green: 0.780, blue: 0.745)
 +    }
 +    static var compatBrown: Color {
-+        if #available(iOS 15.0, *) { return Color.compatBrown }
++        if #available(iOS 15.0, *) { return Color.brown }
 +        return Color(red: 0.635, green: 0.518, blue: 0.369)
 +    }
 +}
