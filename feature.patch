@@ -669665,10 +669665,10 @@ index 0000000..3cb8af3
 +// Compat/CompatToolbar.swift; this file only consumes it.
 diff --git a/src/ios/Shared/Compat/CompatShapes.swift b/src/ios/Shared/Compat/CompatShapes.swift
 new file mode 100644
-index 0000000..3d43b03
+index 0000000..1739170
 --- /dev/null
 +++ b/src/ios/Shared/Compat/CompatShapes.swift
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,130 @@
 +//
 +//  CompatShapes.swift
 +//  Minis
@@ -669694,22 +669694,11 @@ index 0000000..3d43b03
 +    private let pathBuilder: (CGRect) -> Path
 +
 +    init<S: Shape>(_ shape: S) {
-+        if let rounded = shape as? RoundedRectangle {
-+            // Fast path for the overwhelmingly common case; keeps the
-+            // `cornerRadius`-only initialiser form working on iOS 15.
-+            let radius = rounded.cornerRadius
-+            self.pathBuilder = { rect in
-+                // `Path(roundedRect:cornerRadius:)` gets shadowed by the
-+                // View-returning overloads in this module, so build the path
-+                // explicitly instead of relying on overload resolution.
-+                let cg = CGPath(roundedRect: rect,
-+                                cornerWidth: radius, cornerHeight: radius,
-+                                transform: nil)
-+                return SwiftUI.Path(cg)
-+            }
-+        } else {
-+            self.pathBuilder = { rect in shape.path(in: rect) }
-+        }
++        // One code path for every shape: `cornerRadius`-only handling used to
++        // special-case `RoundedRectangle`, but inside this module the SwiftUI
++        // overloads shadow each other and the compiler can't resolve the call
++        // on the iOS 14 SDK. `shape.path(in:)` is correct for all of them.
++        self.pathBuilder = { rect in shape.path(in: rect) }
 +    }
 +
 +    /// Initialise directly from a path builder — used where a Shape would have
@@ -685239,7 +685228,7 @@ index 0272660..49dd368 100644
                      #endif
                  } label: {
 diff --git a/src/ios/Views/ContentView/ContentView.swift b/src/ios/Views/ContentView/ContentView.swift
-index 2f76a8c..da68c8f 100644
+index 2f76a8c..ab0159e 100644
 --- a/src/ios/Views/ContentView/ContentView.swift
 +++ b/src/ios/Views/ContentView/ContentView.swift
 @@ -365,7 +365,7 @@ struct ContentView: View {
@@ -685319,7 +685308,7 @@ index 2f76a8c..da68c8f 100644
                          .toolbar {
 -                            ToolbarItem(placement: .topBarTrailing) {
 -                                Button("Done") { activeToolSheet = nil }
-+                            ToolbarItem(placement: .compatTopBarTrailing) {
++                            ToolbarItem(placement: .navigationBarTrailing) {
 +                                Button(AppLocalized("Done")) { activeToolSheet = nil }
                              }
                          }
@@ -685338,7 +685327,7 @@ index 2f76a8c..da68c8f 100644
                          .toolbar {
 -                            ToolbarItem(placement: .topBarTrailing) {
 -                                Button("Done") { activeToolSheet = nil }
-+                            ToolbarItem(placement: .compatTopBarTrailing) {
++                            ToolbarItem(placement: .navigationBarTrailing) {
 +                                Button(AppLocalized("Done")) { activeToolSheet = nil }
                              }
                          }
@@ -692568,7 +692557,7 @@ index 67bbc22..8edbb98 100644
  
      @ViewBuilder
 diff --git a/src/ios/Views/Rootfs/AOJITSettingsView.swift b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-index 4731141..0d0a021 100644
+index 4731141..c913b42 100644
 --- a/src/ios/Views/Rootfs/AOJITSettingsView.swift
 +++ b/src/ios/Views/Rootfs/AOJITSettingsView.swift
 @@ -609,10 +609,10 @@ struct AOJITSettingsSection: View {
@@ -692592,7 +692581,7 @@ index 4731141..0d0a021 100644
 +                    // Joined outside the interpolation: the nested string literal
 +                    // inside `\(…)` made the iOS 14 checker give up.
 +                    let covered = AOJITImage.catalog.map(\.name).joined(separator: ", ")
-+                    Text("Covers: " + covered)
++                    Text(verbatim: "Covers: " + covered)
                  }
              }
          }
