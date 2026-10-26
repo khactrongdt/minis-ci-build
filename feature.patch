@@ -660352,7 +660352,7 @@ index b338001..d041b6d 100644
  		};
  		E5M000021 /* cmark-gfm */ = {
 diff --git a/src/ios/MinisApp.swift b/src/ios/MinisApp.swift
-index 41cd9e9..cb0a0ca 100644
+index 41cd9e9..af40739 100644
 --- a/src/ios/MinisApp.swift
 +++ b/src/ios/MinisApp.swift
 @@ -178,6 +178,11 @@ struct MinisApp: App {
@@ -660397,7 +660397,17 @@ index 41cd9e9..cb0a0ca 100644
                  .onOpenURL { url in
                      shareLog.info("[Share] onOpenURL: \(url.absoluteString)")
                      guard !SessionLockStore.shared.appIsLocked else {
-@@ -749,11 +754,31 @@ struct MinisApp: App {
+@@ -507,6 +512,9 @@ struct MinisApp: App {
+     private func handleScenePhaseChange(_ phase: ScenePhase) {
+         switch phase {
+         case .active:
++            // [T-jit-husk-parity] Includes the relaunch StikDebug does after it
++            // attaches: take the JIT region while the debugger is still there.
++            Task { @MainActor in JITBootstrap.claimIfPossible() }
+             let remaining = UIApplication.shared.backgroundTimeRemaining
+             if let entry = backgroundEntryDate {
+                 let elapsed = Date().timeIntervalSince(entry)
+@@ -749,11 +757,31 @@ struct MinisApp: App {
  
      // MARK: - FileProvider
  
@@ -660430,7 +660440,7 @@ index 41cd9e9..cb0a0ca 100644
      /// Bumped when we need to force-rebuild the FileProvider domain on next launch
      /// (e.g. after a bug where iOS Files ended up paused and only a full
      /// remove+re-add of the domain can clear its internal state).
-@@ -920,7 +945,7 @@ struct MinisApp: App {
+@@ -920,7 +948,7 @@ struct MinisApp: App {
                  }
                  lifecycleLog.info("[FileProvider] force-reset snapshot OK files=\(snapshotResult.files) bytes=\(snapshotResult.bytes)")
  
@@ -705433,7 +705443,7 @@ index 4df987e..1cc9a79 100644
      }
  
 diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
-index 0548e4d..37c70a3 100644
+index 0548e4d..8fe4fc4 100644
 --- a/src/ios/Views/Settings/ToolsSettingsView.swift
 +++ b/src/ios/Views/Settings/ToolsSettingsView.swift
 @@ -1,4 +1,5 @@
@@ -705798,7 +705808,7 @@ index 0548e4d..37c70a3 100644
                  }
              }
          }
-@@ -213,3 +507,539 @@ extension AIChatViewModel {
+@@ -213,3 +507,557 @@ extension AIChatViewModel {
      static let toolsDisabledMessage =
          "This tool is turned off in the app's settings. Tell the user they can enable it there; do not retry."
  }
@@ -706027,6 +706037,22 @@ index 0548e4d..37c70a3 100644
 +#endif
 +    }
 +
++    /// [T-jit-husk-parity] Claim the JIT region as soon as a debugger is
++    /// attached, not when the Linux kernel happens to boot. StikDebug relaunches
++    /// the app after attaching and lets go a while later; the kernel boots
++    /// lazily (first command or terminal), by which time the debugger was often
++    /// gone and JIT silently fell back to gadgets. Called on every transition to
++    /// `.active`; the allocator is idempotent and never traps unless StikDebug is
++    /// installed (a brk to a debugger that does not answer freezes the app).
++    static func claimIfPossible() {
++#if !targetEnvironment(simulator)
++        ISHKernel.setJITTrapServicerExpected(isStikDebugInstalled)
++        guard LinuxAcceleration.isJIT, !ISHKernel.shared.isBooted,
++              !ISHKernel.jitRegionClaimed() else { return }
++        ISHKernel.installJITRegionIfEnabled()
++#endif
++    }
++
 +    /// husk-jit.js as base64url, which StikDebug's `script-data` expects.
 +    static func scriptBase64URL() -> String? {
 +        guard let url = Bundle.main.url(forResource: "husk-jit", withExtension: "js"),
@@ -706187,6 +706213,8 @@ index 0548e4d..37c70a3 100644
 +                    }
 +                    Button {
 +                        attached = JITBootstrap.debuggerAttached
++                        // [T-jit-husk-parity] Take the region while it is there.
++                        if attached == true { JITBootstrap.claimIfPossible() }
 +                        message = attached == true
 +                            ? AppLocalized("Debugger attached — JIT will install on the next boot.")
 +                            : AppLocalized("No debugger is attached yet.")
@@ -708192,10 +708220,10 @@ diff --git a/src/ios/default_mount/usr/local/bin/xdg-open b/src/ios/default_moun
 old mode 100755
 new mode 100644
 diff --git a/src/ios/iSH/ISHKernel.h b/src/ios/iSH/ISHKernel.h
-index a70cd20..e8bc0a2 100644
+index a70cd20..3b0a7e8 100644
 --- a/src/ios/iSH/ISHKernel.h
 +++ b/src/ios/iSH/ISHKernel.h
-@@ -35,6 +35,22 @@ typedef void (^ISHCommandCompletionCallback)(NSString *output, NSError * _Nullab
+@@ -35,6 +35,31 @@ typedef void (^ISHCommandCompletionCallback)(NSString *output, NSError * _Nullab
  /// @return 0 on success, negative error code on failure
  - (int)bootWithRootPath:(NSString *)rootPath;
  
@@ -708211,6 +708239,15 @@ index a70cd20..e8bc0a2 100644
 +/// Probed once (a 1 MiB map plus a two-instruction self-test) and cached.
 ++ (BOOL)jitSelfMapAvailable;
 +
++/// [T-jit-husk-parity] Tell the allocator whether StikDebug is installed, i.e.
++/// whether an attached debugger will answer JIT trap requests. Without it no
++/// `brk` is issued: a debugger that does not service one freezes the app.
+++ (void)setJITTrapServicerExpected:(BOOL)expected;
++
++/// [T-jit-husk-parity] YES once a JIT region was installed (or, below iOS 26,
++/// self-mapping was confirmed) in this process.
+++ (BOOL)jitRegionClaimed;
++
 +/// Install a prepared executable region into libish, if the user enabled JIT
 +/// (`agent.jit.enabled`) and a debugger is attached. Called from boot, before
 +/// the first translated block. NO means "run gadgets", never an error state.
@@ -708219,7 +708256,7 @@ index a70cd20..e8bc0a2 100644
  /// instead of the gadget engine for the guest modules they cover. On by
  /// default (an unset key reads YES; a stored value wins). Persisted under `AOJITEnabledDefaultsKey`; applied before the
 diff --git a/src/ios/iSH/ISHKernel.m b/src/ios/iSH/ISHKernel.m
-index be9078c..3acfd10 100644
+index be9078c..0aa53bc 100644
 --- a/src/ios/iSH/ISHKernel.m
 +++ b/src/ios/iSH/ISHKernel.m
 @@ -44,6 +44,10 @@ static NSString *const AOJITEnabledDefaultsKey = @"aojitEnabled";
@@ -708233,7 +708270,7 @@ index be9078c..3acfd10 100644
  #include <unistd.h>     // usleep
  #import <mach/mach.h>   // task_info / TASK_VM_INFO (phys_footprint)
  #include <execinfo.h>
-@@ -1040,6 +1044,264 @@ static void install_jit_crash_handler(void) {
+@@ -1040,6 +1044,298 @@ static void install_jit_crash_handler(void) {
  }
  
  // Forward declaration of private methods for C callbacks
@@ -708327,6 +708364,35 @@ index be9078c..3acfd10 100644
 +#endif
 +}
 +
++// [T-jit-husk-parity] Code-signing status via csops(CS_OPS_STATUS). Reading
++// CS_DEBUGGED asks "is a debugger attached" without executing anything; the
++// brk probe it replaces could freeze the app (see ish_jit_probe_serviced).
++static BOOL ish_cs_status(uint32_t *flags) {
++    typedef int (*csops_fn)(pid_t, unsigned int, void *, size_t);
++    static csops_fn csops_ptr;
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{ csops_ptr = (csops_fn)dlsym(RTLD_DEFAULT, "csops"); });
++    if (csops_ptr == NULL) return NO;
++    return csops_ptr(getpid(), 0 /* CS_OPS_STATUS */, flags, sizeof(*flags)) == 0;
++}
++
++static BOOL ish_cs_debugged(void) {
++    uint32_t flags = 0;
++    return ish_cs_status(&flags) && (flags & 0x10000000 /* CS_DEBUGGED */) != 0;
++}
++
++static BOOL ish_os_enforces_txm(void) {
++    return [[NSProcessInfo processInfo] operatingSystemVersion].majorVersion >= 26;
++}
++
++// [T-jit-husk-parity] Set from Swift: StikDebug is installed, i.e. the attached
++// debugger (if any) runs the trap-servicing script. A brk issued to a debugger
++// that does not answer it stops the whole process for good (TrollStore's
++// enable-jit attaches for ~100 ms and services nothing; LiveContainer marks
++// apps debugged and answers no brk).
++static _Atomic(bool) g_jit_trap_servicer_expected;
++static _Atomic(bool) g_jit_region_claimed;
++
 +// Install a prepared region into libish. Returns NO (with a reason) when the
 +// device offers no route; the caller must treat that as "run gadgets".
 +static BOOL ish_ios_install_jit_region(size_t bytes, NSString **reason) {
@@ -708341,6 +708407,15 @@ index be9078c..3acfd10 100644
 +    if (bytes < (16u << 20)) bytes = 16u << 20;
 +    if (bytes > (120u << 20)) bytes = 120u << 20;
 +
++    // [T-jit-husk-parity] Never trap without a debugger that runs the script.
++    if (!ish_cs_debugged()) {
++        if (reason) *reason = @"no debugger attached (CS_DEBUGGED clear)";
++        return NO;
++    }
++    if (!atomic_load(&g_jit_trap_servicer_expected)) {
++        if (reason) *reason = @"a debugger is attached but StikDebug is not installed, so nothing will answer JIT traps";
++        return NO;
++    }
 +    if (ish_jit_probe_serviced() == 0) {
 +        if (reason) *reason = @"no debugger is servicing JIT traps (StikDebug not attached)";
 +        return NO;
@@ -708438,20 +708513,16 @@ index be9078c..3acfd10 100644
 +    return (info.protection & VM_PROT_EXECUTE) != 0;
 +}
 +
-+// [T-trollstore-jit] Only a platform binary (TrollStore) or a process the
-+// jailbreak marked CS_DEBUGGED can own self-made executable pages, and only
-+// below iOS 26 (TXM). Anything else must not even try: see above.
++// [T-trollstore-jit] Below iOS 26 (no TXM) a TrollStore or jailbroken process
++// can make its own executable memory. No flag is required up front: Dopamine
++// hides CS_DEBUGGED unless "Allow JIT in Apps" is on while still letting apps
++// run code they wrote (Husk, docs/02). The real gate is the region's actual
++// protection after mprotect, checked below before anything is executed. On
++// iOS 26+ only a debugger can grant executable memory, so it is never tried.
 +static BOOL ish_process_may_self_map(void) {
-+    if ([[NSProcessInfo processInfo] operatingSystemVersion].majorVersion >= 26) return NO;
-+    typedef int (*csops_fn)(pid_t, unsigned int, void *, size_t);
-+    csops_fn csops_ptr = (csops_fn)dlsym(RTLD_DEFAULT, "csops");
-+    if (csops_ptr == NULL) return NO;
-+    uint32_t flags = 0;
-+    if (csops_ptr(getpid(), 0 /* CS_OPS_STATUS */, &flags, sizeof(flags)) != 0) return NO;
-+    const uint32_t CS_PLATFORM_BINARY_FLAG = 0x04000000;
-+    const uint32_t CS_DEBUGGED_FLAG = 0x10000000;
-+    return (flags & (CS_PLATFORM_BINARY_FLAG | CS_DEBUGGED_FLAG)) != 0;
++    return !ish_os_enforces_txm();
 +}
++
 +
 +static BOOL ish_ios_self_map_selftest(void) {
 +#if !defined(__aarch64__)
@@ -708498,7 +708569,7 @@ index be9078c..3acfd10 100644
  @interface ISHKernel()
  - (void)handleCommandOutputInternal:(NSString *)output;
  @end
-@@ -1199,6 +1461,17 @@ static void handle_process_exit(struct task *task, int code) {
+@@ -1199,6 +1495,17 @@ static void handle_process_exit(struct task *task, int code) {
      // 0. Install JIT crash recovery handler (must be before any JIT code runs)
      install_jit_crash_handler();
  
@@ -708516,7 +708587,7 @@ index be9078c..3acfd10 100644
      // [T-ish-anon-cap-dynamic] Derive the guest anonymous-memory cap from what
      // THIS device can actually spare, instead of one compile-time number that
      // is decorative on big phones and useless on small ones. os_proc_
-@@ -2939,3 +3212,49 @@ void ish_cpu_top_start(void) {
+@@ -2939,3 +3246,63 @@ void ish_cpu_top_start(void) {
  }
  
  @end
@@ -708527,11 +708598,19 @@ index be9078c..3acfd10 100644
 +@implementation ISHKernel (JITSubstrate)
 +
 ++ (BOOL)jitDebuggerAttached {
-+#if defined(__aarch64__)
-+    return ish_jit_probe_serviced() != 0;
-+#else
-+    return NO;
-+#endif
++    // [T-jit-husk-parity] CS_DEBUGGED, not the brk probe: this is called from
++    // view appearance and "Check again", and a brk to a debugger that does not
++    // answer it freezes the app. The probe still runs once, inside the
++    // allocator, where its answer is acted on immediately.
++    return ish_cs_debugged();
++}
++
+++ (void)setJITTrapServicerExpected:(BOOL)expected {
++    atomic_store(&g_jit_trap_servicer_expected, expected);
++}
++
+++ (BOOL)jitRegionClaimed {
++    return atomic_load(&g_jit_region_claimed);
 +}
 +
 ++ (BOOL)jitSelfMapAvailable {
@@ -708549,17 +708628,23 @@ index be9078c..3acfd10 100644
 +    if (![mode isEqualToString:@"jit"]) {
 +        return NO;
 +    }
++    // [T-jit-husk-parity] Idempotent: called at launch, on every return to the
++    // foreground and at boot. A second debugger region would leak the first.
++    if (atomic_load(&g_jit_region_claimed)) return YES;
++    // Below iOS 26 a TrollStore / jailbroken process makes its own region
++    // (libish's map_dual at first translation) and must not trap at all.
++    if (!ish_os_enforces_txm() && [self jitSelfMapAvailable]) {
++        NSLog(@"[JIT] self-mapped executable memory available; libish will map its own region");
++        atomic_store(&g_jit_region_claimed, true);
++        return YES;
++    }
 +    NSInteger mb = [[NSUserDefaults standardUserDefaults] integerForKey:@"agent.jit.regionMB"];
 +    if (mb < 16 || mb > 96) mb = 32;
 +    NSString *reason = nil;
 +    BOOL ok = ish_ios_install_jit_region((size_t)mb << 20, &reason);
-+    if (!ok) {
-+        // [T-trollstore-jit] Not an error on TrollStore / jailbreak: with no
-+        // external region libish maps its own (map_dual) at first translation.
-+        if ([self jitSelfMapAvailable]) {
-+            NSLog(@"[JIT] no debugger region (%@); libish will self-map (dynamic-codesigning)", reason);
-+            return YES;
-+        }
++    if (ok) {
++        atomic_store(&g_jit_region_claimed, true);
++    } else {
 +        NSLog(@"[JIT] region not installed: %@", reason);
 +    }
 +    return ok;
