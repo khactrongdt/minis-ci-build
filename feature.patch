@@ -703925,7 +703925,7 @@ index 861cc8b..049ff39 100644
          let url: URL
          do {
 diff --git a/src/ios/Views/Settings/MountedFoldersSettingsView.swift b/src/ios/Views/Settings/MountedFoldersSettingsView.swift
-index 3c0c8e0..c712423 100644
+index 3c0c8e0..546c23a 100644
 --- a/src/ios/Views/Settings/MountedFoldersSettingsView.swift
 +++ b/src/ios/Views/Settings/MountedFoldersSettingsView.swift
 @@ -30,6 +30,9 @@ struct MountedFoldersSettingsView: View {
@@ -704028,8 +704028,7 @@ index 3c0c8e0..c712423 100644
 +                        Image(systemName: CompatSymbol.resolve("plus"))
 +                    }
 +                    .disabled(model.isAtCapacity)
-                 }
--                .disabled(model.isAtCapacity)
++                }
 +            }
 +        }
 +        .sheet(isPresented: $showSystemMount) {
@@ -704039,7 +704038,8 @@ index 3c0c8e0..c712423 100644
 +                    showSystemMount = false
 +                } catch {
 +                    errorText = error.localizedDescription
-+                }
+                 }
+-                .disabled(model.isAtCapacity)
 +            } onCancel: {
 +                showSystemMount = false
              }
@@ -704161,7 +704161,7 @@ index 3c0c8e0..c712423 100644
 +                Section {
 +                    TextField(LKey("/var/mobile/Documents"), text: $path)
 +                        .autocorrectionDisabled(true)
-+                        .textInputAutocapitalization(.never)
++                        .compat14TextInputAutocapitalization(.never)
 +                        .onChange(of: path) { newValue in
 +                            // Default the mount name to the last path component
 +                            // until the user types their own.
@@ -704185,7 +704185,7 @@ index 3c0c8e0..c712423 100644
 +                                Text(s.label)
 +                                Spacer()
 +                                Text(s.path).foregroundColor(.secondary)
-+                                    .font(.caption.monospaced())
++                                    .font(.system(.caption, design: .monospaced))
 +                            }
 +                        }
 +                        .foregroundColor(.primary)
@@ -704197,7 +704197,7 @@ index 3c0c8e0..c712423 100644
 +                Section {
 +                    TextField(LKey("Mount name"), text: $name)
 +                        .autocorrectionDisabled(true)
-+                        .textInputAutocapitalization(.never)
++                        .compat14TextInputAutocapitalization(.never)
 +                        .onChange(of: name) { _ in nameEditedByUser = true }
 +                    Toggle(LKey("Allow writing"), isOn: $allowWrite)
 +                } header: {
