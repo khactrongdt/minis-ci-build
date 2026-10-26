@@ -685228,7 +685228,7 @@ index 0272660..49dd368 100644
                      #endif
                  } label: {
 diff --git a/src/ios/Views/ContentView/ContentView.swift b/src/ios/Views/ContentView/ContentView.swift
-index 2f76a8c..ab0159e 100644
+index 2f76a8c..57e43bf 100644
 --- a/src/ios/Views/ContentView/ContentView.swift
 +++ b/src/ios/Views/ContentView/ContentView.swift
 @@ -365,7 +365,7 @@ struct ContentView: View {
@@ -685262,7 +685262,48 @@ index 2f76a8c..ab0159e 100644
  
      /// [T-ios-bg-nav-push-watchdog] How long a deferred push stays valid.
      ///
-@@ -571,13 +575,15 @@ struct ContentView: View {
+@@ -561,6 +565,40 @@ struct ContentView: View {
+     /// override where the user just chose to be.
+     static let pendingBackgroundNavigationTTL: TimeInterval = 90
+ 
++    // [T-ios14-typecheck] Split out of `body`: the 5-case switch inside
++    // `.sheet(item:)` pushed the iOS 14 type checker over its budget.
++    @ViewBuilder
++    private func toolSheetContent(_ sheet: ToolSheet) -> some View {
++        switch sheet {
++        case .settings:
++            SettingsSheet(showTerminal: $showTerminal)
++        case .rootfsManagement:
++            CompatNavigationStack {
++                RootfsManagementView()
++                    .toolbar {
++                        ToolbarItem(placement: .navigationBarTrailing) {
++                            Button(AppLocalized("Done")) { activeToolSheet = nil }
++                        }
++                    }
++            }
++        case .browser:
++            BrowserSheetView(pool: browserPool)
++        case .browserManagement:
++            CompatNavigationStack {
++                BrowserManagementView(pool: browserPool)
++            }
++        case .syncMigrationDetail:
++            CompatNavigationStack {
++                SyncMigrationDetailView()
++                    .toolbar {
++                        ToolbarItem(placement: .navigationBarTrailing) {
++                            Button(AppLocalized("Done")) { activeToolSheet = nil }
++                        }
++                    }
++            }
++        }
++    }
++
+     var body: some View {
+         GeometryReader { geo in
+             let wide = isIPad && geo.size.width >= compactThreshold
+@@ -571,13 +609,15 @@ struct ContentView: View {
                      stackLayout
                  }
              }
@@ -685280,7 +685321,7 @@ index 2f76a8c..ab0159e 100644
              .animation(.easeInOut(duration: 0.25), value: forceSyncToast)
              .onChange(of: wide) { newWide in
                  isWideLayout = newWide
-@@ -718,7 +724,7 @@ struct ContentView: View {
+@@ -718,7 +758,7 @@ struct ContentView: View {
          // [T-ios-listsessions-perf] The refresh cooldown timer. See
          // `sessionRefreshCooldownDeadline` for why this is a task keyed on a
          // Date rather than a stored DispatchWorkItem.
@@ -685289,7 +685330,7 @@ index 2f76a8c..ab0159e 100644
              guard let deadline = sessionRefreshCooldownDeadline else { return }
              let delay = deadline.timeIntervalSinceNow
              if delay > 0 {
-@@ -771,7 +777,7 @@ struct ContentView: View {
+@@ -771,7 +811,7 @@ struct ContentView: View {
              }
          }
          .fullScreenCover(isPresented: $showTerminal) {
@@ -685298,41 +685339,43 @@ index 2f76a8c..ab0159e 100644
                  ISHTerminalView(showCloseButton: true)
              }
          }
-@@ -793,26 +799,26 @@ struct ContentView: View {
-             case .settings:
-                 SettingsSheet(showTerminal: $showTerminal)
-             case .rootfsManagement:
+@@ -789,34 +829,7 @@ struct ContentView: View {
+             AlarmListView()
+         }
+         .sheet(item: $activeToolSheet) { sheet in
+-            switch sheet {
+-            case .settings:
+-                SettingsSheet(showTerminal: $showTerminal)
+-            case .rootfsManagement:
 -                NavigationStack {
-+                CompatNavigationStack {
-                     RootfsManagementView()
-                         .toolbar {
+-                    RootfsManagementView()
+-                        .toolbar {
 -                            ToolbarItem(placement: .topBarTrailing) {
 -                                Button("Done") { activeToolSheet = nil }
-+                            ToolbarItem(placement: .navigationBarTrailing) {
-+                                Button(AppLocalized("Done")) { activeToolSheet = nil }
-                             }
-                         }
-                 }
-             case .browser:
-                 BrowserSheetView(pool: browserPool)
-             case .browserManagement:
+-                            }
+-                        }
+-                }
+-            case .browser:
+-                BrowserSheetView(pool: browserPool)
+-            case .browserManagement:
 -                NavigationStack {
-+                CompatNavigationStack {
-                     BrowserManagementView(pool: browserPool)
-                 }
-             case .syncMigrationDetail:
+-                    BrowserManagementView(pool: browserPool)
+-                }
+-            case .syncMigrationDetail:
 -                NavigationStack {
-+                CompatNavigationStack {
-                     SyncMigrationDetailView()
-                         .toolbar {
+-                    SyncMigrationDetailView()
+-                        .toolbar {
 -                            ToolbarItem(placement: .topBarTrailing) {
 -                                Button("Done") { activeToolSheet = nil }
-+                            ToolbarItem(placement: .navigationBarTrailing) {
-+                                Button(AppLocalized("Done")) { activeToolSheet = nil }
-                             }
-                         }
-                 }
-@@ -835,9 +841,15 @@ struct ContentView: View {
+-                            }
+-                        }
+-                }
+-            }
++            toolSheetContent(sheet)
+         }
+         // Something else is taking over the screen (an incoming share, a
+         // WebApp deep link, a `.minisbak` opened from Files). iOS will not
+@@ -835,9 +848,15 @@ struct ContentView: View {
                  singleDeleteInfo = nil
              }
              .onAppear {
@@ -685350,7 +685393,7 @@ index 2f76a8c..ab0159e 100644
          }
          .sheet(item: $sessionToEdit) { session in
              SessionEditSheet(session: session) { newTitle, newCategory in
-@@ -849,7 +861,7 @@ struct ContentView: View {
+@@ -849,7 +868,7 @@ struct ContentView: View {
                  }
                  sessionToEdit = nil
              }
@@ -685359,7 +685402,7 @@ index 2f76a8c..ab0159e 100644
          }
          .sheet(isPresented: $showDeleteConfirm, onDismiss: {
              if deleteInfo == nil {
-@@ -866,7 +878,7 @@ struct ContentView: View {
+@@ -866,7 +885,7 @@ struct ContentView: View {
                  deleteSelectedSessions()
                  showDeleteConfirm = false
              }
@@ -685368,7 +685411,7 @@ index 2f76a8c..ab0159e 100644
          }
          .sheet(isPresented: $showExportPreview) {
              ExportPreviewSheet(fileURL: exportFileURL, previewURL: exportPreviewURL, summary: exportSummary)
-@@ -901,7 +913,7 @@ struct ContentView: View {
+@@ -901,7 +920,7 @@ struct ContentView: View {
                  if req.fromMultiSelect { folderMoveApplied = true }
                  folderPickerRequest = nil
              }
@@ -685377,7 +685420,7 @@ index 2f76a8c..ab0159e 100644
          }
          .modifier(FolderAlertsModifier(
              folderToRename: $folderToRename,
-@@ -941,7 +953,7 @@ struct ContentView: View {
+@@ -941,7 +960,7 @@ struct ContentView: View {
                  }
              }
          ))
@@ -685386,7 +685429,7 @@ index 2f76a8c..ab0159e 100644
              if isExporting {
                  ZStack {
                      Color.black.opacity(0.3).ignoresSafeArea()
-@@ -958,26 +970,26 @@ struct ContentView: View {
+@@ -958,26 +977,26 @@ struct ContentView: View {
                          // on dark, so this fixes light mode without touching
                          // how dark mode looks today.
                          ProgressView()
@@ -685419,7 +685462,7 @@ index 2f76a8c..ab0159e 100644
              // [T-p1-delegate-task] Hidden child sessions never reach the
              // sidebar; they are entered from their parent's helper block.
              sessions = await ChatStore.shared.listSessions().filter { !$0.isChild }
-@@ -1226,9 +1238,7 @@ struct ContentView: View {
+@@ -1226,9 +1245,7 @@ struct ContentView: View {
              // iPhone (only the launch / share / notification paths append), so
              // name every page: a ghost page under a new chat shows up here.
              if navigationPath.count > 1 {
@@ -685430,7 +685473,7 @@ index 2f76a8c..ab0159e 100644
                  shareLog.warning("[NavStack] depth=\(navigationPath.count) top=\(currentStackSessionId ?? "nil") path=\(ids)")
              }
              if navigationPath.isEmpty { CrashBreadcrumbs.setSlot("page", value: "home") }
-@@ -1472,7 +1482,7 @@ struct ContentView: View {
+@@ -1472,7 +1489,7 @@ struct ContentView: View {
  
      // Used by ContentView+FAB.swift (and the search field focus).
      @State var fabDidDrag = false
@@ -692557,10 +692600,44 @@ index 67bbc22..8edbb98 100644
  
      @ViewBuilder
 diff --git a/src/ios/Views/Rootfs/AOJITSettingsView.swift b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-index 4731141..c913b42 100644
+index 4731141..ec4fc9e 100644
 --- a/src/ios/Views/Rootfs/AOJITSettingsView.swift
 +++ b/src/ios/Views/Rootfs/AOJITSettingsView.swift
-@@ -609,10 +609,10 @@ struct AOJITSettingsSection: View {
+@@ -600,6 +600,33 @@ struct AOJITSettingsSection: View {
+     @State private var pendingRestore: AOJITImage?
+ 
+     var body: some View {
++        sectionContent
++            .onAppear { if model.enabled { model.refresh() } }
++            // [T-aojit-fix-confirm] Fix runs `apk add <pkg>=<version>` in the
++            // user's container, which can replace (even downgrade) an installed
++            // package. Say exactly what will be installed and let the user confirm.
++            .compatConfirmationDialog(
++                fixTitle,
++                isPresented: fixPresented,
++                titleVisibility: .visible,
++                presenting: pendingFix,
++                message: fixMessage,
++                actions: fixActions
++            )
++            // [T-aojit-restore] Plan B for a core package: a warning, not a plain
++            // confirmation. The destructive button is the only way to start it.
++            .compatAlert(
++                restoreTitle,
++                isPresented: restorePresented,
++                presenting: pendingRestore,
++                message: restoreMessage,
++                actions: restoreActions
++            )
++    }
++
++    // [T-ios14-typecheck] Split out of `body`: one Section header+footer+two
++    // dialogs in a single expression made the iOS 14 type checker give up.
++    private var sectionContent: some View {
+         Section {
+             Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) {
+                 Label("AOJIT Optimization", systemImage: "bolt.horizontal.circle")
+@@ -609,51 +636,73 @@ struct AOJITSettingsSection: View {
                      row(image)
                  }
                  if let error = model.fixError {
@@ -692573,71 +692650,103 @@ index 4731141..c913b42 100644
                  }
              }
          } header: {
-@@ -623,7 +623,10 @@ struct AOJITSettingsSection: View {
-                 // [T-aojit-family]
-                 Text("Each library has one image, recorded from the build listed: that build runs at full speed. Other versions of the same library still run the code that did not change from the image and emulate the rest, so they get part of the gain.")
-                 if !model.enabled {
+             Text("AOJIT")
+         } footer: {
+-            VStack(alignment: .leading, spacing: 6) {
+-                Text("Runs JIT code recorded and compiled ahead of time for the libraries below, instead of emulating them instruction by instruction. Shell pipelines typically run 2–4× faster. Applies to commands started after switching.")
+-                // [T-aojit-family]
+-                Text("Each library has one image, recorded from the build listed: that build runs at full speed. Other versions of the same library still run the code that did not change from the image and emulate the rest, so they get part of the gain.")
+-                if !model.enabled {
 -                    Text("Covers: \(AOJITImage.catalog.map(\.name).joined(separator: ", "))")
-+                    // Joined outside the interpolation: the nested string literal
-+                    // inside `\(…)` made the iOS 14 checker give up.
-+                    let covered = AOJITImage.catalog.map(\.name).joined(separator: ", ")
-+                    Text(verbatim: "Covers: " + covered)
-                 }
+-                }
++            footerContent
++        }
++    }
++
++    @ViewBuilder
++    private var footerContent: some View {
++        VStack(alignment: .leading, spacing: 6) {
++            Text("Runs JIT code recorded and compiled ahead of time for the libraries below, instead of emulating them instruction by instruction. Shell pipelines typically run 2–4× faster. Applies to commands started after switching.")
++            // [T-aojit-family]
++            Text("Each library has one image, recorded from the build listed: that build runs at full speed. Other versions of the same library still run the code that did not change from the image and emulate the rest, so they get part of the gain.")
++            if !model.enabled {
++                // Joined outside the interpolation: the nested string literal
++                // inside `\(…)` made the iOS 14 checker give up.
++                let covered = AOJITImage.catalog.map(\.name).joined(separator: ", ")
++                Text(verbatim: "Covers: " + covered)
              }
          }
-@@ -631,29 +634,37 @@ struct AOJITSettingsSection: View {
-         // [T-aojit-fix-confirm] Fix runs `apk add <pkg>=<version>` in the
-         // user's container, which can replace (even downgrade) an installed
-         // package. Say exactly what will be installed and let the user confirm.
+-        .onAppear { if model.enabled { model.refresh() } }
+-        // [T-aojit-fix-confirm] Fix runs `apk add <pkg>=<version>` in the
+-        // user's container, which can replace (even downgrade) an installed
+-        // package. Say exactly what will be installed and let the user confirm.
 -        .confirmationDialog(
-+        .compatConfirmationDialog(
-             pendingFix.map { AppLocalized("Install \($0.build.package)?") } ?? "",
-             isPresented: Binding(get: { pendingFix != nil }, set: { if !$0 { pendingFix = nil } }),
-             titleVisibility: .visible,
+-            pendingFix.map { AppLocalized("Install \($0.build.package)?") } ?? "",
+-            isPresented: Binding(get: { pendingFix != nil }, set: { if !$0 { pendingFix = nil } }),
+-            titleVisibility: .visible,
 -            presenting: pendingFix
 -        ) { image in
 -            Button("Install \(image.build.package)") { model.fix(image) }
 -            Button("Cancel", role: .cancel) {}
 -        } message: { image in
 -            Text("Runs “apk add \(image.apkSpec ?? "")” in the Shell Container. If another version of \(image.name) is installed, it is replaced with this one, which may be older. Other packages are not changed.")
-+            presenting: pendingFix,
-+            message: { image in "Runs “apk add \(image.apkSpec ?? "")” in the Shell Container. If another version of \(image.name) is installed, it is replaced with this one, which may be older. Other packages are not changed." }) { image in
++    }
 +
-+            CompatAlertAction("Install \(image.build.package)") {
-+                model.fix(image) 
-+            }
-+            CompatAlertAction("Cancel", role: .cancel) {
++    private var fixTitle: String {
++        pendingFix.map { AppLocalized("Install \($0.build.package)?") } ?? ""
++    }
 +
-+            }
++    private var fixPresented: Binding<Bool> {
++        Binding(get: { pendingFix != nil }, set: { if !$0 { pendingFix = nil } })
++    }
++
++    private func fixMessage(_ image: AOJITImage) -> String {
++        "Runs “apk add \(image.apkSpec ?? "")” in the Shell Container. If another version of \(image.name) is installed, it is replaced with this one, which may be older. Other packages are not changed."
++    }
++
++    @CompatAlertBuilder
++    private func fixActions(_ image: AOJITImage) -> [CompatAlertElement] {
++        CompatAlertAction("Install \(image.build.package)") {
++            model.fix(image)
++        }
++        CompatAlertAction("Cancel", role: .cancel) {
++        }
++    }
++
++    private var restoreTitle: String {
++        pendingRestore.map { AppLocalized("Restore \($0.build.package)?") } ?? ""
++    }
++
++    private var restorePresented: Binding<Bool> {
++        Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } })
++    }
++
++    private func restoreMessage(_ image: AOJITImage) -> String {
++        (image.coreRole ?? "") + "\n\n" + String(AppLocalized("This is a core system package: if it breaks, no program in the Shell Container can start. Minis first downloads the installed build for a rollback and does a dry run, stops without changing anything if other packages would be affected, and rolls back if the install fails. Back up files you cannot lose before continuing. The next apk upgrade may replace the restored build again."))
++    }
++
++    @CompatAlertBuilder
++    private func restoreActions(_ image: AOJITImage) -> [CompatAlertElement] {
++        CompatAlertAction("Restore", role: .destructive) {
++            model.restore(image)
          }
-         // [T-aojit-restore] Plan B for a core package: a warning, not a plain
-         // confirmation. The destructive button is the only way to start it.
+-        // [T-aojit-restore] Plan B for a core package: a warning, not a plain
+-        // confirmation. The destructive button is the only way to start it.
 -        .alert(
-+        .compatAlert(
-             pendingRestore.map { AppLocalized("Restore \($0.build.package)?") } ?? "",
-             isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
+-            pendingRestore.map { AppLocalized("Restore \($0.build.package)?") } ?? "",
+-            isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
 -            presenting: pendingRestore
-+            presenting: pendingRestore,
-+            message: { image -> String in
-+                (image.coreRole ?? "") + "\n\n" + String(AppLocalized("This is a core system package: if it breaks, no program in the Shell Container can start. Minis first downloads the installed build for a rollback and does a dry run, stops without changing anything if other packages would be affected, and rolls back if the install fails. Back up files you cannot lose before continuing. The next apk upgrade may replace the restored build again."))
-+            }
-         ) { image in
+-        ) { image in
 -            Button("Restore", role: .destructive) { model.restore(image) }
 -            Button("Cancel", role: .cancel) {}
 -        } message: { image in
 -            Text(image.coreRole ?? "") + Text(verbatim: "\n\n")
 -                + Text("This is a core system package: if it breaks, no program in the Shell Container can start. Minis first downloads the installed build for a rollback and does a dry run, stops without changing anything if other packages would be affected, and rolls back if the install fails. Back up files you cannot lose before continuing. The next apk upgrade may replace the restored build again.")
-+
-+            CompatAlertAction("Restore", role: .destructive) {
-+                model.restore(image) 
-+            }
-+            CompatAlertAction("Cancel", role: .cancel) {
-+
-+            }
++        CompatAlertAction("Cancel", role: .cancel) {
          }
      }
  
-@@ -666,43 +677,43 @@ struct AOJITSettingsSection: View {
+@@ -666,43 +715,43 @@ struct AOJITSettingsSection: View {
                  Spacer()
                  stateBadge(image)
              }
@@ -692694,7 +692803,7 @@ index 4731141..c913b42 100644
                  .disabled(model.fixing != nil)
              }
              if image.apkSpec != nil, needsFix(image) {
-@@ -710,15 +721,15 @@ struct AOJITSettingsSection: View {
+@@ -710,15 +759,15 @@ struct AOJITSettingsSection: View {
                      pendingFix = image
                  } label: {
                      if model.fixing == image.id {
@@ -692713,7 +692822,7 @@ index 4731141..c913b42 100644
                  .disabled(model.fixing != nil)
              }
          }
-@@ -747,7 +758,7 @@ struct AOJITSettingsSection: View {
+@@ -747,7 +796,7 @@ struct AOJITSettingsSection: View {
              badge("Rejected", color: .red)
          } else {
              switch model.states[image.id] ?? .checking {
@@ -692722,7 +692831,7 @@ index 4731141..c913b42 100644
              case .matched: badge("Ready", color: .green)
              case .family: badge("Partial", color: .blue)
              case .notInstalled: badge("Not installed", color: .secondary)
-@@ -759,7 +770,7 @@ struct AOJITSettingsSection: View {
+@@ -759,7 +808,7 @@ struct AOJITSettingsSection: View {
      private func badge(_ text: LocalizedStringKey, color: Color) -> some View {
          Text(text)
              .font(.caption2.weight(.semibold))
