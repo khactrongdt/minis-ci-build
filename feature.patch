@@ -301003,7 +301003,7 @@ index 24c9c76..70d272a 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..a6a5c45 100644
+index 7255ea3..7250c10 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 @@ -16,10 +16,80 @@ extension AIChatViewModel {
@@ -301206,7 +301206,7 @@ index 7255ea3..a6a5c45 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +342,754 @@ extension AIChatViewModel {
+@@ -271,3 +342,805 @@ extension AIChatViewModel {
      }
  
  }
@@ -301344,17 +301344,24 @@ index 7255ea3..a6a5c45 100644
 +        }
 +
 +        // ── trollstore: marker next to the .app, or a platform binary ───────
-+        let platformApp = hasPlatformApplicationEntitlement()
++        // [T-sectask-uaf-crash] Query the entitlement only when the cheap
++        // file-system marker did not already answer. That keeps the SecTask
++        // lookup — the call that used to fault inside Security — off the path
++        // for every install that does carry a marker.
++        var platformApp: Bool?
 +        if let marker = trollStoreMarker() {
 +            kinds.append(.trollstore)
 +            evidence.append(marker)
-+        } else if platformApp == true, kinds.isEmpty {
++        } else if kinds.isEmpty {
++            platformApp = hasPlatformApplicationEntitlement()
 +            // platform-application alone already means "not a sandboxed App
 +            // Store build": only TrollStore/JB signing grants it, so on its own
 +            // it is TrollStore evidence. When a jailbreak marker already fired
 +            // we keep the jailbreak label and do not claim TrollStore.
-+            kinds.append(.trollstore)
-+            evidence.append("platform-application entitlement")
++            if platformApp == true {
++                kinds.append(.trollstore)
++                evidence.append("platform-application entitlement")
++            }
 +        }
 +
 +        let info = DeviceEnvironmentInfo(kinds: kinds, evidence: evidence,
@@ -301402,19 +301409,60 @@ index 7255ea3..a6a5c45 100644
 +        return nil
 +    }
 +
++    /// `platform-application`, answered by `csops` first and only then by SecTask.
++    ///
++    /// [T-sectask-uaf-crash] `csops(pid, CS_OPS_STATUS, …)` answers the same
++    /// question a `platform-application` entitlement does: CS_PLATFORM_BINARY is
++    /// exactly the flag such a signature sets. It is a plain syscall — no
++    /// `SecTaskRef`, no `CFString` handed to Security — which matters because
++    /// the SecTask route is what faulted on iOS 15/16 (see
++    /// `platformApplicationViaSecTask`). SecTask stays only as a fallback for
++    /// the case where the private symbol cannot be resolved.
++    static func hasPlatformApplicationEntitlement() -> Bool? {
++        if let viaCsops = isPlatformBinaryViaCsops() { return viaCsops }
++        return platformApplicationViaSecTask()
++    }
++
++    /// CS_OPS_STATUS = 0, CS_PLATFORM_BINARY = 0x0400_0000.
++    /// Returns nil when the private symbol or the syscall is unavailable, so the
++    /// caller can fall back instead of reporting a false negative.
++    private static func isPlatformBinaryViaCsops() -> Bool? {
++        // RTLD_DEFAULT is `(void *)-2`; spelled out so the Optional never has
++        // to be implicitly unwrapped inside dlsym's IUO parameter.
++        guard let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2),
++              let sym = dlsym(defaultHandle, "csops") else { return nil }
++        typealias CsopsFn = @convention(c) (pid_t, UInt32, UnsafeMutableRawPointer?, Int) -> Int32
++        let csops = unsafeBitCast(sym, to: CsopsFn.self)
++        var flags: UInt32 = 0
++        let rc = withUnsafeMutablePointer(to: &flags) { ptr -> Int32 in
++            csops(getpid(), 0, UnsafeMutableRawPointer(ptr), MemoryLayout<UInt32>.size)
++        }
++        guard rc == 0 else { return nil }
++        return (flags & 0x0400_0000) != 0
++    }
++
 +    /// `platform-application` via SecTask, resolved with dlsym so the build does
 +    /// not need Security.framework as a hard link dependency (and so the App
 +    /// Store variant simply gets nil if the symbols are stripped).
 +    ///
-+    /// All SecTask entry points are declared here with raw-pointer parameter
-+    /// types: that keeps the `@convention(c)` signatures valid without relying
-+    /// on how CF types are imported, and the returned +1 CF object is read once
-+    /// (cached by `shared`) so the single small leak is deliberate.
-+    static func hasPlatformApplicationEntitlement() -> Bool? {
-+        let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)
-+            ?? dlopen(nil, RTLD_LAZY)
-+        guard let handle else { return nil }
-+        defer { dlclose(handle) }
++    /// [T-sectask-uaf-crash] Two rules here, both learned from a SIGSEGV inside
++    /// Security on iOS 15/16 — the crash happened the first time Settings read
++    /// `DeviceEnvironmentInfo.shared`, i.e. on first access to this function:
++    ///
++    /// 1. The `CFString` key has to outlive the call. `"x" as CFString` bridges
++    ///    to a temporary whose only owner was the expression, so the raw pointer
++    ///    handed to `SecTaskCopyValueForEntitlement` could already be dangling
++    ///    (fault address was garbage, SEGV_ACCERR). `withExtendedLifetime` pins
++    ///    it for the duration of the call.
++    /// 2. Never `dlclose`. The old fallback handle was the main executable's
++    ///    (`dlopen(nil)`), and closing that is undefined behaviour; even closing
++    ///    a framework handle can pull symbols out from under later callers.
++    ///    Security lives in the dyld shared cache, so leaving it open costs
++    ///    nothing.
++    private static func platformApplicationViaSecTask() -> Bool? {
++        guard let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY) else {
++            return nil
++        }
 +        guard let createSym = dlsym(handle, "SecTaskCreateFromSelf"),
 +              let copySym = dlsym(handle, "SecTaskCopyValueForEntitlement") else { return nil }
 +
@@ -301426,8 +301474,11 @@ index 7255ea3..a6a5c45 100644
 +        let copyEntitlement = unsafeBitCast(copySym, to: CopyEntitlementFn.self)
 +
 +        guard let task = createTask(nil) else { return nil }
-+        let key = Unmanaged.passUnretained("platform-application" as CFString).toOpaque()
-+        guard let value = copyEntitlement(task, UnsafeRawPointer(key), nil) else { return nil }
++        let keyString = "platform-application" as CFString
++        let value = withExtendedLifetime(keyString) {
++            copyEntitlement(task, UnsafeRawPointer(Unmanaged.passUnretained(keyString).toOpaque()), nil)
++        }
++        guard let value else { return nil }
 +        let object = Unmanaged<AnyObject>.fromOpaque(value).takeRetainedValue()
 +        if let number = object as? NSNumber { return number.boolValue }
 +        if let flag = object as? Bool { return flag }
@@ -658596,7 +658647,7 @@ index 0000000..9023e83
 +</dict>
 +</plist>
 diff --git a/src/ios/Minis.xcodeproj/project.pbxproj b/src/ios/Minis.xcodeproj/project.pbxproj
-index b338001..ebac553 100644
+index b338001..7b6ad06 100644
 --- a/src/ios/Minis.xcodeproj/project.pbxproj
 +++ b/src/ios/Minis.xcodeproj/project.pbxproj
 @@ -7,6 +7,20 @@
@@ -658847,7 +658898,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -658867,7 +658918,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -658883,7 +658934,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -658912,7 +658963,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 2;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_USER_SCRIPT_SANDBOXING = YES;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -658959,7 +659010,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = Minis.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_PREVIEWS = YES;
@@ -659010,7 +659061,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = Minis.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_PREVIEWS = YES;
@@ -659061,7 +659112,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -659084,7 +659135,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -659107,7 +659158,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
@@ -659125,7 +659176,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = FileProvider/FileProvider.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = FileProvider/Info.plist;
@@ -659143,7 +659194,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
@@ -659161,7 +659212,7 @@ index b338001..ebac553 100644
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
@@ -659179,7 +659230,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_DEBUG_DYLIB = NO;
  				GENERATE_INFOPLIST_FILE = YES;
@@ -659201,7 +659252,7 @@ index b338001..ebac553 100644
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
 -				CURRENT_PROJECT_VERSION = 1;
-+				CURRENT_PROJECT_VERSION = 5;
++				CURRENT_PROJECT_VERSION = 6;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_DEBUG_DYLIB = NO;
  				GENERATE_INFOPLIST_FILE = YES;
