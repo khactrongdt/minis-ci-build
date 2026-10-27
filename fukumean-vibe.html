@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drip Mode</title>
+<style>
+  :root {
+    --bg: #07060b;
+    --fg: #f2eefc;
+    --muted: #8a82a3;
+    --accent: #b388ff;
+    --accent2: #4de2c5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #1a1030 0%, var(--bg) 60%);
+    color: var(--fg); font-family: "Helvetica Neue", Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px 16px; overflow-x: hidden;
+  }
+  h1 { margin: 0; font-size: clamp(32px, 8vw, 64px); letter-spacing: 2px; font-weight: 900;
+       background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); margin: 6px 0 20px; font-size: 14px; text-align: center; }
+  canvas { width: min(720px, 100%); height: 180px; border-radius: 16px; background: #0d0b16; }
+  .lyric { margin: 22px 0 8px; min-height: 64px; font-size: clamp(18px, 4.5vw, 28px); font-weight: 700;
+           text-align: center; transition: opacity .25s, transform .25s; }
+  .lyric.next { color: var(--muted); font-size: 15px; font-weight: 400; min-height: 24px; margin: 0 0 22px; }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: var(--accent); color: #120a22; border: 0; padding: 12px 28px; border-radius: 999px;
+    font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 0 24px #b388ff66;
+  }
+  button:active { transform: scale(.97); }
+  label { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .pads { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; width: min(720px, 100%); margin-top: 18px; }
+  .pad { height: 10px; border-radius: 3px; background: #1d1830; }
+  .pad.on { background: var(--accent2); box-shadow: 0 0 10px var(--accent2); }
+</style>
+</head>
+<body>
+  <h1>DRIP MODE</h1>
+  <div class="sub">原创 trap 节拍 + 原创歌词 · 致敬 Gunna《fukumean》的氛围 · 全部由 Web Audio 实时合成</div>
+
+  <canvas id="viz" width="1440" height="360"></canvas>
+
+  <div class="lyric" id="lyric">点击 PLAY 开始 ▶</div>
+  <div class="lyric next" id="next"></div>
+
+  <div class="controls">
+    <button id="play">PLAY</button>
+    <label>BPM <input id="bpm" type="range" min="110" max="160" value="132"><span id="bpmv">132</span></label>
+  </div>
+  <div class="pads" id="pads"></div>
+
+<script>
+// ---------- 原创歌词（每两小节一句） ----------
+const LYRICS = [
+  "Pull up in the night, yeah, the city glow purple",
+  "Ice on my wrist, it's a cold-weather circle",
+  "Said what I said, I ain't gotta repeat it",
+  "Built it from scratch, now they all wanna see it",
+  "Slide through the block with the windows down low",
+  "Bass in the trunk, let the whole street know",
+  "Stack it up quiet, let the numbers do talkin'",
+  "Drip so loud, I don't even need walkin'",
+];
+
+// ---------- 音频 ----------
+let ctx, master, analyser, delay, playing = false;
+let step = 0, nextTime = 0, timer = null;
+let bpm = 132;
+
+// 16 步 × 4 小节的鼓组
+const KICK  = "x.........x.....|x.........x..x..|x.........x.....|x......x..x.....";
+const SNARE = "........x.......|........x.......|........x.......|........x.......";
+const HAT   = "x.x.x.x.x.x.x.x.|x.x.x.x.x.xxx.x.|x.x.x.x.x.x.x.x.|x.x.x.xxxxx.x.x.";
+// 808 根音（半音偏移，相对 C1），每小节一个
+const BASS_ROOTS = [0, 0, -4, -2];   // C  C  Ab  Bb
+const BASS_PAT   = "x.....x...x.....|x.....x...x.....|x.....x...x..x..|x.....x...x.....";
+// 暗色钟琴旋律（C 小调），null 为休止
+const MEL = [
+  [15, null, 12, null, 10, null, 12, null, 7, null, null, null, 10, null, 12, null],
+  [15, null, 12, null, 10, null, 7,  null, 8, null, null, null, 7,  null, null, null],
+  [15, null, 12, null, 11, null, 12, null, 8, null, null, null, 11, null, 12, null],
+  [14, null, 12, null, 10, null, 7,  null, 10, null, null, null, 12, null, null, null],
+];
+
+const strip = s => s.replace(/\|/g, "");
+const kick = strip(KICK), snare = strip(SNARE), hat = strip(HAT), bassPat = strip(BASS_PAT);
+const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+
+function noiseBuffer() {
+  const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+let NOISE;
+
+function initAudio() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.gain.value = 0.8;
+  const comp = ctx.createDynamicsCompressor();
+  analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+  master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+
+  delay = ctx.createDelay(1); const fb = ctx.createGain(); fb.gain.value = 0.35;
+  const wet = ctx.createGain(); wet.gain.value = 0.3;
+  delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+  NOISE = noiseBuffer();
+}
+
+function playKick(t) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.3);
+}
+
+const curve = (() => { const c = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = i / 128 - 1; c[i] = Math.tanh(x * 3); } return c; })();
+
+function play808(t, semis, len) {
+  const f = midiHz(24 + semis);
+  const o = ctx.createOscillator(), g = ctx.createGain(), sh = ctx.createWaveShaper();
+  sh.curve = curve;
+  o.type = "sine";
+  o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(sh); sh.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.05);
+}
+
+function playNoise(t, { hp = 0, bp = 0, dur, vol }) {
+  const s = ctx.createBufferSource(); s.buffer = NOISE;
+  const f = ctx.createBiquadFilter();
+  if (hp) { f.type = "highpass"; f.frequency.value = hp; } else { f.type = "bandpass"; f.frequency.value = bp; f.Q.value = 0.8; }
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
+}
+
+function playClap(t) {
+  // 三次快速叠加的噪声 = 拍手感
+  for (let i = 0; i < 3; i++) playNoise(t + i * 0.012, { bp: 1500, dur: 0.18, vol: 0.5 });
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = 200; g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.12);
+}
+
+function playBell(t, semis) {
+  const f = midiHz(72 + semis);
+  [1, 2.01, 3.98].forEach((m, i) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = i ? "sine" : "triangle"; o.frequency.value = f * m;
+    const v = [0.12, 0.05, 0.02][i];
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.9 / (i + 1));
+    o.connect(g); g.connect(master); g.connect(delay); o.start(t); o.stop(t + 1);
+  });
+}
+
+function schedule(s, t) {
+  const sixteenth = 60 / bpm / 4;
+  const bar = Math.floor(s / 16) % 4, i = s % 64, inBar = s % 16;
+  if (kick[i] === "x") playKick(t);
+  if (snare[i] === "x") playClap(t);
+  if (hat[i] === "x") {
+    // 连续 x 时做 hi-hat roll：一格里打两下
+    const roll = hat[i - 1] === "x" && hat[i + 1] === "x";
+    playNoise(t, { hp: 8000, dur: 0.04, vol: 0.18 });
+    if (roll) playNoise(t + sixteenth / 2, { hp: 8000, dur: 0.03, vol: 0.12 });
+  }
+  if (bassPat[i] === "x") play808(t, BASS_ROOTS[bar], sixteenth * 5);
+  const m = MEL[bar][inBar];
+  if (m !== null) playBell(t, m);
+
+  // UI 同步
+  const delayMs = Math.max(0, (t - ctx.currentTime) * 1000);
+  setTimeout(() => updateUI(s), delayMs);
+}
+
+function tick() {
+  while (nextTime < ctx.currentTime + 0.12) {
+    schedule(step, nextTime);
+    nextTime += 60 / bpm / 4;
+    step++;
+  }
+}
+
+// ---------- UI ----------
+const lyricEl = document.getElementById("lyric"), nextEl = document.getElementById("next");
+const padsEl = document.getElementById("pads");
+const pads = Array.from({ length: 16 }, () => { const d = document.createElement("div"); d.className = "pad"; padsEl.appendChild(d); return d; });
+let lastLine = -1;
+
+function updateUI(s) {
+  pads.forEach((p, i) => p.classList.toggle("on", i === s % 16));
+  const line = Math.floor(s / 32) % LYRICS.length;
+  if (line !== lastLine) {
+    lastLine = line;
+    lyricEl.style.opacity = 0; lyricEl.style.transform = "translateY(6px)";
+    setTimeout(() => {
+      lyricEl.textContent = LYRICS[line];
+      nextEl.textContent = LYRICS[(line + 1) % LYRICS.length];
+      lyricEl.style.opacity = 1; lyricEl.style.transform = "none";
+    }, 120);
+  }
+}
+
+const btn = document.getElementById("play");
+btn.onclick = async () => {
+  if (!ctx) initAudio();
+  if (ctx.state === "suspended") await ctx.resume();
+  playing = !playing;
+  if (playing) {
+    step = 0; lastLine = -1; nextTime = ctx.currentTime + 0.05;
+    timer = setInterval(tick, 25);
+    btn.textContent = "STOP";
+  } else {
+    clearInterval(timer); btn.textContent = "PLAY";
+    pads.forEach(p => p.classList.remove("on"));
+  }
+};
+
+const bpmIn = document.getElementById("bpm"), bpmV = document.getElementById("bpmv");
+bpmIn.oninput = () => { bpm = +bpmIn.value; bpmV.textContent = bpm; };
+
+// ---------- 可视化 ----------
+const cv = document.getElementById("viz"), g2 = cv.getContext("2d");
+function draw() {
+  requestAnimationFrame(draw);
+  const W = cv.width, H = cv.height;
+  g2.fillStyle = "rgba(13,11,22,0.35)"; g2.fillRect(0, 0, W, H);
+  if (!analyser) return;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+  const n = 96, bw = W / n;
+  for (let i = 0; i < n; i++) {
+    const v = data[Math.floor(i * i / n * 0.9)] / 255;
+    const h = v * H * 0.9;
+    const grad = g2.createLinearGradient(0, H, 0, H - h);
+    grad.addColorStop(0, "#b388ff"); grad.addColorStop(1, "#4de2c5");
+    g2.fillStyle = grad;
+    g2.fillRect(i * bw + 2, H - h, bw - 4, h);
+  }
+}
+draw();
+</script>
+</body>
+</html>
