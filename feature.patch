@@ -300473,7 +300473,7 @@ index a4a01e4..2b4f4fd 100644
                  model: model,
                  lastContextTokens: lastContextTokens,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
-index 24c9c76..1d7e2d9 100644
+index 24c9c76..b3f329b 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 @@ -143,6 +143,44 @@ extension AIChatViewModel {
@@ -300912,13 +300912,16 @@ index 24c9c76..1d7e2d9 100644
          guard let contentData = content.data(using: .utf8) else {
              return FileToolResult(output: "Error: Content is not valid UTF-8", success: false)
          }
-@@ -584,10 +904,14 @@ extension AIChatViewModel {
+@@ -584,10 +904,17 @@ extension AIChatViewModel {
          // write off the main thread with a timeout; an iCloud target is
          // written under file coordination. The directory is now created after
          // the read-only and mount checks above, not before them.
 +        // [T-system-write-backup] Keep the original before changing a device file.
++        // [T-turn-checkpoints] …and the workspace version for /undo.
++        let checkpointSid = sessionId
 +        let backupNote: String? = (try? await FileToolIO.run("Backing up \(path)", url: hostURL) { _ in
-+            SystemWriteBackup.backupBeforeWrite(hostURL, tool: "file_write")
++            if let checkpointSid { TurnCheckpointStore.capture(hostURL, sessionId: checkpointSid) }
++            return SystemWriteBackup.backupBeforeWrite(hostURL, tool: "file_write")
 +        }) ?? nil
          do {
              try await FileToolIO.run("Writing \(path)", writes: true, url: hostURL) {
@@ -300928,7 +300931,7 @@ index 24c9c76..1d7e2d9 100644
              }
              #if DEBUG
              print("[FileWrite] \(appendMode ? "APPENDED" : "WROTE") \(contentData.count) bytes to \(hostURL.path)")
-@@ -602,17 +926,28 @@ extension AIChatViewModel {
+@@ -602,17 +929,28 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error writing \(path): \(error.localizedDescription)", success: false)
          }
  
@@ -300963,7 +300966,7 @@ index 24c9c76..1d7e2d9 100644
              result += "\nminis_url: \(minisURL)"
          }
          return FileToolResult(output: result, success: true)
-@@ -636,6 +971,11 @@ extension AIChatViewModel {
+@@ -636,6 +974,11 @@ extension AIChatViewModel {
              return offloadRefusal
          }
  
@@ -300975,7 +300978,7 @@ index 24c9c76..1d7e2d9 100644
          // Pre-reject edits to read-only mounts via Linux path first — immune
          // to firmlink / case-sensitivity issues that can hide mount membership.
          if MountedFolderCoordinator.isLinuxPathUnderReadOnlyMount(path) {
-@@ -645,10 +985,38 @@ extension AIChatViewModel {
+@@ -645,10 +988,38 @@ extension AIChatViewModel {
              )
          }
  
@@ -301015,18 +301018,20 @@ index 24c9c76..1d7e2d9 100644
          // Defense-in-depth after host-URL resolution.
          if MountedFolderCoordinator.isUnderReadOnlyMount(hostURL) {
              return FileToolResult(
-@@ -674,6 +1042,10 @@ extension AIChatViewModel {
+@@ -674,6 +1045,12 @@ extension AIChatViewModel {
          // Surge iCloud config blocked in read() for 75s and FrontBoard's
          // watchdog killed the app, twice. The matching code itself moved
          // unchanged into FileToolIO.applyEdit.
 +        // [T-system-write-backup] Keep the original before changing a device file.
++        let editCheckpointSid = sessionId
 +        let editBackupNote: String? = (try? await FileToolIO.run("Backing up \(path)", url: hostURL) { _ in
-+            SystemWriteBackup.backupBeforeWrite(hostURL, tool: "file_edit")
++            if let editCheckpointSid { TurnCheckpointStore.capture(hostURL, sessionId: editCheckpointSid) }
++            return SystemWriteBackup.backupBeforeWrite(hostURL, tool: "file_edit")
 +        }) ?? nil
          let outcome: FileToolIO.EditOutcome
          do {
              outcome = try await FileToolIO.run("Editing \(path)", writes: true, url: hostURL) {
-@@ -693,17 +1065,454 @@ extension AIChatViewModel {
+@@ -693,17 +1070,591 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error editing \(path)", success: false)
          }
  
@@ -301481,6 +301486,143 @@ index 24c9c76..1d7e2d9 100644
 +        formatter.locale = Locale(identifier: "en_US_POSIX")
 +        formatter.dateFormat = "yyyyMMdd-HHmmss"
 +        return formatter.string(from: Date()) + "-" + UUID().uuidString.prefix(6)
++    }
++}
++
++// MARK: - [T-turn-checkpoints] Undo the files a turn changed in the workspace
++//
++// The first time a turn's file_write / file_edit touches a file under this
++// conversation's /var/minis/workspace, the file as it was (or the fact that
++// it did not exist) is saved under <session>/checkpoints/<turn>/. `/undo`
++// puts the newest turn's files back and drops that checkpoint, so repeated
++// /undo walks back one turn at a time. Shell commands are not captured.
++
++enum TurnCheckpointStore {
++    static let maxTurns = 20
++
++    private struct Manifest: Codable {
++        var entries: [Entry]
++        struct Entry: Codable {
++            let path: String      // relative to the workspace
++            let existed: Bool
++        }
++    }
++
++    private static let lock = NSLock()
++    nonisolated(unsafe) private static var currentTurn: [String: String] = [:]
++
++    private static func checkpointsDir(for sid: String) -> URL {
++        AIChatViewModel.minisWorkspacePersistentDir(for: sid)
++            .deletingLastPathComponent()
++            .appendingPathComponent("checkpoints", isDirectory: true)
++    }
++
++    private static func newTurnId() -> String {
++        let formatter = DateFormatter()
++        formatter.locale = Locale(identifier: "en_US_POSIX")
++        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
++        return formatter.string(from: Date())
++    }
++
++    /// Called when the user sends a message: later captures go to a new turn.
++    static func beginTurn(sessionId: String) {
++        lock.lock(); defer { lock.unlock() }
++        currentTurn[sessionId] = newTurnId()
++    }
++
++    /// Saves `url` once per turn when it lies inside the session workspace.
++    /// Blocking file I/O — call off the main thread.
++    static func capture(_ url: URL, sessionId: String) {
++        let fm = FileManager.default
++        let workspace = AIChatViewModel.minisWorkspacePersistentDir(for: sessionId)
++            .resolvingSymlinksInPath().standardizedFileURL.path
++        let target = url.resolvingSymlinksInPath().standardizedFileURL.path
++        guard target.hasPrefix(workspace + "/") else { return }
++        let relative = String(target.dropFirst(workspace.count + 1))
++
++        lock.lock(); defer { lock.unlock() }
++        let turn: String
++        if let existing = currentTurn[sessionId] {
++            turn = existing
++        } else {
++            turn = newTurnId()
++            currentTurn[sessionId] = turn
++        }
++        let turnDir = checkpointsDir(for: sessionId).appendingPathComponent(turn, isDirectory: true)
++        let manifestURL = turnDir.appendingPathComponent("manifest.json")
++        var manifest = (try? Data(contentsOf: manifestURL))
++            .flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) } ?? Manifest(entries: [])
++        guard !manifest.entries.contains(where: { $0.path == relative }) else { return }
++
++        var isDirectory: ObjCBool = false
++        let existed = fm.fileExists(atPath: target, isDirectory: &isDirectory)
++        if existed {
++            guard !isDirectory.boolValue else { return }
++            let copy = turnDir.appendingPathComponent("files", isDirectory: true).appendingPathComponent(relative)
++            do {
++                try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
++                try? fm.removeItem(at: copy)
++                try fm.copyItem(atPath: target, toPath: copy.path)
++            } catch {
++                return
++            }
++        }
++        manifest.entries.append(.init(path: relative, existed: existed))
++        try? fm.createDirectory(at: turnDir, withIntermediateDirectories: true)
++        if let data = try? JSONEncoder().encode(manifest) {
++            try? data.write(to: manifestURL, options: .atomic)
++        }
++        prune(sessionId: sessionId)
++    }
++
++    private static func turns(sessionId: String) -> [URL] {
++        let dir = checkpointsDir(for: sessionId)
++        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
++        return names.sorted().map { dir.appendingPathComponent($0, isDirectory: true) }
++    }
++
++    private static func prune(sessionId: String) {
++        let all = turns(sessionId: sessionId)
++        guard all.count > maxTurns else { return }
++        for old in all.prefix(all.count - maxTurns) {
++            try? FileManager.default.removeItem(at: old)
++        }
++    }
++
++    /// Restores the newest turn's workspace files. Returns the restored
++    /// relative paths, or nil when there is nothing to undo.
++    static func undoLatest(sessionId: String) -> (restored: [String], failed: [String])? {
++        lock.lock(); defer { lock.unlock() }
++        guard let latest = turns(sessionId: sessionId).last else { return nil }
++        let fm = FileManager.default
++        let workspace = AIChatViewModel.minisWorkspacePersistentDir(for: sessionId)
++        guard let data = try? Data(contentsOf: latest.appendingPathComponent("manifest.json")),
++              let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
++            try? fm.removeItem(at: latest)
++            return nil
++        }
++        var restored: [String] = []
++        var failed: [String] = []
++        for entry in manifest.entries {
++            let destination = workspace.appendingPathComponent(entry.path)
++            do {
++                if entry.existed {
++                    let copy = latest.appendingPathComponent("files", isDirectory: true).appendingPathComponent(entry.path)
++                    try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
++                    if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
++                    try fm.copyItem(at: copy, to: destination)
++                } else if fm.fileExists(atPath: destination.path) {
++                    try fm.removeItem(at: destination)
++                }
++                restored.append(entry.path)
++            } catch {
++                failed.append(entry.path)
++            }
++        }
++        try? fm.removeItem(at: latest)
++        // The next write starts a fresh turn rather than refilling this one.
++        currentTurn[sessionId] = nil
++        return (restored, failed)
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
@@ -303304,11 +303446,26 @@ index fb7010e..c5971d0 100644
          return AnthropicAgentProvider(provider: LLMProviderFactory.makeAnthropicProvider(instance: instance, model: entry.model))
      }
  
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+Send.swift b/src/ios/Agent/Chat/AIChatViewModel+Send.swift
+index 5adf33d..a7dfcc4 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+Send.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+Send.swift
+@@ -44,6 +44,10 @@ extension AIChatViewModel {
+         // suppress a focus the user does want.
+         turnStartedByRetry = false
+ 
++        // [T-turn-checkpoints] Workspace files this turn changes are saved
++        // under a new checkpoint, so /undo reverts exactly this turn.
++        if let sid = sessionId { TurnCheckpointStore.beginTurn(sessionId: sid) }
++
+         // [T-ios-photo-pick-placeholder] Drop any non-ready attachments (failed
+         // photo loads, or a stray still-loading placeholder) so only fully-loaded
+         // files are sent. `canSend` already blocks sending while anything loads,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift b/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
-index 7785a70..5878d33 100644
+index 7785a70..96bb9b4 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
-@@ -33,10 +33,14 @@ extension AIChatViewModel {
+@@ -33,10 +33,17 @@ extension AIChatViewModel {
      }
  
      static let availableSlashCommands: [SlashCommand] = [
@@ -303324,11 +303481,55 @@ index 7785a70..5878d33 100644
 +                     subtitle: AppLocalized("Toggle memory writes on/off (reads unaffected)")),
 +        SlashCommand(id: "thinking", icon: "lightbulb", title: "Thinking",
 +                     subtitle: AppLocalized("Toggle deep thinking mode on/off")),
++        // [T-turn-checkpoints]
++        SlashCommand(id: "undo", icon: "arrow.uturn.backward", title: "Undo",
++                     subtitle: AppLocalized("Undo the workspace file changes of the last turn")),
      ]
  
      /// Show slash menu without replacing existing input text.
+@@ -409,8 +416,40 @@ extension AIChatViewModel {
+             appendSystemInfo("Memory writes \(status). Reads are unaffected.", icon: "brain.head.profile")
+         case "clear":
+             clearChatConfirmRequested = true
++        case "undo":
++            undoLastTurnFiles()
+         default:
+             break
+         }
+     }
+ }
++
++// MARK: - [T-turn-checkpoints] /undo
++
++extension AIChatViewModel {
++    func undoLastTurnFiles() {
++        guard let sid = sessionId else {
++            appendSystemInfo(AppLocalized("Nothing to undo: no file changes have been recorded in this conversation."),
++                             icon: "arrow.uturn.backward")
++            return
++        }
++        Task.detached(priority: .userInitiated) {
++            let outcome = TurnCheckpointStore.undoLatest(sessionId: sid)
++            await MainActor.run {
++                guard let outcome else {
++                    self.appendSystemInfo(AppLocalized("Nothing to undo: no file changes have been recorded in this conversation."),
++                                          icon: "arrow.uturn.backward")
++                    return
++                }
++                var text = AppLocalized("Undid the last turn's workspace changes (\(outcome.restored.count) file(s)).")
++                if !outcome.restored.isEmpty {
++                    text += "\n" + outcome.restored.prefix(20).map { "• " + $0 }.joined(separator: "\n")
++                }
++                if !outcome.failed.isEmpty {
++                    text += "\n" + AppLocalized("Could not restore: \(outcome.failed.joined(separator: ", "))")
++                }
++                self.appendSystemInfo(text, icon: "arrow.uturn.backward")
++            }
++        }
++    }
++}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..8182721 100644
+index c52db07..b843f18 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -303403,7 +303604,7 @@ index c52db07..8182721 100644
              // [T-tools-master-switch] Settings › Tools off ⇒ neither bullet:
              // the tool is not in the schema, so the prompt must not claim it.
              + (!Self.toolEnabled(.browser) ? "" :
-@@ -90,19 +122,18 @@ extension AIChatViewModel {
+@@ -90,22 +122,22 @@ extension AIChatViewModel {
              // a capability the prompt does not describe honestly gets misused).
              + ((isHelper || !Self.toolEnabled(.agents)) ? "" :
                 "- subagent_task: Delegate a self-contained task to a sub agent that runs its own tool loop in an isolated hidden session, and inspect or stop the ones you started. Full contract in the tool schema. Two things it does not say: the `<agent_callback>` result and progress messages are written by the system, not typed by the user; and while a sub agent runs the user sees it in the tool bar and can watch or stop it.\n")
@@ -303428,8 +303629,13 @@ index c52db07..8182721 100644
 +            + "\n\n"
              + "Shared directory /var/minis/ (bidirectional read/write between shell and app):\n"
              + "  /var/minis/attachments/ — Media files (images, audio, video). Display inline with ![desc](minis://attachments/filename).\n"
-             + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"
-@@ -178,6 +209,7 @@ extension AIChatViewModel {
+-            + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"
++            + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"            // [T-project-rules]
++            + "  /var/minis/workspace/MINIS.md — Project rules for this workspace (conventions, commands, things to avoid). It is loaded into your instructions at the start of each conversation; when the user asks you to remember a project convention, add it there.\n"
+             + "  /var/minis/offloads/    — Auto-saved large outputs. Read with file_read.\n"
+             + "  /var/minis/browser/     — Browser screenshots and extracts.\n"
+             + "  /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.\n"
+@@ -178,6 +210,7 @@ extension AIChatViewModel {
              + "Tone and style:\n"
              + "- Reply in the language that best matches the user's input. Only switch languages when the user explicitly asks.\n"
              + "- Be concise. Prefer action over explanation — when the user asks for something that can be done via shell, do it directly.\n\n"
@@ -303437,7 +303643,7 @@ index c52db07..8182721 100644
              + "Native Apple framework commands (available to run via shell_execute):\n"
              + "CLI tools at /usr/local/bin with the apple- prefix give you access to iOS frameworks (alarm, bluetooth, calendar, clipboard, device, healthkit, homekit, location, maps, media, nfc, nlp, notification, open, photos, player, reminders, speak, speech, vision, weather). "
              + "All output JSON (--compact to minify, -q for data-only). Run any tool with --help for full usage. "
-@@ -198,7 +230,6 @@ extension AIChatViewModel {
+@@ -198,7 +231,6 @@ extension AIChatViewModel {
              + "minis-model-use: Invoke other LLM models pre-configured by the user. "
              + "This is a single, tool-less request to one specific model. "
              + (Self.toolEnabled(.agents) && !isHelper ? "For delegating a whole task that needs tools and multiple rounds, use the subagent_task tool instead. " : "")
@@ -303445,7 +303651,7 @@ index c52db07..8182721 100644
              + "Run `minis-model-use list` via shell_execute to see them (includes each model's modality capabilities like image_output, audio_output, etc.), "
              + "`search <query>` to filter by name/provider. "
              + "`run --model <id_or_name>` sends an OpenAI Chat Completions request; pass input via --input <json_file> or stdin, "
-@@ -228,6 +259,7 @@ extension AIChatViewModel {
+@@ -228,6 +260,7 @@ extension AIChatViewModel {
              + "Only use this for genuinely interactive sessions — for everything else, use shell_execute. "
              + "Examples: [Open Terminal](minis://open_terminal), [Login to SSH](minis://open_terminal?init_command=ssh%20user%40host).\n\n"
              + "minis-config: read or change Minis settings programmatically. Run `minis-config --help` to see subcommands and `minis-config topic-help <topic>` for details on a specific area. For array-valued fields (e.g. `models`, `groups`, `envvars`, `defaults.agentLoopEntries`) the `get` subcommand accepts `--filter <keywords>` (whitespace-AND, case-insensitive substring match against each element's JSON) and `--page <N> --page-size <N>` (default 20, max 100) — use these instead of dumping the full list when you only need a subset, and check the response's `pagination` / `agent_hint` fields for the next-page command. Every write triggers a confirmation sheet in-app and is logged to a revertable audit (1000-entry rolling log). After a successful change the response includes a `user_message` field — relay it (or paraphrase) so the user knows how to review or revert via Logs → Config Changes. If the call returns `permission_denied`, the user has disabled minis-config in Settings → Permissions; relay that message and don't retry. You CAN add a provider (`add providers` with providerType + label, optional customBaseURL/appendV1Suffix/imageEndpointMode) and write its API key — set `providers.<id>.apiKey` (or include `apiKey` in the add payload) with either a literal key or a `$$ENV_VAR` reference resolved from the user's environment variables. Secrets are write-only: `get` never echoes an API key, and reading `providers.<id>.apiKey` / `.oauthToken` still returns permission_denied. Do not try to read API keys/OAuth tokens, or to set OAuth tokens (minted by the in-app login), permission levels, or environment-variable values — those stay locked.\n\n"
@@ -303453,7 +303659,7 @@ index c52db07..8182721 100644
              + "Environment variables:\n"
              + "- Shell environment variables may contain sensitive API keys, tokens, or passwords. "
              + "NEVER echo, print, cat, or otherwise output their values to stdout/stderr. "
-@@ -247,6 +279,10 @@ extension AIChatViewModel {
+@@ -247,6 +280,10 @@ extension AIChatViewModel {
              + "- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.\n"
              + "- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.\n"
              + "- Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.\n"
@@ -303464,7 +303670,7 @@ index c52db07..8182721 100644
              + "- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.\n"
              + "- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.\n"
              + "- What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.\n"
-@@ -257,6 +293,145 @@ extension AIChatViewModel {
+@@ -257,6 +294,149 @@ extension AIChatViewModel {
              + "(Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"
      }
  
@@ -303512,6 +303718,10 @@ index c52db07..8182721 100644
 +        let configSessionId = helperConfig?.parentSessionId ?? sessionId
 +        if let configSessionId, let skills = SkillStore.shared.skillPromptFragment(for: configSessionId) {
 +            parts.append(skills)
++        }
++        // [T-project-rules] Project rules the user keeps in the workspace.
++        if let configSessionId, let rules = Self.projectRulesFragment(for: configSessionId) {
++            parts.append(rules)
 +        }
 +        // [T-mcp-integration-ios] Top-20 enabled MCP server metadata.
 +        if let configSessionId, let mcp = MCPStore.shared.systemPromptSnippet(for: configSessionId) {
@@ -303610,7 +303820,7 @@ index c52db07..8182721 100644
      /// [T-memory-toggle-gates-injection-and-tools-ios]
      /// One-paragraph addendum that tells the model the current memory
      /// gate state. Appended to baseSystemPrompt at every assemble site.
-@@ -283,3 +458,93 @@ extension AIChatViewModel {
+@@ -283,3 +463,116 @@ extension AIChatViewModel {
          }
      }
  }
@@ -303702,6 +303912,29 @@ index c52db07..8182721 100644
 +        lines.append("- plist files are often binary: convert before editing (Linux: python3 -c 'import plistlib,json,sys; …' or `plutil -convert xml1` on the device when it exists), edit, convert back to the original format, and show the user the change.")
 +        lines.append("Before concluding something is impossible, test it (file_read the directory, `ls`, `id`, `uname -a`) and report the exact error.\n")
 +        return lines.joined(separator: "\n")
++    }
++}
++
++// MARK: - [T-project-rules] MINIS.md
++
++extension AIChatViewModel {
++    /// Upper bound for the injected rules, so a runaway file cannot crowd out
++    /// the conversation.
++    nonisolated static let projectRulesMaxBytes = 16 * 1024
++
++    /// `/var/minis/workspace/MINIS.md` of this conversation: project
++    /// conventions, commands, things to avoid. Read once when the session's
++    /// dynamic prompt is frozen, so edits apply from the next conversation.
++    nonisolated static func projectRulesFragment(for sessionId: String) -> String? {
++        let url = minisWorkspacePersistentDir(for: sessionId).appendingPathComponent("MINIS.md")
++        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
++        let clipped = data.count > projectRulesMaxBytes
++        let text = String(decoding: data.prefix(projectRulesMaxBytes), as: UTF8.self)
++            .trimmingCharacters(in: .whitespacesAndNewlines)
++        guard !text.isEmpty else { return nil }
++        return "Project rules from /var/minis/workspace/MINIS.md (written by the user; follow them unless the user says otherwise in this conversation):\n"
++            + text
++            + (clipped ? "\n[MINIS.md was longer than \(projectRulesMaxBytes / 1024) KB; read the rest with file_read.]" : "")
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ThinkingLevel.swift b/src/ios/Agent/Chat/AIChatViewModel+ThinkingLevel.swift
@@ -308823,7 +309056,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..2369f04 100644
+index 5a418c6..d16f7e7 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -314943,7 +315176,7 @@ index 5a418c6..2369f04 100644
            }
          }
        }
-@@ -4520,278139 +5181,291412 @@
+@@ -4520,278139 +5181,291452 @@
          }
        }
      },
@@ -664551,6 +664784,46 @@ index 5a418c6..2369f04 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "显示 %2$lld 个文件中的前 %1$lld 个。"
++          }
++        }
++      }
++    },
++    "Undo the workspace file changes of the last turn" : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "撤销上一轮对工作区文件的改动"
++          }
++        }
++      }
++    },
++    "Nothing to undo: no file changes have been recorded in this conversation." : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "没有可撤销的内容：本对话中没有记录到文件改动。"
++          }
++        }
++      }
++    },
++    "Undid the last turn's workspace changes (%lld file(s))." : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "已撤销上一轮对工作区的改动（%lld 个文件）。"
++          }
++        }
++      }
++    },
++    "Could not restore: %@" : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "无法恢复：%@"
            }
          }
        }
