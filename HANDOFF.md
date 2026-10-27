@@ -20,5 +20,13 @@
    - 删除重复的视口上方偏移补偿（MessageListLayout 的 invalidation context 已经补偿过）。
 7. 混合环境 Linux 调用设备程序：新命令 `minis-device <命令>`（DeviceOffload.m + `DeviceExecOffloadBridge`），仅 Device/Hybrid 模式可用；权限分析里记为 indirectExecution（高风险，会询问）。iSH 补丁新增 `native_offload_set_raw_argv`（参数不做路径翻译）并把 NATIVE_OFFLOAD_MAX 提到 48。
 
+## 第 43 次编译包含（用户新需求）
+1. 外观 → 工具调用 → 「工具调用显示风格」：经典 / Claude（`ToolCallStyle`，key `chat.toolCallStyle`）。Claude 风格：
+   - 每次回复前的连续调用合成一行「运行了 N 条命令，使用了 M 个工具 ›」，最少 1 个就折叠；
+   - 实时折叠：运行中的调用也并入（`ToolFoldPlanner.plan(live:)`，不受 foldHorizon 限制），行尾显示「· 正在运行：xxx」（`ToolGroupCurrentStep` 观察最后一个调用）；
+   - 点按弹出 `ToolGroupSheet`（时间线列表），点某项再打开原有的 ToolLiveSheet。
+2. 可用工具 → 「对话中发送信息」：App（默认，当前工具调用结束后插入）/ 本轮结束后发送（`QueuedMessageDelivery`，key `agent.queuedMessageDelivery`，改的是 `planQueueTake` 的 interruptsAtToolGap）。
+3. Files：用户确认「Minis Files」是手动在文件 App 里启用扩展后出现的，即 iOS 14 直接列出了扩展。CI 额外产出 `Minis-iOS14-TrollStore.tipa`（去掉 FileProvider.appex），iOS 14/15 装这个。
+
 ## 待验证
 - 以上全部需要在 iPad iOS 14.7 上实测；尤其第 6 条（列表测量改动面大）和第 3 条。

@@ -325,6 +325,19 @@ jobs:
           cd tipa
           zip -qry ../out/Minis-TrollStore.tipa Payload
           ls -lh ../out/Minis-TrollStore.tipa
+          # iOS 14/15: the Files extension is an iOS 16 replicated provider. It
+          # cannot run there, yet Files still lists it ("Minis Files") once the
+          # user enables it, and opening it leaves Files unresponsive. This
+          # variant drops it (the widget needs 16.2 and never shows below it).
+          cd ..
+          rm -rf tipa14 && mkdir -p tipa14
+          cp -R tipa/Payload tipa14/
+          APP14=$(find tipa14/Payload -maxdepth 1 -name '*.app' | head -1)
+          rm -rf "$APP14"/PlugIns/*FileProvider*.appex
+          ls "$APP14/PlugIns" || true
+          cd tipa14
+          zip -qry ../out/Minis-iOS14-TrollStore.tipa Payload
+          ls -lh ../out/Minis-iOS14-TrollStore.tipa
 
       - name: Symbolicate known crash offsets
         run: |
@@ -359,11 +372,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="ipa-run-${{ github.run_id }}"
-          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa \
+          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa out/Minis-iOS14-TrollStore.tipa \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger)."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). Minis-iOS14-TrollStore.tipa: the same for iOS 14/15, without the Files extension (it needs iOS 16)."
 
   # Lightweight republish path. The Actions artifact store serves downloads
   # from an Azure blob host that some network policies block; a GitHub Release
