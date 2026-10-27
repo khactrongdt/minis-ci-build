@@ -235,9 +235,9 @@ jobs:
           # Built-in device shell: holzschu/ios_system (the a-Shell command
           # library), for devices with no /bin/sh (TrollStore without a
           # jailbreak). Loaded with dlopen by BuiltinDeviceShell; pinned by
-          # the SHA-256 values published in ios_system's Package.swift.
+          # the SHA-256 values in ios_system's Package.swift (the v3.0.6 release assets).
           OUTAPP=$(find out/Payload -maxdepth 1 -name '*.app' | head -1)
-          IOSYS_VER=v3.0.7
+          IOSYS_VER=v3.0.6
           rm -rf iosys && mkdir -p iosys
           while read -r name sum; do
             curl -fsSL --retry 3 -o "iosys/$name.xcframework.zip" \
