@@ -301291,7 +301291,7 @@ index 24c9c76..24bd20b 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..92e38e6 100644
+index 7255ea3..d20d4cd 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 @@ -16,10 +16,174 @@ extension AIChatViewModel {
@@ -301588,7 +301588,7 @@ index 7255ea3..92e38e6 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +436,1331 @@ extension AIChatViewModel {
+@@ -271,3 +436,1349 @@ extension AIChatViewModel {
      }
  
  }
@@ -302519,6 +302519,10 @@ index 7255ea3..92e38e6 100644
 +    /// `FOO=bar` assignments and `sudo`/`env`-style wrappers. Returns nil when
 +    /// the command line is not statically probeable (`$VAR`, globs, `#comment`,
 +    /// operators first) — hybrid mode then keeps using iSH rather than guessing.
++    static func isAssignmentToken(_ token: String) -> Bool {
++        token.range(of: "^[A-Za-z_][A-Za-z0-9_]*=", options: .regularExpression) != nil
++    }
++
 +    static func firstExecutableWord(_ command: String) -> String? {
 +        var tokens: [String] = []
 +        var current = ""
@@ -302535,6 +302539,14 @@ index 7255ea3..92e38e6 100644
 +                if !current.isEmpty { tokens.append(current); current = "" }
 +            case "\n", ";", "|", "&":
 +                if !current.isEmpty { tokens.append(current); current = "" }
++                // [T-hybrid-routing] `P="/path"; ls "$P"` — a statement made
++                // only of assignments has no command of its own; the real
++                // first command is in the next statement. Ending the scan
++                // here returned nil and sent the whole line to Linux.
++                if !tokens.isEmpty, tokens.allSatisfy(Self.isAssignmentToken) {
++                    tokens.removeAll()
++                    continue
++                }
 +                break scan
 +            case "\\":
 +                continue
@@ -302633,7 +302645,13 @@ index 7255ea3..92e38e6 100644
 +    /// the DEVICE's PATH? `command -v` is run by a real device shell, so it
 +    /// honours the same PATH the command itself will get.
 +    nonisolated static func deviceCommandAvailable(_ command: String, timeout: TimeInterval) async -> Bool {
-+        guard let word = DeviceShellExecutor.firstExecutableWord(command) else { return false }
++        // [T-hybrid-routing] A command whose first word cannot be resolved
++        // statically (`$VAR`, a glob, a subshell) runs on the device: hybrid
++        // mode is device-first, and a real "not found" (exit 127) still
++        // retries in Linux through deviceFallbackReason. Answering false here
++        // made the same kind of command land on Darwin one time and on
++        // Alpine the next, depending only on how it was spelled.
++        guard let word = DeviceShellExecutor.firstExecutableWord(command) else { return true }
 +        if DeviceShellExecutor.shellBuiltins.contains(word) { return true }
 +
 +        let probe = "command -v " + DeviceShellExecutor.shellQuote(word) + " >/dev/null 2>&1"
@@ -305864,7 +305882,7 @@ index 3359d80..45c1134 100644
              .background(color.opacity(0.12))
              .clipShape(Capsule())
 diff --git a/src/ios/Agent/Offload/OffloadPermissionManager.swift b/src/ios/Agent/Offload/OffloadPermissionManager.swift
-index 54c75f4..ba8161e 100644
+index 54c75f4..8b252ea 100644
 --- a/src/ios/Agent/Offload/OffloadPermissionManager.swift
 +++ b/src/ios/Agent/Offload/OffloadPermissionManager.swift
 @@ -3,20 +3,216 @@ import SwiftUI
@@ -305897,8 +305915,8 @@ index 54c75f4..ba8161e 100644
 +        case .askOnce: return AppLocalized("Ask Once per Session")
 +        case .notAllowed: return AppLocalized("Never Allow")
 +        case .askEveryTime: return AppLocalized("Ask Every Time")
-         }
-     }
++        }
++    }
 +
 +    /// How restrictive this level is, for picking the strictest of several
 +    /// commands contained in one shell line (`sh -c 'apple-photos … ; rm -rf /'`).
@@ -305952,8 +305970,8 @@ index 54c75f4..ba8161e 100644
 +
 +    /// UserDefaults value under `agent.permission.mode` (same key as Android).
 +    static let storageKey = "agent.permission.mode"
- }
- 
++}
++
 +/// What an action can do to the user's device or data.
 +enum ToolRisk: Int, Comparable, CaseIterable {
 +    case low = 0
@@ -306078,10 +306096,10 @@ index 54c75f4..ba8161e 100644
 +        case .systemPathWrite: return .blocked
 +        case .indirectExecution, .rootExecution: return .high
 +        default: return .high
-+        }
-+    }
-+}
-+
+         }
+     }
+ }
+ 
 +// MARK: - Permission Request / Decision
 +
  enum PermissionResult {
@@ -306818,7 +306836,7 @@ index 54c75f4..ba8161e 100644
          // Media — no personal data, always bypass
          .init(name: "apple-speak", displayLabel: "Speak", description: "", category: .media, showInSettings: false),
          .init(name: "apple-speech", displayLabel: "Speech", description: "", category: .media, showInSettings: false),
-@@ -145,158 +1016,619 @@ final class OffloadPermissionManager: ObservableObject {
+@@ -145,158 +1016,637 @@ final class OffloadPermissionManager: ObservableObject {
          .init(name: "apple-nlp", displayLabel: "NLP", description: "", category: .system, showInSettings: false),
          .init(name: "apple-vision", displayLabel: "Vision", description: "", category: .system, showInSettings: false),
      ]
@@ -306846,8 +306864,7 @@ index 54c75f4..ba8161e 100644
      private let defaults = UserDefaults.standard
 -    private let logger = AppLogger(category: "OffloadPermission")
 +    private let logger = AppLogger(category: "AgentPermission")
- 
--    private init() {}
++
 +    private init() {
 +        if let raw = UserDefaults.standard.object(forKey: AgentPermissionMode.storageKey) as? Int,
 +           let stored = AgentPermissionMode(rawValue: raw) {
@@ -306891,7 +306908,8 @@ index 54c75f4..ba8161e 100644
 +    }
 +
 +    // MARK: - Storage: global mode
-+
+ 
+-    private init() {}
 +    func setMode(_ newMode: AgentPermissionMode) {
 +        guard newMode != mode else { return }
 +        mode = newMode
@@ -306964,7 +306982,7 @@ index 54c75f4..ba8161e 100644
 +        guard let raw = defaults.object(forKey: category.storageKey) as? Int,
 +              let level = OffloadPermissionLevel(rawValue: raw) else {
 +            return .followGlobal
-         }
++        }
 +        return level
 +    }
 +
@@ -306981,7 +306999,7 @@ index 54c75f4..ba8161e 100644
 +            defaults.removeObject(forKey: category.storageKey)
 +            sessionGrants.removeAll()
 +            return
-+        }
+         }
 +        defaults.set(level.rawValue, forKey: category.storageKey)
          sessionGrants.removeAll()
      }
@@ -307084,6 +307102,7 @@ index 54c75f4..ba8161e 100644
 +            guard context.canReachUser else {
 +                return denied(unattendedMessage(display.label), risk: risk, category: category)
 +            }
++            await acquirePromptSlot()
 +            let response = await requestApproval(
 +                risk: risk, category: category, displayLabel: display.label,
 +                description: display.description, summary: classification.summary,
@@ -307167,7 +307186,11 @@ index 54c75f4..ba8161e 100644
 +        case .askOnce, .askEveryTime:
 +            let key = grantKey(category: category, legacyCommand: legacyCommand)
 +            // "Ask once per session" is already satisfied by an earlier grant.
-+            if level == .askOnce, sessionGrants[sessionKey]?.contains(key) == true {
++            // [T-permission-session-grant] So is "ask every time" once the user
++            // explicitly answered "Allow for This Session": that answer was
++            // stored but never read on this level, so the same prompt came
++            // straight back on the next system-file write.
++            if sessionGrants[sessionKey]?.contains(key) == true {
 +                return .allow(risk: risk, category: category)
 +            }
 +            // Unattended runs (sub agent, scheduled job, Shortcut, background)
@@ -307200,6 +307223,29 @@ index 54c75f4..ba8161e 100644
 -                        self.pendingRequest = nil
 -                        continuation.resume(returning: false)
 -                    }
+-                }
++            // [T-permission-session-grant] Wait for our turn at the sheet, then
++            // look again: parallel tool calls queue here, and the answer to the
++            // prompt in front of us ("this session" / "always") may already
++            // cover this one. Without the re-check every queued call showed
++            // the same sheet again right after it was answered.
++            await acquirePromptSlot()
++            if sessionGrants[sessionKey]?.contains(key) == true
++                || legacyCommand.map({ permissionLevel(for: $0) == .bypass }) == true
++                || category.map({ overrideLevel(for: $0) == .bypass }) == true {
++                wakeNextPromptWaiter()
++                return .allow(risk: risk, category: category)
+             }
+ 
+-            if allowed {
+-                sessionGrants[sessionId, default: []].insert(command)
+-                logger.info("Permission granted (Ask Once): \(command)")
+-                return .allowed
+-            } else {
+-                logger.info("Permission denied (Ask Once): \(command)")
+-                if sessionGrants[sessionId]?.contains(command) == true {
+-                    // Was granted via timeout race — treat as denied
+-                    return .denied("Permission denied: authorization for '\(command)' timed out. To change permissions: [Open Permissions](minis://settings/permissions)")
 +            let allowsAlways = category != nil || legacyCommand != nil
 +            let response = await requestApproval(
 +                risk: risk, category: category, displayLabel: display.label,
@@ -307223,23 +307269,14 @@ index 54c75f4..ba8161e 100644
 +                } else if let category {
 +                    setOverride(.bypass, for: category)
                  }
+-                return .denied("Permission denied: the user declined '\(command)' for this session. To change permissions: [Open Permissions](minis://settings/permissions)")
 +                logger.info("Always allow: \(key)")
 +                return .allow(risk: risk, category: category)
              }
-+        }
-+    }
+         }
+     }
  
--            if allowed {
--                sessionGrants[sessionId, default: []].insert(command)
--                logger.info("Permission granted (Ask Once): \(command)")
--                return .allowed
--            } else {
--                logger.info("Permission denied (Ask Once): \(command)")
--                if sessionGrants[sessionId]?.contains(command) == true {
--                    // Was granted via timeout race — treat as denied
--                    return .denied("Permission denied: authorization for '\(command)' timed out. To change permissions: [Open Permissions](minis://settings/permissions)")
--                }
--                return .denied("Permission denied: the user declined '\(command)' for this session. To change permissions: [Open Permissions](minis://settings/permissions)")
+-    // MARK: - UI Response
 +    // MARK: - Prompt plumbing
 +
 +    private func requestApproval(risk: ToolRisk,
@@ -307250,7 +307287,7 @@ index 54c75f4..ba8161e 100644
 +                                 details: [String],
 +                                 fullCommand: String,
 +                                 allowsAlways: Bool) async -> PermissionResponse {
-+        await acquirePromptSlot()
++        // The prompt slot is acquired by the caller (see `apply`).
 +        let requestId = UUID().uuidString
 +        let response = await withTaskCancellationHandler {
 +            await withCheckedContinuation { (continuation: CheckedContinuation<PermissionResponse, Never>) in
@@ -307276,7 +307313,8 @@ index 54c75f4..ba8161e 100644
 +                return
 +            }
 +            self.pendingRequest = request
-+
+ 
+-    func respond(to requestId: String, allowed: Bool) {
 +            promptTimeoutTask?.cancel()
 +            promptTimeoutTask = Task { @MainActor [weak self] in
 +                // 5 minutes: long enough to read a privacy prompt, short enough
@@ -307292,20 +307330,18 @@ index 54c75f4..ba8161e 100644
 +            // continuation is waiting for.
 +            Task { @MainActor [weak self] in
 +                self?.finishPrompt(requestId, response: .deny)
-             }
-         }
++            }
++        }
 +        return response
-     }
- 
--    // MARK: - UI Response
++    }
++
 +    private func acquirePromptSlot() async {
 +        if pendingRequest == nil && promptWaiters.isEmpty { return }
 +        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
 +            promptWaiters.append(continuation)
 +        }
 +    }
- 
--    func respond(to requestId: String, allowed: Bool) {
++
 +    private func finishPrompt(_ requestId: String, response: PermissionResponse) {
          guard let request = pendingRequest, request.id == requestId else { return }
          pendingRequest = nil
@@ -673724,10 +673760,10 @@ index 0000000..f1ec3b3
 +}
 diff --git a/src/ios/Shared/Compat14/Compat14UI.swift b/src/ios/Shared/Compat14/Compat14UI.swift
 new file mode 100644
-index 0000000..e62418e
+index 0000000..6c4434b
 --- /dev/null
 +++ b/src/ios/Shared/Compat14/Compat14UI.swift
-@@ -0,0 +1,2397 @@
+@@ -0,0 +1,2418 @@
 +//
 +//  Compat14UI.swift
 +//  iOS 14 back-compat layer — part 2: SwiftUI view modifiers.
@@ -675742,16 +675778,37 @@ index 0000000..e62418e
 +                if let found = current as? UICollectionViewCell { cell = found }
 +                if let collectionView = current as? UICollectionView {
 +                    guard let cell, let indexPath = collectionView.indexPath(for: cell) else { return }
++                    // Never re-measure under the finger: a row resizing while
++                    // the list is dragged or gliding moved the content under
++                    // the touch. Try again once the scroll has settled.
++                    if collectionView.isTracking || collectionView.isDecelerating {
++                        self.contentHeightChanged(height)
++                        return
++                    }
++                    // A row entirely ABOVE the viewport that changes height
++                    // shifts everything below it; keep what the reader is
++                    // looking at still by moving the offset by the same delta.
++                    let oldHeight = cell.frame.height
++                    let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
++                    let isAboveViewport = cell.frame.maxY <= visibleTop
 +                    // Only the cell's own measurement is dropped. The layout keeps
 +                    // the row's last real height until the re-measure replaces
-+                    // it through the normal self-sizing path, which carries the
-+                    // list's scroll-offset compensation. Dropping the layout's
-+                    // height too made the row fall back to its estimate for a
-+                    // frame and the transcript jumped while a reply streamed.
++                    // it through the normal self-sizing path. Dropping the
++                    // layout's height too made the row fall back to its
++                    // estimate for a frame and the transcript jumped.
 +                    (cell as? SelfSizingCell)?.clearCachedHeight()
 +                    let context = UICollectionViewLayoutInvalidationContext()
 +                    context.invalidateItems(at: [indexPath])
 +                    collectionView.collectionViewLayout.invalidateLayout(with: context)
++                    if isAboveViewport {
++                        collectionView.layoutIfNeeded()
++                        let delta = cell.frame.height - oldHeight
++                        if abs(delta) > 0.5 {
++                            var offset = collectionView.contentOffset
++                            offset.y += delta
++                            collectionView.contentOffset = offset
++                        }
++                    }
 +                    return
 +                }
 +                view = current.superview
