@@ -232,6 +232,56 @@ jobs:
           APP=$(find build/Minis.xcarchive/Products/Applications -maxdepth 1 -name '*.app' | head -1)
           echo "app=$APP"
           cp -R "$APP" out/Payload/
+          # Built-in device shell: holzschu/ios_system (the a-Shell command
+          # library), for devices with no /bin/sh (TrollStore without a
+          # jailbreak). Loaded with dlopen by BuiltinDeviceShell; pinned by
+          # the SHA-256 values published in ios_system's Package.swift.
+          OUTAPP=$(find out/Payload -maxdepth 1 -name '*.app' | head -1)
+          IOSYS_VER=v3.0.7
+          rm -rf iosys && mkdir -p iosys
+          while read -r name sum; do
+            curl -fsSL --retry 3 -o "iosys/$name.xcframework.zip" \
+              "https://github.com/holzschu/ios_system/releases/download/$IOSYS_VER/$name.xcframework.zip"
+            echo "$sum  iosys/$name.xcframework.zip" | shasum -a 256 -c -
+            unzip -q -o "iosys/$name.xcframework.zip" -d iosys
+            fw=$(find "iosys/$name.xcframework" -maxdepth 2 -type d -path '*ios-arm64*/*' -name "$name.framework" | grep -v -e simulator -e maccatalyst | head -1)
+            test -n "$fw"
+            mkdir -p "$OUTAPP/Frameworks"
+            rm -rf "$OUTAPP/Frameworks/$name.framework"
+            cp -R "$fw" "$OUTAPP/Frameworks/"
+            chmod +x "$OUTAPP/Frameworks/$name.framework/$name"
+          done <<'SUMS'
+          ios_system c9c6dc4cde45cc271ccc8bd0553ce4d3149eced1f0ee3d9e0ce01885d93526e6
+          files 5db63958f686cc79f107bafd0d50feff32fb2b64d0dd976478c5dd405f7600b0
+          shell 89da3b8bd7f83e42a2311aeac54c38acc7a2f9c2fc0d0d27f75897b393cdfec2
+          text 9eef16c23ddaa03d5f28ce2183737b1dbdcfb06e6dc46035a404d9e0f3828604
+          awk 675d3b2e3b5ba60ae1a727528b2cf5e11eda262d404c1e9708dc7e061898df86
+          tar 74146ae19720d3d885d181bce4be2b6b92f11d306a47aa07486bf0dd35fc8f68
+          SUMS
+          curl -fsSL --retry 3 -o iosys/commandDictionary.plist \
+            "https://raw.githubusercontent.com/holzschu/ios_system/$IOSYS_VER/Resources/commandDictionary.plist" \
+            || curl -fsSL --retry 3 -o iosys/commandDictionary.plist \
+            "https://raw.githubusercontent.com/holzschu/ios_system/master/Resources/commandDictionary.plist"
+          # Keep only commands whose framework is bundled, and load each one by
+          # an absolute-in-bundle path so dlopen never depends on the cwd.
+          python3 - "$OUTAPP" <<'PY'
+          import plistlib, sys
+          app = sys.argv[1]
+          bundled = {"files", "shell", "text", "awk", "tar"}
+          d = plistlib.load(open("iosys/commandDictionary.plist", "rb"))
+          out = {}
+          for cmd, entry in d.items():
+              lib = entry[0]
+              if lib == "SELF":
+                  out[cmd] = entry
+                  continue
+              name = lib.split(".framework/")[0]
+              if name in bundled:
+                  out[cmd] = ["@executable_path/Frameworks/" + lib] + list(entry[1:])
+          plistlib.dump(out, open(app + "/commandDictionary.plist", "wb"))
+          print("built-in shell commands:", len(out), sorted(out))
+          PY
+          ls "$OUTAPP/Frameworks"
           cd out
           zip -qry Minis-unsigned.ipa Payload
           ls -lh Minis-unsigned.ipa
