@@ -14,10 +14,16 @@ on:
           store). Leave empty for a normal build.
         required: false
         default: ''
+      public_tag:
+        description: >-
+          If set (ipa-run-<run id>), skip the build and copy that release's
+          packages to the public download repository.
+        required: false
+        default: ''
 
 jobs:
   build:
-    if: ${{ inputs.publish_run_id == '' }}
+    if: ${{ inputs.publish_run_id == '' && inputs.public_tag == '' }}
     runs-on: macos-26
     timeout-minutes: 240
     permissions:
@@ -384,6 +390,14 @@ jobs:
     uses: ./.github/workflows/publish-public.yml
     with:
       source_tag: ipa-run-${{ github.run_id }}
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
+  republish-public:
+    if: ${{ inputs.public_tag != '' }}
+    uses: ./.github/workflows/publish-public.yml
+    with:
+      source_tag: ${{ inputs.public_tag }}
     secrets:
       RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
