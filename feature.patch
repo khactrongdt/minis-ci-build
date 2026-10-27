@@ -301291,10 +301291,10 @@ index 24c9c76..24bd20b 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-index 7255ea3..d20d4cd 100644
+index 7255ea3..1f99b3d 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
-@@ -16,10 +16,174 @@ extension AIChatViewModel {
+@@ -16,10 +16,186 @@ extension AIChatViewModel {
  
      /// Execute a command via ISHExecutionCoordinator (serialized, mount-safe).
      /// Returns clean stdout+stderr output without any TTY artifacts, plus the exit code.
@@ -301324,7 +301324,8 @@ index 7255ea3..d20d4cd 100644
 +               trimmed.hasPrefix("@device ") || trimmed.hasPrefix("@device\n") {
 +                let deviceCommand = String(trimmed.dropFirst(8))
 +                if BuiltinDeviceShell.isAvailable {
-+                    return await runBuiltinShellCommand(deviceCommand, timeout: effectiveTimeout)
++                    return Self.tagged(await runBuiltinShellCommand(deviceCommand, timeout: effectiveTimeout),
++                                       side: "device · built-in shell")
 +                }
 +                return CommandResult(
 +                    output: "Error: the built-in device shell is unavailable ("
@@ -301335,15 +301336,17 @@ index 7255ea3..d20d4cd 100644
 +        if AgentRunEnvironment.current != .app {
 +            let trimmed = command.drop(while: { $0 == " " || $0 == "\t" || $0 == "\n" })
 +            if trimmed.hasPrefix("@linux ") || trimmed.hasPrefix("@linux\n") {
-+                return try await runAppEnvironmentCommand(String(trimmed.dropFirst(7)), timeout: effectiveTimeout,
-+                                                          lineCallback: lineCallback,
-+                                                          partialCallback: partialCallback)
++                let result = try await runAppEnvironmentCommand(String(trimmed.dropFirst(7)), timeout: effectiveTimeout,
++                                                                lineCallback: lineCallback,
++                                                                partialCallback: partialCallback)
++                return Self.tagged(result, side: "linux")
 +            }
 +            if trimmed.hasPrefix("@device ") || trimmed.hasPrefix("@device\n") {
 +                let deviceCommand = String(trimmed.dropFirst(8))
 +                if !(DeviceEnvironmentInfo.shared.supportsDeviceShell && DeviceShellExecutor.hasShell),
 +                   BuiltinDeviceShell.isAvailable {
-+                    return await runBuiltinShellCommand(deviceCommand, timeout: effectiveTimeout)
++                    return Self.tagged(await runBuiltinShellCommand(deviceCommand, timeout: effectiveTimeout),
++                                       side: "device · built-in shell")
 +                }
 +                guard DeviceEnvironmentInfo.shared.supportsDeviceShell, DeviceShellExecutor.hasShell else {
 +                    return CommandResult(
@@ -301354,8 +301357,9 @@ index 7255ea3..d20d4cd 100644
 +                            + " Use file_read / file_write for device files, or run the command with @linux.",
 +                        exitCode: 127)
 +                }
-+                return await runDeviceCommand(deviceCommand, timeout: effectiveTimeout,
-+                                              lineCallback: lineCallback, partialCallback: partialCallback)
++                return Self.tagged(await runDeviceCommand(deviceCommand, timeout: effectiveTimeout,
++                                                          lineCallback: lineCallback, partialCallback: partialCallback),
++                                   side: "device")
 +            }
 +        }
 +
@@ -301402,7 +301406,8 @@ index 7255ea3..d20d4cd 100644
 +            // shell knows still run on the device; the rest go to Linux.
 +            if DeviceEnvironmentInfo.shared.supportsDeviceShell, !DeviceShellExecutor.hasShell,
 +               BuiltinDeviceShell.knows(command) {
-+                return await runBuiltinShellCommand(command, timeout: effectiveTimeout)
++                return Self.tagged(await runBuiltinShellCommand(command, timeout: effectiveTimeout),
++                                   side: "device · built-in shell")
 +            }
 +            guard DeviceEnvironmentInfo.shared.supportsDeviceShell, DeviceShellExecutor.hasShell else { break }
 +            if await Self.deviceCommandAvailable(command, timeout: min(effectiveTimeout, 8)) {
@@ -301424,7 +301429,7 @@ index 7255ea3..d20d4cd 100644
 +                        exitCode: appResult.exitCode
 +                    )
 +                }
-+                return deviceResult
++                return Self.tagged(deviceResult, side: "device")
 +            }
 +            logger.info("[DeviceShell] hybrid: no device binary for this command — ran in app environment")
 +            let appResult = try await runAppEnvironmentCommand(command, timeout: effectiveTimeout,
@@ -301440,6 +301445,13 @@ index 7255ea3..d20d4cd 100644
 +        return try await runAppEnvironmentCommand(command, timeout: effectiveTimeout,
 +                                                  lineCallback: lineCallback,
 +                                                  partialCallback: partialCallback)
++    }
++
++    /// [T-route-tag] First line of a device / hybrid command's output: which
++    /// side actually ran it. Without it the model (and the user) could only
++    /// guess from the output whether @device / @linux had taken effect.
++    nonisolated static func tagged(_ result: CommandResult, side: String) -> CommandResult {
++        CommandResult(output: "[ran on: \(side)]\n" + result.output, exitCode: result.exitCode)
 +    }
 +
 +    /// [T-builtin-shell] One command through the bundled ios_system shell.
@@ -301470,7 +301482,7 @@ index 7255ea3..d20d4cd 100644
          // [T-p2-shared-workspace] A helper's shell runs in its parent's bucket.
          guard let sid = fsSessionId else {
              return CommandResult(output: "Error: no session", exitCode: -1)
-@@ -40,7 +204,7 @@ extension AIChatViewModel {
+@@ -40,7 +216,7 @@ extension AIChatViewModel {
                      // §3.2 M3: run the script via bash by self-writing it in the
                      // guest (base64, single line, no host→fakefs write, self-cleaning).
                      return try await runViaBash(command, sessionId: sid, timeout: effectiveTimeout,
@@ -301479,7 +301491,7 @@ index 7255ea3..d20d4cd 100644
                  }
                  // T1 only (script already invokes bash itself) — run as-is under sh.
              case .unavailable(let reason):
-@@ -52,7 +216,7 @@ extension AIChatViewModel {
+@@ -52,7 +228,7 @@ extension AIChatViewModel {
          }
          return try await runWithReminder(command, sessionId: sid, timeout: effectiveTimeout,
                                           reminder: bashReminder, silentClass: bashism.hasSilent,
@@ -301488,7 +301500,7 @@ index 7255ea3..d20d4cd 100644
      }
  
      /// Executor adapter handing OnDemandBash a way to run guest commands.
-@@ -60,7 +224,7 @@ extension AIChatViewModel {
+@@ -60,7 +236,7 @@ extension AIChatViewModel {
          OnDemandBash.Executor(run: { command, timeout in
              let r = try? await ISHExecutionCoordinator.shared.execute(
                  sessionId: sid, command: command, timeout: timeout,
@@ -301497,7 +301509,7 @@ index 7255ea3..d20d4cd 100644
              return r?.exitCode ?? -1
          })
      }
-@@ -79,6 +243,7 @@ extension AIChatViewModel {
+@@ -79,6 +255,7 @@ extension AIChatViewModel {
      private func runViaBash(_ script: String, sessionId sid: String,
                              timeout: TimeInterval,
                              lineCallback: @escaping (String) -> Void,
@@ -301505,7 +301517,7 @@ index 7255ea3..d20d4cd 100644
                              allowReinstall: Bool = true) async throws -> CommandResult {
          // [T-heredoc-trailing-newline] Same heredoc-terminator rule applies to
          // the decoded script bash runs: a heredoc that ends the file with no
-@@ -88,7 +253,8 @@ extension AIChatViewModel {
+@@ -88,7 +265,8 @@ extension AIChatViewModel {
          let f = "/tmp/.minis-exec-$$.sh"
          let wrapped = "command -v bash >/dev/null 2>&1 || exit \(Self.bashMissingSentinel); "
              + "printf %s '\(b64)' | base64 -d > \(f) && bash \(f); rc=$?; rm -f \(f); exit $rc"
@@ -301515,7 +301527,7 @@ index 7255ea3..d20d4cd 100644
  
          // M5 self-heal: bash disappeared after we cached it available. Re-probe
          // and, once only, try to reinstall + rerun under bash inline so THIS
-@@ -102,11 +268,13 @@ extension AIChatViewModel {
+@@ -102,11 +280,13 @@ extension AIChatViewModel {
                  let outcome = await OnDemandBash.shared.ensureBash(executor: ishExecutor(sessionId: sid))
                  if case .available = outcome {
                      return try await runViaBash(script, sessionId: sid, timeout: timeout,
@@ -301531,7 +301543,7 @@ index 7255ea3..d20d4cd 100644
          }
          return result
      }
-@@ -115,8 +283,10 @@ extension AIChatViewModel {
+@@ -115,8 +295,10 @@ extension AIChatViewModel {
      /// per the §4.2 trigger rules (non-zero exit, OR any silent-class hit).
      private func runWithReminder(_ command: String, sessionId sid: String,
                                   timeout: TimeInterval, reminder: String?, silentClass: Bool,
@@ -301544,7 +301556,7 @@ index 7255ea3..d20d4cd 100644
          guard let reminder else { return result }
          let shouldAppend = result.exitCode != 0 || silentClass
          guard shouldAppend else { return result }
-@@ -126,7 +296,8 @@ extension AIChatViewModel {
+@@ -126,7 +308,8 @@ extension AIChatViewModel {
      /// The original coordinator call + output sanitation/truncation, factored
      /// out so the bash/sh/reminder wrappers share one implementation.
      private func runRaw(_ command: String, sessionId sid: String, timeout: TimeInterval,
@@ -301554,7 +301566,7 @@ index 7255ea3..d20d4cd 100644
          let effectiveTimeout = timeout
  
          let cmdIdx = await ShellCommandRingBuffer.shared.didStart(command: command, sessionId: sid)
-@@ -164,6 +335,9 @@ extension AIChatViewModel {
+@@ -164,6 +347,9 @@ extension AIChatViewModel {
                  lineCallback: { line in
                      MainActor.assumeIsolated { lineCallback(line) }
                  },
@@ -301564,7 +301576,7 @@ index 7255ea3..d20d4cd 100644
                  pidCallback: { [weak self] pid in
                      // Unlike lineCallback, pidCallback is invoked from the
                      // coordinator actor context (not the main queue), so we
-@@ -189,19 +363,10 @@ extension AIChatViewModel {
+@@ -189,19 +375,10 @@ extension AIChatViewModel {
          // so only the final state of each line is kept — matching what you would actually see on screen.
          var output = Self.sanitizeTerminalOutput(result.output)
  
@@ -301588,7 +301600,7 @@ index 7255ea3..d20d4cd 100644
  
          return CommandResult(output: output, exitCode: result.exitCode)
      }
-@@ -271,3 +436,1349 @@ extension AIChatViewModel {
+@@ -271,3 +448,1349 @@ extension AIChatViewModel {
      }
  
  }
@@ -302939,7 +302951,7 @@ index 7255ea3..d20d4cd 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift b/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
-index 1378a0c..872276d 100644
+index 1378a0c..bc7af44 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+Offloading.swift
 @@ -290,9 +290,15 @@ extension AIChatViewModel {
@@ -302961,7 +302973,7 @@ index 1378a0c..872276d 100644
          var evicted = 0
          var snapshotsWritten = 0
  
-@@ -1204,6 +1210,35 @@ extension AIChatViewModel {
+@@ -1204,6 +1210,57 @@ extension AIChatViewModel {
                  withDestinationPath: targetPath
              )
          }
@@ -302975,6 +302987,23 @@ index 1378a0c..872276d 100644
 +    /// and the rest of the rootfs can then read and write iOS files directly,
 +    /// within whatever the app's own signature lets it reach. App mode removes
 +    /// the link again, so nothing outside /var/minis is visible there.
++    /// One bridge symlink: present (pointing at `target`) in device / hybrid
++    /// mode, removed in App mode. Never replaces a real file or directory.
++    nonisolated private static func syncBridgeLink(_ link: URL, target: String) {
++        let fm = FileManager.default
++        var buf = stat()
++        let exists = lstat(link.path, &buf) == 0
++        let isLink = exists && (buf.st_mode & S_IFMT) == S_IFLNK
++        if AgentRunEnvironment.usesDeviceShell {
++            if isLink, (try? fm.destinationOfSymbolicLink(atPath: link.path)) == target { return }
++            if isLink { unlink(link.path) } else if exists { return }
++            try? fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
++            try? fm.createSymbolicLink(atPath: link.path, withDestinationPath: target)
++        } else if isLink {
++            unlink(link.path)
++        }
++    }
++
 +    nonisolated static func syncDeviceRootBridgeInBackground() {
 +        DispatchQueue.global(qos: .utility).async { syncDeviceRootBridge() }
 +    }
@@ -302982,6 +303011,11 @@ index 1378a0c..872276d 100644
 +    nonisolated static func syncDeviceRootBridge(dataPath: URL? = nil) {
 +        let fm = FileManager.default
 +        let base = dataPath ?? RootfsManager.shared.dataPath
++        // [T-env-bridge-mobile] Linux has no /var/mobile of its own, so a
++        // Linux-side `echo hi > /var/mobile/Documents/x.txt` failed although
++        // the same file was reachable under /var/minis/device. Give Linux the
++        // device's real mobile home at the same path the device uses.
++        syncBridgeLink(base.appendingPathComponent("var/mobile"), target: "/private/var/mobile")
 +        let link = base.appendingPathComponent("var/minis/device")
 +        var buf = stat()
 +        let exists = lstat(link.path, &buf) == 0
@@ -303101,7 +303135,7 @@ index 7785a70..5878d33 100644
  
      /// Show slash menu without replacing existing input text.
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..684aa57 100644
+index c52db07..567322a 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -303454,7 +303488,7 @@ index c52db07..684aa57 100644
 +            lines.append("- shell_execute runs a command on the device when its binary exists there, otherwise in the app's Linux environment (Alpine aarch64: python3, busybox, musl, apk). Prefix `@device ` or `@linux ` to choose the side explicitly.")
 +        }
 +        lines.append("- file_read / file_write / file_edit take real device absolute paths (/, /var/mobile, /etc, /var/jb, /Applications, app containers …). Only the keychain databases are blocked. Writes ask the user for permission. /var/minis/… is still the app's own storage.")
-+        lines.append("- Bridge: inside Linux the whole device filesystem is mounted at /var/minis/device (e.g. /var/minis/device/var/mobile/Documents). Use Linux tools (python3 …) on iOS files there, or copy files between the two worlds with cp. In the device shell, $LINUX_ROOT is the Linux root and $MINIS_DIR is /var/minis.")
++        lines.append("- Bridge: inside Linux the whole device filesystem is mounted at /var/minis/device (e.g. /var/minis/device/var/mobile/Documents), and /var/mobile itself is the device's real mobile home, so Linux can read and write /var/mobile/... directly. Use Linux tools (python3 …) on iOS files there, or copy files between the two worlds with cp. In the device shell, $LINUX_ROOT is the Linux root and $MINIS_DIR is /var/minis.")
 +        if !DeviceShellExecutor.hasShell {
 +            if BuiltinDeviceShell.isAvailable {
 +                // [T-builtin-shell]
