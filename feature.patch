@@ -660675,10 +660675,10 @@ index 5a418c6..f62b37b 100644
 +}
 diff --git a/src/ios/Minis-TrollStore.entitlements b/src/ios/Minis-TrollStore.entitlements
 new file mode 100644
-index 0000000..fa39937
+index 0000000..902c0b8
 --- /dev/null
 +++ b/src/ios/Minis-TrollStore.entitlements
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,57 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 +<plist version="1.0">
@@ -660707,18 +660707,14 @@ index 0000000..fa39937
 +	                                      the JIT region is real dirty memory
 +	    com.apple.private.persona-mgmt  - spawn device-shell children as root
 +	                                      (persona uid 0, TrollStore root route)
-+	    com.apple.private.security.container-required - keep the app's own data
-+	                                      container while unsandboxed. Without
-+	                                      it HOME becomes /var/mobile, Documents /
-+	                                      Library / Caches point into the shared
-+	                                      mobile home, and the app's stores are
-+	                                      opened from the wrong place at launch.
++	    (no container-required key: TrollStore documents no-sandbox alone
++	     as the unsandboxing route that still keeps the app's data
++	     container; container-required = true forced the sandboxed
++	     container profile back on and undid no-sandbox.)
 +	-->
 +	<key>platform-application</key>
 +	<true/>
 +	<key>com.apple.private.security.no-sandbox</key>
-+	<true/>
-+	<key>com.apple.private.security.container-required</key>
 +	<true/>
 +	<key>dynamic-codesigning</key>
 +	<true/>
