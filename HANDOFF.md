@@ -1,18 +1,24 @@
-# Minis Pro 开发交接（第 41 次编译之后）
+# Minis Pro 开发交接（第 42 次编译）
 
 ## 工作方式
 - 源码：OpenMinis 1.15 + 本仓库 `feature.patch`（在 1.15 上 `git apply`）。
-- 编译：GitHub Actions `build.yml`（macos-26），每次产出 `Minis-unsigned.ipa` 与 `Minis-TrollStore.tipa`，发布为 Release `ipa-run-<run_id>`。
-- 额度有限：攒一批改动再编译一次。
+- iSH：OpenMinis/ish-arm64 main + 本仓库 `ish-jit.patch`（改了它，CI 只重编 iSH，其余依赖走缓存）。
+- 重新生成 patch：clone 1.15 → apply → 修改 → `git diff --binary <1.15> <工作树提交> > feature.patch`（与仓库里的逐字节一致即流程正确）。
+- 编译：GitHub Actions `build.yml`（macos-26），手动 dispatch，产出 `Minis-unsigned.ipa` 与 `Minis-TrollStore.tipa`，发布为 Release `ipa-run-<run_id>`。
+- 额度有限：攒一批改动再编译一次。本地无 swiftc（swift.org 被网络策略拦截），只能人工复查。
 - 回复用户一律用简体中文。
 
-## 已完成但未编译
-- iOS 14 删除会话崩溃：`ContentView+SessionActions.swift` 中 `removeRows(from:where:)`，iOS 15 以下在删除弹窗消失后、无动画地移除行。
+## 第 42 次编译包含（针对第 41 版的反馈，iPad iOS 14.7）
+1. iOS 14 删除会话崩溃：`ContentView+SessionActions.swift` `removeRows(from:where:)`。
+2. 收键盘要点两次：`ComposerKeyboardState`（AIChatView+Send.swift）。`GCKeyboard.coalesced` 在接着 Smart Keyboard 时也非空，改为再看最近一次键盘高度（<150pt 才算硬件键盘）；用户在本轮中手动收起过键盘则回复结束不自动聚焦（`lastExternalResign` vs `turnStartedAt`）。
+3. 文件 App「Minis Files」卡住：扩展是 iOS 16 的 Replicated 接口，iOS 16 以下不再注册域并移除旧域（MinisApp.registerFileProviderDomain）。**若 iOS 14 侧边栏仍出现该入口**，说明是系统直接列出扩展本身，下一步需做兼容 iOS 14 的旧版 NSFileProviderExtension 或在 iOS 14 构建中去掉扩展。
+4. 语音 “Failed to initialize VAD”：VAD 库最低 iOS 15.6 被编译掉（IOS14_NO_VAD，对整个 App 生效）。`Compat14VAD.swift` 的桩换成能量型 VAD（32ms 帧、噪声底跟踪、沿用库的开始/结束比例规则）。
+5. 深度思考：右上角按钮改为在消息内完整展开（`isThinkingFullyExpanded`，6 万字以上只显示尾部），不再弹出单独窗口；底部有「复制全部」「收起」。
+6. iOS 14 流式抖动/重叠/往下拉：`Compat14HostingContentView`
+   - 内容 `fixedSize(vertical)`，GeometryReader 报告真实所需高度（之前被单元格高度压缩，检测不到变化）；
+   - 重写 `systemLayoutSizeFitting`，用报告的高度或 `host.sizeThatFits`；
+   - 删除重复的视口上方偏移补偿（MessageListLayout 的 invalidation context 已经补偿过）。
+7. 混合环境 Linux 调用设备程序：新命令 `minis-device <命令>`（DeviceOffload.m + `DeviceExecOffloadBridge`），仅 Device/Hybrid 模式可用；权限分析里记为 indirectExecution（高风险，会询问）。iSH 补丁新增 `native_offload_set_raw_argv`（参数不做路径翻译）并把 NATIVE_OFFLOAD_MAX 提到 48。
 
-## 待处理（用户反馈，第 41 次版本）
-1. AI 输出时对话页面抖动、往上跳；消息文字位置变化，滑动一下才恢复；文字与工具调用显示重叠；往上翻看时会被轻微往下拉。（iPad，iOS 14.7）
-2. iPad 收起键盘：第一次点击后键盘又弹出，第二次才收起。疑点：`AIChatView.swift` 回复结束后的自动聚焦逻辑（`GCKeyboard.coalesced` 分支，会立即聚焦输入框）。
-3. 文件 App 侧边栏里出现「Minis Files」后，切换到其他位置无反应。
-4. 语音输入报错 “Failed to initialize VAD”，无法启动麦克风。
-5. 深度思考的展开：用户希望在消息内展开，而不是弹出单独窗口。
-6. 混合环境 Linux 侧无法直接 exec 设备上的二进制（iSH 只能运行 Linux ELF），可考虑让 Linux 侧通过桥接把命令转交设备 shell 执行。
+## 待验证
+- 以上全部需要在 iPad iOS 14.7 上实测；尤其第 6 条（列表测量改动面大）和第 3 条。
