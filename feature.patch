@@ -694935,10 +694935,45 @@ index 2537c53..9059b32 100644
  
      /// Force-sync the given sessions: bumps each session, its messages,
 diff --git a/src/ios/Views/ContentView/ContentView+SessionActions.swift b/src/ios/Views/ContentView/ContentView+SessionActions.swift
-index 9de30fc..95a3285 100644
+index 9de30fc..fa45f5e 100644
 --- a/src/ios/Views/ContentView/ContentView+SessionActions.swift
 +++ b/src/ios/Views/ContentView/ContentView+SessionActions.swift
-@@ -102,7 +102,7 @@ extension ContentView {
+@@ -85,15 +85,31 @@ extension ContentView {
+         if isSessionHighlighted(session.id) {
+             selectedSessionId = nil
+         }
+-        withAnimation {
+-            sessions.removeAll { $0.id == session.id }
+-        }
++        Self.removeRows(from: $sessions) { $0.id == session.id }
+         Task { @MainActor in
+             await Self.tearDownForDeletion([session.id])
+             await ChatStore.shared.deleteSession(session.id)
+         }
+     }
+ 
++    /// [T-ios14-list-delete-crash] Removing rows while the delete sheet is
++    /// still dismissing, with an animation, made iOS 14's UITableView-backed
++    /// List apply a batch update whose row counts did not match the data
++    /// source (NSInternalInconsistencyException → SIGABRT, crash log
++    /// 2026-10-27, iPad iOS 14.7.1). Below iOS 15 the rows go without
++    /// animation after the sheet has gone; 15+ keeps the animated removal.
++    static func removeRows(from sessions: Binding<[ChatSession]>, where shouldRemove: @escaping (ChatSession) -> Bool) {
++        if #available(iOS 15.0, *) {
++            withAnimation { sessions.wrappedValue.removeAll(where: shouldRemove) }
++        } else {
++            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
++                var transaction = Transaction()
++                transaction.disablesAnimations = true
++                withTransaction(transaction) { sessions.wrappedValue.removeAll(where: shouldRemove) }
++            }
++        }
++    }
++
+     /// [T-storage-session-cache] See `.sessionsDeletedElsewhere`.
+     func handleSessionsDeletedElsewhere(_ note: Notification) {
+         guard let ids = (note.userInfo?["ids"] as? [String]).map(Set.init), !ids.isEmpty else { return }
+@@ -102,7 +118,7 @@ extension ContentView {
                  selectedSessionId = nil
              }
              if !isWideLayout, let current = currentStackSessionId, ids.contains(current) {
@@ -694947,6 +694982,17 @@ index 9de30fc..95a3285 100644
                  currentStackSessionId = nil
              }
              sessions.removeAll { ids.contains($0.id) }
+@@ -137,9 +153,7 @@ extension ContentView {
+         if ids.contains(where: { isSessionHighlighted($0) }) {
+             selectedSessionId = nil
+         }
+-        withAnimation {
+-            sessions.removeAll { ids.contains($0.id) }
+-        }
++        Self.removeRows(from: $sessions) { ids.contains($0.id) }
+         // Clear deleteInfo to signal onDismiss that deletion occurred;
+         // isSelecting and selectedIds are reset in sheet's onDismiss to avoid animation conflicts.
+         deleteInfo = nil
 diff --git a/src/ios/Views/ContentView/ContentView+SessionList.swift b/src/ios/Views/ContentView/ContentView+SessionList.swift
 index f89c8d3..52c1213 100644
 --- a/src/ios/Views/ContentView/ContentView+SessionList.swift
