@@ -299941,10 +299941,28 @@ index 5a3e876..0d0761e 100644
  
  extension BrowserUseManager {
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift b/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
-index 21313cc..a091429 100644
+index 21313cc..6463b1f 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
-@@ -166,6 +166,14 @@ extension AIChatViewModel {
+@@ -90,6 +90,17 @@ extension AIChatViewModel {
+     func runAgentLoop(resumingAt existingMsgIdx: Int? = nil, committedBlocks: Int? = nil) async throws {
+         do {
+             try await runAgentLoopCore(resumingAt: existingMsgIdx, committedBlocks: committedBlocks)
++            // [T-workspace-hooks] turn_end: after a completed turn, without
++            // holding the loop; only output or a failure reaches the chat.
++            if helperConfig == nil, let sid = sessionId, WorkspaceHooks.exists("turn_end", sessionId: sid) {
++                Task { @MainActor [weak self] in
++                    guard let outcome = await WorkspaceHooks.run("turn_end", args: [], sessionId: sid),
++                          !outcome.output.isEmpty || outcome.exitCode != 0 else { return }
++                    self?.appendSystemInfo("turn_end (exit \(outcome.exitCode))"
++                                           + (outcome.output.isEmpty ? "" : "\n" + outcome.output),
++                                           icon: "flag.checkered")
++                }
++            }
+         } catch {
+             // [T-ctx-measure-outbound] A context-length rejection is the one
+             // ground truth that our size estimate was too low (a borrowed ratio
+@@ -166,6 +177,14 @@ extension AIChatViewModel {
  
          // Set extended cache TTL globally for Anthropic request patching
          RequestBodyPatcher.setExtendedCacheTTL(self.enhancedCacheEnabled)
@@ -299959,7 +299977,7 @@ index 21313cc..a091429 100644
  
          // [T-gemini-signature-restore] Signatures are applied inside
          // `makeAgentProvider`, so every provider this loop builds (initial,
-@@ -215,6 +223,14 @@ extension AIChatViewModel {
+@@ -215,6 +234,14 @@ extension AIChatViewModel {
          // [T-subagent-termination] The closing request was sent in this run (once).
          var helperClosingNudgeSent = false
  
@@ -299974,7 +299992,7 @@ index 21313cc..a091429 100644
          var userSystemPrompt = baseSystemPrompt
          // `var` for [T-ios-switch-model-next-request]: a mid-turn model switch
          // replaces it so the next request carries the new model's limits.
-@@ -226,41 +242,26 @@ extension AIChatViewModel {
+@@ -226,41 +253,26 @@ extension AIChatViewModel {
              userSystemPrompt += "\n\n" + behaviorFragment
          }
  
@@ -300034,7 +300052,7 @@ index 21313cc..a091429 100644
          userSystemPrompt += memoryStatusFragment
  
          let promptBuildMs = (CFAbsoluteTimeGetCurrent() - loopSetupStart) * 1000
-@@ -1026,6 +1027,7 @@ extension AIChatViewModel {
+@@ -1026,6 +1038,7 @@ extension AIChatViewModel {
                      messages: contextHistory,
                      baseSystemPrompt: baseSystemPrompt,
                      systemPrompt: userSystemPrompt,
@@ -300042,7 +300060,7 @@ index 21313cc..a091429 100644
                      tools: tools,
                      model: activeModel,
                      lastContextTokens: dispatchInputTokens,
-@@ -1074,31 +1076,16 @@ extension AIChatViewModel {
+@@ -1074,31 +1087,16 @@ extension AIChatViewModel {
                  if let behaviorFragment = newEntry.model.agentBehaviorPromptFragment {
                      userSystemPrompt += "\n\n" + behaviorFragment
                  }
@@ -300084,7 +300102,7 @@ index 21313cc..a091429 100644
                  userSystemPrompt += memoryStatusFragment
                  fallbackTrigger += 1
                  if !fallbackReasons.isEmpty {
-@@ -1277,6 +1264,7 @@ extension AIChatViewModel {
+@@ -1277,6 +1275,7 @@ extension AIChatViewModel {
                              messages: reminderHistory,
                              baseSystemPrompt: baseSystemPrompt,
                              systemPrompt: userSystemPrompt,
@@ -300092,7 +300110,7 @@ index 21313cc..a091429 100644
                              tools: tools,
                              model: activeModel,
                              lastContextTokens: dispatchInputTokens,
-@@ -1290,6 +1278,7 @@ extension AIChatViewModel {
+@@ -1290,6 +1289,7 @@ extension AIChatViewModel {
                              provider: provider,
                              messages: reminderHistory,
                              systemPrompt: userSystemPrompt,
@@ -300100,7 +300118,7 @@ index 21313cc..a091429 100644
                              tools: tools,
                              maxTokens: dynamicMaxTokens(provider: provider, model: activeModel, lastContextTokens: dispatchInputTokens),
                              chatMessage: messages[msgIdx],
-@@ -1389,6 +1378,7 @@ extension AIChatViewModel {
+@@ -1389,6 +1389,7 @@ extension AIChatViewModel {
                          messages: applyRequestImageBudget(effectiveAgentHistory()),
                          baseSystemPrompt: baseSystemPrompt,
                          systemPrompt: userSystemPrompt,
@@ -300108,7 +300126,7 @@ index 21313cc..a091429 100644
                          tools: tools,
                          model: activeModel,
                          lastContextTokens: dispatchInputTokens,
-@@ -1411,6 +1401,7 @@ extension AIChatViewModel {
+@@ -1411,6 +1412,7 @@ extension AIChatViewModel {
                              provider: provider,
                              messages: applyRequestImageBudget(effectiveAgentHistory()),
                              systemPrompt: userSystemPrompt,
@@ -300116,7 +300134,7 @@ index 21313cc..a091429 100644
                              tools: tools,
                              maxTokens: dynamicMaxTokens(provider: provider, model: activeModel, lastContextTokens: dispatchInputTokens),
                              chatMessage: messages[msgIdx],
-@@ -1470,6 +1461,7 @@ extension AIChatViewModel {
+@@ -1470,6 +1472,7 @@ extension AIChatViewModel {
                              messages: applyRequestImageBudget(effectiveAgentHistory()),
                              baseSystemPrompt: baseSystemPrompt,
                              systemPrompt: userSystemPrompt,
@@ -300160,7 +300178,7 @@ index 4f6a4cf..1baa11d 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
-index e34f703..361243b 100644
+index e34f703..be7024c 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 @@ -422,6 +422,69 @@ extension AIChatViewModel {
@@ -300364,7 +300382,33 @@ index e34f703..361243b 100644
                  toolSuccess = false
                  // The live card and the detail sheet render the block's
                  // `content`, which still held the "Reading image <path>…"
-@@ -1049,6 +1151,22 @@ extension AIChatViewModel {
+@@ -975,6 +1077,25 @@ extension AIChatViewModel {
+             toolOutput = memResult.output
+             toolSuccess = memResult.success
+ 
++        case FileSearch.toolName:
++            // [T-search-files]
++            let searchResult = await executeSearchFiles(from: argsJson)
++            if msgIdx < messages.count, blockIdx < messages[msgIdx].blocks.count {
++                messages[msgIdx].blocks[blockIdx].content = searchResult.output
++            }
++            toolOutput = searchResult.output
++            toolSuccess = searchResult.success
++
++        case TodoPlan.toolName:
++            // [T-todo-plan] The block shows the rendered checklist; the model
++            // gets a one-line acknowledgement plus the list it just wrote.
++            let plan = TodoPlan.parse(argsJson)
++            if msgIdx < messages.count, blockIdx < messages[msgIdx].blocks.count {
++                messages[msgIdx].blocks[blockIdx].content = plan.rendered
++            }
++            toolOutput = plan.acknowledgement
++            toolSuccess = plan.isValid
++
+         case "memory_get":
+             let memResult = executeMemoryGet(from: argsJson)
+             if msgIdx < messages.count, blockIdx < messages[msgIdx].blocks.count {
+@@ -1049,6 +1170,22 @@ extension AIChatViewModel {
                  toolSuccess = helperResult.success
              }
  
@@ -300473,7 +300517,7 @@ index a4a01e4..2b4f4fd 100644
                  model: model,
                  lastContextTokens: lastContextTokens,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
-index 24c9c76..b3f329b 100644
+index 24c9c76..0f6484f 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+FileTools.swift
 @@ -143,6 +143,44 @@ extension AIChatViewModel {
@@ -300931,7 +300975,7 @@ index 24c9c76..b3f329b 100644
              }
              #if DEBUG
              print("[FileWrite] \(appendMode ? "APPENDED" : "WROTE") \(contentData.count) bytes to \(hostURL.path)")
-@@ -602,17 +929,28 @@ extension AIChatViewModel {
+@@ -602,17 +929,32 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error writing \(path): \(error.localizedDescription)", success: false)
          }
  
@@ -300962,11 +301006,15 @@ index 24c9c76..b3f329b 100644
 +        if let backupNote {
 +            result += "\n" + backupNote
 +        }
++        // [T-workspace-hooks]
++        if let hookNote = await WorkspaceHooks.postEditNote(path: path, sessionId: sessionId) {
++            result += "\n" + hookNote
++        }
 +        if let minisURL = linuxPathToMinisURL(path), !AgentRunEnvironment.isStrictlyDevice {
              result += "\nminis_url: \(minisURL)"
          }
          return FileToolResult(output: result, success: true)
-@@ -636,6 +974,11 @@ extension AIChatViewModel {
+@@ -636,6 +978,11 @@ extension AIChatViewModel {
              return offloadRefusal
          }
  
@@ -300978,7 +301026,7 @@ index 24c9c76..b3f329b 100644
          // Pre-reject edits to read-only mounts via Linux path first — immune
          // to firmlink / case-sensitivity issues that can hide mount membership.
          if MountedFolderCoordinator.isLinuxPathUnderReadOnlyMount(path) {
-@@ -645,10 +988,38 @@ extension AIChatViewModel {
+@@ -645,10 +992,38 @@ extension AIChatViewModel {
              )
          }
  
@@ -301018,7 +301066,7 @@ index 24c9c76..b3f329b 100644
          // Defense-in-depth after host-URL resolution.
          if MountedFolderCoordinator.isUnderReadOnlyMount(hostURL) {
              return FileToolResult(
-@@ -674,6 +1045,12 @@ extension AIChatViewModel {
+@@ -674,6 +1049,12 @@ extension AIChatViewModel {
          // Surge iCloud config blocked in read() for 75s and FrontBoard's
          // watchdog killed the app, twice. The matching code itself moved
          // unchanged into FileToolIO.applyEdit.
@@ -301031,7 +301079,7 @@ index 24c9c76..b3f329b 100644
          let outcome: FileToolIO.EditOutcome
          do {
              outcome = try await FileToolIO.run("Editing \(path)", writes: true, url: hostURL) {
-@@ -693,17 +1070,591 @@ extension AIChatViewModel {
+@@ -693,17 +1074,756 @@ extension AIChatViewModel {
              return FileToolResult(output: "Error editing \(path)", success: false)
          }
  
@@ -301055,6 +301103,9 @@ index 24c9c76..b3f329b 100644
 +        }
 +        if let editBackupNote {
 +            result += "\n" + editBackupNote
++        }
++        if let hookNote = await WorkspaceHooks.postEditNote(path: path, sessionId: sessionId) {
++            result += "\n" + hookNote
 +        }
          return FileToolResult(output: result, success: true)
      }
@@ -301623,6 +301674,168 @@ index 24c9c76..b3f329b 100644
 +        // The next write starts a fresh turn rather than refilling this one.
 +        currentTurn[sessionId] = nil
 +        return (restored, failed)
++    }
++}
++
++// MARK: - [T-search-files] Native code search
++
++/// `search_files`: regex search over a directory tree, run natively on the
++/// host (not inside the emulated Linux), so large trees are searched at
++/// device speed. Paths in the output are given back in the form the model
++/// asked for (the Linux or device path it passed in).
++enum FileSearch {
++    static let toolName = "search_files"
++    static let maxMatches = 200
++    static let maxFileBytes = 2 << 20
++    static let skippedDirectories: Set<String> = [".git", "node_modules", ".build", "DerivedData", "Pods", "__pycache__", ".venv"]
++
++    struct Match { let path: String; let line: Int; let text: String }
++
++    /// Blocking — run it through FileToolIO.run.
++    static func search(root: URL, displayRoot: String, pattern: NSRegularExpression,
++                       glob: String?, cancellation: FileToolIO.Cancellation) -> (matches: [Match], scanned: Int, truncated: Bool) {
++        let fm = FileManager.default
++        var matches: [Match] = []
++        var scanned = 0
++        let rootPath = root.resolvingSymlinksInPath().path
++        var isDirectory: ObjCBool = false
++        guard fm.fileExists(atPath: rootPath, isDirectory: &isDirectory) else { return ([], 0, false) }
++        let files: [URL]
++        if isDirectory.boolValue {
++            guard let enumerator = fm.enumerator(at: URL(fileURLWithPath: rootPath),
++                                                 includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .isDirectoryKey],
++                                                 options: [], errorHandler: { _, _ in true }) else { return ([], 0, false) }
++            var collected: [URL] = []
++            for case let url as URL in enumerator {
++                if cancellation.isCancelled { break }
++                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isDirectoryKey])
++                if values?.isDirectory == true {
++                    if skippedDirectories.contains(url.lastPathComponent) { enumerator.skipDescendants() }
++                    continue
++                }
++                guard values?.isRegularFile == true, (values?.fileSize ?? 0) <= maxFileBytes else { continue }
++                if let glob, !matchesGlob(url.lastPathComponent, glob) { continue }
++                collected.append(url)
++                if collected.count >= 20_000 { break }
++            }
++            files = collected
++        } else {
++            files = [URL(fileURLWithPath: rootPath)]
++        }
++        for file in files {
++            if cancellation.isCancelled || matches.count >= maxMatches { break }
++            guard let data = try? Data(contentsOf: file), !data.prefix(4096).contains(0) else { continue }
++            scanned += 1
++            let text = String(decoding: data, as: UTF8.self)
++            var lineNumber = 0
++            text.enumerateLines { line, stop in
++                lineNumber += 1
++                let range = NSRange(line.startIndex..., in: line)
++                if pattern.firstMatch(in: line, range: range) != nil {
++                    let relative = file.path.hasPrefix(rootPath) ? String(file.path.dropFirst(rootPath.count)) : file.path
++                    let shown = isDirectory.boolValue
++                        ? (displayRoot.hasSuffix("/") ? String(displayRoot.dropLast()) : displayRoot) + relative
++                        : displayRoot
++                    matches.append(Match(path: shown, line: lineNumber, text: String(line.prefix(240))))
++                    if matches.count >= maxMatches { stop = true }
++                }
++            }
++        }
++        return (matches, scanned, matches.count >= maxMatches)
++    }
++
++    /// `*.swift`, `*.{js,ts}`-free simple globs: `*` and `?` only.
++    static func matchesGlob(_ name: String, _ glob: String) -> Bool {
++        let escaped = NSRegularExpression.escapedPattern(for: glob)
++            .replacingOccurrences(of: "\\*", with: ".*")
++            .replacingOccurrences(of: "\\?", with: ".")
++        return name.range(of: "^" + escaped + "$", options: [.regularExpression, .caseInsensitive]) != nil
++    }
++}
++
++extension AIChatViewModel {
++    func executeSearchFiles(from json: String) async -> FileToolResult {
++        guard let data = json.data(using: .utf8),
++              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
++              let patternText = dict["pattern"] as? String, !patternText.isEmpty else {
++            return FileToolResult(output: "Error: Missing required parameter 'pattern'.", success: false)
++        }
++        let path = (dict["path"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "/var/minis/workspace"
++        let glob = (dict["glob"] as? String).flatMap { $0.isEmpty ? nil : $0 }
++        let ignoreCase = (dict["ignore_case"] as? Bool) ?? false
++        let regex: NSRegularExpression
++        do {
++            regex = try NSRegularExpression(pattern: patternText, options: ignoreCase ? [.caseInsensitive] : [])
++        } catch {
++            return FileToolResult(output: "Error: invalid regular expression: \(error.localizedDescription)", success: false)
++        }
++        let resolution = await resolveToolPath(path)
++        guard let root = resolution.url else {
++            return FileToolResult(output: "Error: Invalid path: \(path)", success: false)
++        }
++        do {
++            let outcome = try await FileToolIO.run("Searching \(path)", timeout: 60, url: root) { cancellation in
++                FileSearch.search(root: root, displayRoot: path, pattern: regex, glob: glob, cancellation: cancellation)
++            }
++            guard !outcome.matches.isEmpty else {
++                return FileToolResult(output: "No matches for /\(patternText)/ in \(path) (\(outcome.scanned) text files searched).",
++                                      success: true)
++            }
++            var lines = outcome.matches.map { "\($0.path):\($0.line): \($0.text)" }
++            if outcome.truncated {
++                lines.append("[stopped at \(FileSearch.maxMatches) matches — narrow the pattern, path or glob]")
++            }
++            return FileToolResult(output: lines.joined(separator: "\n"), success: true)
++        } catch {
++            return FileToolResult(output: "Error searching \(path): \(error)", success: false)
++        }
++    }
++}
++
++// MARK: - [T-workspace-hooks] User scripts run at fixed points of a turn
++//
++// /var/minis/workspace/.minis/hooks/post_edit  — after every successful
++//     file_write / file_edit inside the workspace, with the edited path as $1;
++//     its output is appended to the tool result, so the model sees lint/test
++//     failures right away.
++// /var/minis/workspace/.minis/hooks/turn_end   — after the agent finishes a
++//     turn; non-empty output or a failure is shown in the chat.
++// Both run in the Linux environment with `sh`, from the workspace directory.
++
++enum WorkspaceHooks {
++    static let outputLimit = 2000
++
++    static func exists(_ name: String, sessionId: String) -> Bool {
++        let url = AIChatViewModel.minisWorkspacePersistentDir(for: sessionId)
++            .appendingPathComponent(".minis/hooks/\(name)")
++        return FileManager.default.fileExists(atPath: url.path)
++    }
++
++    static func run(_ name: String, args: [String], sessionId: String,
++                    timeout: TimeInterval = 60) async -> (output: String, exitCode: Int)? {
++        guard exists(name, sessionId: sessionId), ISHKernel.shared.isBooted else { return nil }
++        let command = "cd /var/minis/workspace && sh .minis/hooks/\(name)"
++            + args.map { " " + DeviceShellExecutor.shellQuote($0) }.joined()
++        do {
++            let result = try await ISHExecutionCoordinator.shared.execute(
++                sessionId: sessionId, command: command, timeout: timeout,
++                lineCallback: { _ in }, partialCallback: { _ in }, pidCallback: { _ in })
++            var output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
++            if output == "(command completed with no output)" { output = "" }
++            if output.count > outputLimit { output = String(output.prefix(outputLimit)) + "\n…" }
++            return (output, result.exitCode)
++        } catch {
++            return (error.localizedDescription, -1)
++        }
++    }
++
++    /// The text appended to a file tool's result, nil when no hook ran.
++    static func postEditNote(path: String, sessionId: String?) async -> String? {
++        guard let sessionId,
++              path == "/var/minis/workspace" || path.hasPrefix("/var/minis/workspace/"),
++              !path.contains("/.minis/hooks/"),
++              let outcome = await run("post_edit", args: [path], sessionId: sessionId) else { return nil }
++        return "[hook post_edit exit \(outcome.exitCode)]" + (outcome.output.isEmpty ? "" : "\n" + outcome.output)
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift b/src/ios/Agent/Chat/AIChatViewModel+ISHCommand.swift
@@ -303529,7 +303742,7 @@ index 7785a70..96bb9b4 100644
 +    }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..b843f18 100644
+index c52db07..34da1b7 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -303594,17 +303807,21 @@ index c52db07..b843f18 100644
          // [T-soul-md] Layer 1 is rendered by SystemPromptBuilder, which
          // owns the "You are <name>, a capable AI assistant running on an
          // iOS device ..." identity sentence (parametric on SOUL.md's
-@@ -80,6 +109,9 @@ extension AIChatViewModel {
+@@ -80,6 +109,13 @@ extension AIChatViewModel {
              + "- file_read: Read file contents (faster than cat).\n"
              + "- file_write: Create new files or overwrite existing files (faster than echo/tee).\n"
              + "- file_edit: Edit existing files with exact string replacement (old_string → new_string). Preferred over file_write for modifications — always file_read first.\n"
++            // [T-search-files]
++            + "- search_files: Native regex search across a directory tree; use it instead of grep/rg in the shell to find code or text.\n"
++            // [T-todo-plan]
++            + "- todo_write: The plan for the current task as a checklist the user sees. For work with three or more steps, write the plan first, then keep it current (one item in progress at a time, mark items done as soon as they are). Skip it for single-step requests.\n"
 +            // [T-env-prompt] Device / hybrid mode: without this the model only
 +            // ever heard about iSH and concluded it was stuck in an emulator.
 +            + Self.deviceEnvironmentPromptSection()
              // [T-tools-master-switch] Settings › Tools off ⇒ neither bullet:
              // the tool is not in the schema, so the prompt must not claim it.
              + (!Self.toolEnabled(.browser) ? "" :
-@@ -90,22 +122,22 @@ extension AIChatViewModel {
+@@ -90,22 +126,24 @@ extension AIChatViewModel {
              // a capability the prompt does not describe honestly gets misused).
              + ((isHelper || !Self.toolEnabled(.agents)) ? "" :
                 "- subagent_task: Delegate a self-contained task to a sub agent that runs its own tool loop in an isolated hidden session, and inspect or stop the ones you started. Full contract in the tool schema. Two things it does not say: the `<agent_callback>` result and progress messages are written by the system, not typed by the user; and while a sub agent runs the user sees it in the tool bar and can watch or stop it.\n")
@@ -303630,12 +303847,14 @@ index c52db07..b843f18 100644
              + "Shared directory /var/minis/ (bidirectional read/write between shell and app):\n"
              + "  /var/minis/attachments/ — Media files (images, audio, video). Display inline with ![desc](minis://attachments/filename).\n"
 -            + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"
-+            + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"            // [T-project-rules]
++            + "  /var/minis/workspace/   — Working files (scripts, data, configs). Link with [name](minis://workspace/filename).\n"            // [T-workspace-hooks]
++            + "  /var/minis/workspace/.minis/hooks/post_edit, turn_end — Optional user scripts (sh). post_edit runs after each of your workspace file writes with the path as $1 and its output is appended to the tool result: treat a failure there (lint, tests) as something to fix. turn_end runs after each turn.\n"
++            // [T-project-rules]
 +            + "  /var/minis/workspace/MINIS.md — Project rules for this workspace (conventions, commands, things to avoid). It is loaded into your instructions at the start of each conversation; when the user asks you to remember a project convention, add it there.\n"
              + "  /var/minis/offloads/    — Auto-saved large outputs. Read with file_read.\n"
              + "  /var/minis/browser/     — Browser screenshots and extracts.\n"
              + "  /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.\n"
-@@ -178,6 +210,7 @@ extension AIChatViewModel {
+@@ -178,6 +216,7 @@ extension AIChatViewModel {
              + "Tone and style:\n"
              + "- Reply in the language that best matches the user's input. Only switch languages when the user explicitly asks.\n"
              + "- Be concise. Prefer action over explanation — when the user asks for something that can be done via shell, do it directly.\n\n"
@@ -303643,7 +303862,7 @@ index c52db07..b843f18 100644
              + "Native Apple framework commands (available to run via shell_execute):\n"
              + "CLI tools at /usr/local/bin with the apple- prefix give you access to iOS frameworks (alarm, bluetooth, calendar, clipboard, device, healthkit, homekit, location, maps, media, nfc, nlp, notification, open, photos, player, reminders, speak, speech, vision, weather). "
              + "All output JSON (--compact to minify, -q for data-only). Run any tool with --help for full usage. "
-@@ -198,7 +231,6 @@ extension AIChatViewModel {
+@@ -198,7 +237,6 @@ extension AIChatViewModel {
              + "minis-model-use: Invoke other LLM models pre-configured by the user. "
              + "This is a single, tool-less request to one specific model. "
              + (Self.toolEnabled(.agents) && !isHelper ? "For delegating a whole task that needs tools and multiple rounds, use the subagent_task tool instead. " : "")
@@ -303651,7 +303870,7 @@ index c52db07..b843f18 100644
              + "Run `minis-model-use list` via shell_execute to see them (includes each model's modality capabilities like image_output, audio_output, etc.), "
              + "`search <query>` to filter by name/provider. "
              + "`run --model <id_or_name>` sends an OpenAI Chat Completions request; pass input via --input <json_file> or stdin, "
-@@ -228,6 +260,7 @@ extension AIChatViewModel {
+@@ -228,6 +266,7 @@ extension AIChatViewModel {
              + "Only use this for genuinely interactive sessions — for everything else, use shell_execute. "
              + "Examples: [Open Terminal](minis://open_terminal), [Login to SSH](minis://open_terminal?init_command=ssh%20user%40host).\n\n"
              + "minis-config: read or change Minis settings programmatically. Run `minis-config --help` to see subcommands and `minis-config topic-help <topic>` for details on a specific area. For array-valued fields (e.g. `models`, `groups`, `envvars`, `defaults.agentLoopEntries`) the `get` subcommand accepts `--filter <keywords>` (whitespace-AND, case-insensitive substring match against each element's JSON) and `--page <N> --page-size <N>` (default 20, max 100) — use these instead of dumping the full list when you only need a subset, and check the response's `pagination` / `agent_hint` fields for the next-page command. Every write triggers a confirmation sheet in-app and is logged to a revertable audit (1000-entry rolling log). After a successful change the response includes a `user_message` field — relay it (or paraphrase) so the user knows how to review or revert via Logs → Config Changes. If the call returns `permission_denied`, the user has disabled minis-config in Settings → Permissions; relay that message and don't retry. You CAN add a provider (`add providers` with providerType + label, optional customBaseURL/appendV1Suffix/imageEndpointMode) and write its API key — set `providers.<id>.apiKey` (or include `apiKey` in the add payload) with either a literal key or a `$$ENV_VAR` reference resolved from the user's environment variables. Secrets are write-only: `get` never echoes an API key, and reading `providers.<id>.apiKey` / `.oauthToken` still returns permission_denied. Do not try to read API keys/OAuth tokens, or to set OAuth tokens (minted by the in-app login), permission levels, or environment-variable values — those stay locked.\n\n"
@@ -303659,7 +303878,7 @@ index c52db07..b843f18 100644
              + "Environment variables:\n"
              + "- Shell environment variables may contain sensitive API keys, tokens, or passwords. "
              + "NEVER echo, print, cat, or otherwise output their values to stdout/stderr. "
-@@ -247,6 +280,10 @@ extension AIChatViewModel {
+@@ -247,6 +286,10 @@ extension AIChatViewModel {
              + "- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.\n"
              + "- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.\n"
              + "- Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.\n"
@@ -303670,7 +303889,7 @@ index c52db07..b843f18 100644
              + "- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.\n"
              + "- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.\n"
              + "- What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.\n"
-@@ -257,6 +294,149 @@ extension AIChatViewModel {
+@@ -257,6 +300,149 @@ extension AIChatViewModel {
              + "(Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"
      }
  
@@ -303820,7 +304039,7 @@ index c52db07..b843f18 100644
      /// [T-memory-toggle-gates-injection-and-tools-ios]
      /// One-paragraph addendum that tells the model the current memory
      /// gate state. Appended to baseSystemPrompt at every assemble site.
-@@ -283,3 +463,116 @@ extension AIChatViewModel {
+@@ -283,3 +469,116 @@ extension AIChatViewModel {
          }
      }
  }
@@ -303977,7 +304196,7 @@ index 4332962..d0221ee 100644
          let locale = Locale(identifier: preferred)
          let localizedName = locale.localizedString(forIdentifier: preferred)
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift b/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
-index d0a9d11..39d8712 100644
+index d0a9d11..a4700ca 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
 @@ -27,7 +27,12 @@ extension AIChatViewModel {
@@ -303994,7 +304213,7 @@ index d0a9d11..39d8712 100644
          // [T-memory-toggle-gates-injection-and-tools-ios] memory_get and
          // memory_write are conditionally registered. When the per-session
          // toggle is off, drop both tool definitions so the LLM never sees
-@@ -253,6 +258,23 @@ extension AIChatViewModel {
+@@ -253,6 +258,50 @@ extension AIChatViewModel {
              tools.append(Self.userAskToolDefinition)
          }
  
@@ -304015,9 +304234,129 @@ index d0a9d11..39d8712 100644
 +            tools.append(ToolDocCatalog.definition(available: available))
 +        }
 +
++        // [T-search-files] Native regex search (much faster than grep in Linux).
++        tools.append(AgentToolDefinition(
++            name: FileSearch.toolName,
++            description: "Search file contents with a regular expression, natively (much faster than grep inside the Linux environment). Searches a directory recursively (skipping .git, node_modules and similar, binary files and files over 2 MB) or a single file. Returns `path:line: text`, at most 200 matches. Prefer it over shell grep/rg for finding code.",
++            parameters: [
++                "tool_title": AgentToolParam(type: .string, description: "A concise 5-10 word summary of what this search is for. Use the same language as the user."),
++                "pattern": AgentToolParam(type: .string, description: "Regular expression (ICU / NSRegularExpression syntax) matched against each line."),
++                "path": AgentToolParam(type: .string, description: "Directory or file to search, same path forms as file_read. Default: /var/minis/workspace."),
++                "glob": AgentToolParam(type: .string, description: "Optional file-name filter, e.g. *.swift (only * and ? wildcards)."),
++                "ignore_case": AgentToolParam(type: .boolean, description: "Case-insensitive match (default false)."),
++            ],
++            required: ["tool_title", "pattern"],
++            propertyOrdering: ["tool_title", "pattern", "path", "glob", "ignore_case"]
++        ))
++
++        // [T-todo-plan] Plan + progress list, shown to the user as a checklist.
++        tools.append(AgentToolDefinition(
++            name: TodoPlan.toolName,
++            description: "Write the plan for the current task as a checklist the user can follow. Use it for work with three or more steps: write the plan before starting, then call it again whenever an item starts or finishes. Always send the COMPLETE list (it replaces the previous one). Keep exactly one item in progress at a time.",
++            parameters: [
++                "tool_title": AgentToolParam(type: .string, description: "A concise 5-10 word summary of what this update is (e.g. 'Plan the migration', 'Mark tests as done'). Use the same language as the user."),
++                "todos": AgentToolParam(type: .string, description: "The whole list, one item per line as a Markdown checklist: `- [ ] pending`, `- [~] in progress`, `- [x] done`. Write the items in the user's language."),
++            ],
++            required: ["tool_title", "todos"],
++            propertyOrdering: ["tool_title", "todos"]
++        ))
++
          return tools
      }
  
+@@ -295,3 +344,92 @@ extension AIChatViewModel {
+         return lines.joined(separator: "\n") + "\n"
+     }
+ }
++
++// MARK: - [T-todo-plan] todo_write
++
++/// Parses and renders the `todo_write` checklist. Stateless: every call
++/// carries the whole list, so the latest tool block is always the current plan.
++enum TodoPlan {
++    static let toolName = "todo_write"
++
++    enum Status { case pending, inProgress, done }
++
++    struct Item {
++        let text: String
++        let status: Status
++    }
++
++    struct Result {
++        let items: [Item]
++        var isValid: Bool { !items.isEmpty }
++
++        var doneCount: Int { items.filter { $0.status == .done }.count }
++
++        /// What the user sees in the tool block.
++        var rendered: String {
++            guard isValid else { return AppLocalized("The plan was empty.") }
++            let header = AppLocalized("Plan (\(doneCount)/\(items.count) done)")
++            let lines = items.map { item -> String in
++                switch item.status {
++                case .done: return "✅ " + item.text
++                case .inProgress: return "🔄 " + item.text
++                case .pending: return "⬜️ " + item.text
++                }
++            }
++            return ([header] + lines).joined(separator: "\n")
++        }
++
++        /// What goes back to the model.
++        var acknowledgement: String {
++            guard isValid else {
++                return "Error: todos was empty. Send the whole list as Markdown checklist lines (- [ ] / - [~] / - [x])."
++            }
++            return "Plan updated (\(doneCount)/\(items.count) done). The user sees it as a checklist; update it again when an item starts or finishes."
++        }
++    }
++
++    static func parse(_ argsJson: String) -> Result {
++        guard let data = argsJson.data(using: .utf8),
++              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
++            return Result(items: [])
++        }
++        let raw: String
++        if let text = dict["todos"] as? String {
++            raw = text
++        } else if let list = dict["todos"] as? [Any] {
++            // Tolerate an array of strings or {content, status} objects.
++            raw = list.compactMap { element -> String? in
++                if let s = element as? String { return s }
++                if let o = element as? [String: Any], let content = o["content"] as? String {
++                    let status = (o["status"] as? String ?? "").lowercased()
++                    let mark = status.hasPrefix("complete") || status == "done" ? "x"
++                        : status.hasPrefix("in") ? "~" : " "
++                    return "- [\(mark)] \(content)"
++                }
++                return nil
++            }.joined(separator: "\n")
++        } else {
++            raw = ""
++        }
++        var items: [Item] = []
++        for line in raw.components(separatedBy: .newlines) {
++            var rest = line.trimmingCharacters(in: .whitespaces)
++            guard !rest.isEmpty else { continue }
++            if rest.hasPrefix("- ") || rest.hasPrefix("* ") { rest = String(rest.dropFirst(2)) }
++            var status = Status.pending
++            if rest.hasPrefix("[") , rest.count >= 3 {
++                let mark = rest[rest.index(after: rest.startIndex)]
++                switch mark {
++                case "x", "X", "✓": status = .done
++                case "~", "-", "/", ">": status = .inProgress
++                default: status = .pending
++                }
++                if let close = rest.firstIndex(of: "]") {
++                    rest = String(rest[rest.index(after: close)...]).trimmingCharacters(in: .whitespaces)
++                }
++            }
++            if !rest.isEmpty { items.append(Item(text: rest, status: status)) }
++        }
++        return Result(items: Array(items.prefix(50)))
++    }
++}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ToolLoading.swift b/src/ios/Agent/Chat/AIChatViewModel+ToolLoading.swift
 new file mode 100644
 index 0000000..e627844
@@ -306347,7 +306686,7 @@ index 3359d80..45c1134 100644
              .background(color.opacity(0.12))
              .clipShape(Capsule())
 diff --git a/src/ios/Agent/Offload/OffloadPermissionManager.swift b/src/ios/Agent/Offload/OffloadPermissionManager.swift
-index 54c75f4..8b252ea 100644
+index 54c75f4..f5b3c43 100644
 --- a/src/ios/Agent/Offload/OffloadPermissionManager.swift
 +++ b/src/ios/Agent/Offload/OffloadPermissionManager.swift
 @@ -3,20 +3,216 @@ import SwiftUI
@@ -306586,7 +306925,25 @@ index 54c75f4..8b252ea 100644
  
      /// Parse the command arguments into displayable key-value pairs.
      /// Handles patterns like: `command subcommand --key value --flag`.
-@@ -92,6 +295,45 @@ struct PermissionRequest: Identifiable {
+@@ -42,7 +245,17 @@ struct PermissionRequest: Identifiable {
+     /// `python3 -c "..."` blob, and every word inside the quoted python
+     /// snippet as `arg` rows, pushing the Allow / Deny buttons below the
+     /// sheet's bottom edge.
++    /// [T-change-review] The diff lines of a file_edit / file_write preview
++    /// (see `previewCommand`), nil for every other request.
++    var changePreview: (title: String, lines: [String])? {
++        guard fullCommand.hasPrefix("file_edit ") || fullCommand.hasPrefix("file_write (") else { return nil }
++        let lines = fullCommand.components(separatedBy: "\n")
++        guard lines.count > 1 else { return nil }
++        return (lines[0], Array(lines.dropFirst()))
++    }
++
+     var parsedArguments: [(key: String, value: String)] {
++        if changePreview != nil { return [] }
+         let parts = Self.firstCommandTokens(fullCommand)
+         guard parts.count > 1 else { return [] }
+ 
+@@ -92,6 +305,45 @@ struct PermissionRequest: Identifiable {
      }
  }
  
@@ -306632,7 +306989,7 @@ index 54c75f4..8b252ea 100644
  // MARK: - Command Definitions
  
  enum OffloadCommandCategory: String, CaseIterable {
-@@ -109,27 +351,656 @@ struct OffloadCommandInfo {
+@@ -109,27 +361,656 @@ struct OffloadCommandInfo {
      let showInSettings: Bool
  }
  
@@ -306712,7 +307069,7 @@ index 54c75f4..8b252ea 100644
 +                                          summary: summary, details: details,
 +                                          legacyCommands: [], isExempt: false)
 +
-+        case "file_read", "read_image", "memory_get", "load_tool_docs":
++        case "file_read", "read_image", "memory_get", "load_tool_docs", "todo_write", "search_files":
 +            return ToolCallClassification(risk: .low, category: nil,
 +                                          summary: name, details: [],
 +                                          legacyCommands: [], isExempt: false)
@@ -307301,7 +307658,7 @@ index 54c75f4..8b252ea 100644
          // Media — no personal data, always bypass
          .init(name: "apple-speak", displayLabel: "Speak", description: "", category: .media, showInSettings: false),
          .init(name: "apple-speech", displayLabel: "Speech", description: "", category: .media, showInSettings: false),
-@@ -145,158 +1016,637 @@ final class OffloadPermissionManager: ObservableObject {
+@@ -145,158 +1026,661 @@ final class OffloadPermissionManager: ObservableObject {
          .init(name: "apple-nlp", displayLabel: "NLP", description: "", category: .system, showInSettings: false),
          .init(name: "apple-vision", displayLabel: "Vision", description: "", category: .system, showInSettings: false),
      ]
@@ -307329,7 +307686,8 @@ index 54c75f4..8b252ea 100644
      private let defaults = UserDefaults.standard
 -    private let logger = AppLogger(category: "OffloadPermission")
 +    private let logger = AppLogger(category: "AgentPermission")
-+
+ 
+-    private init() {}
 +    private init() {
 +        if let raw = UserDefaults.standard.object(forKey: AgentPermissionMode.storageKey) as? Int,
 +           let stored = AgentPermissionMode(rawValue: raw) {
@@ -307350,7 +307708,8 @@ index 54c75f4..8b252ea 100644
 +            UserDefaults.standard.set(self.mode.rawValue, forKey: AgentPermissionMode.storageKey)
 +        }
 +    }
-+
+ 
+-    // MARK: - Storage
 +    // MARK: - Legacy first-token extractor
 +
 +    /// The offload command a shell invocation names as its FIRST token, or nil.
@@ -307373,8 +307732,7 @@ index 54c75f4..8b252ea 100644
 +    }
 +
 +    // MARK: - Storage: global mode
- 
--    private init() {}
++
 +    func setMode(_ newMode: AgentPermissionMode) {
 +        guard newMode != mode else { return }
 +        mode = newMode
@@ -307401,8 +307759,7 @@ index 54c75f4..8b252ea 100644
 +        }
 +        allowAllActions()
 +    }
- 
--    // MARK: - Storage
++
 +    // MARK: - Storage: per-command (privacy) levels
  
      private func defaultsKey(for command: String) -> String {
@@ -307737,11 +308094,10 @@ index 54c75f4..8b252ea 100644
 -                return .denied("Permission denied: the user declined '\(command)' for this session. To change permissions: [Open Permissions](minis://settings/permissions)")
 +                logger.info("Always allow: \(key)")
 +                return .allow(risk: risk, category: category)
-             }
-         }
-     }
- 
--    // MARK: - UI Response
++            }
++        }
++    }
++
 +    // MARK: - Prompt plumbing
 +
 +    private func requestApproval(risk: ToolRisk,
@@ -307778,8 +308134,7 @@ index 54c75f4..8b252ea 100644
 +                return
 +            }
 +            self.pendingRequest = request
- 
--    func respond(to requestId: String, allowed: Bool) {
++
 +            promptTimeoutTask?.cancel()
 +            promptTimeoutTask = Task { @MainActor [weak self] in
 +                // 5 minutes: long enough to read a privacy prompt, short enough
@@ -307795,18 +308150,20 @@ index 54c75f4..8b252ea 100644
 +            // continuation is waiting for.
 +            Task { @MainActor [weak self] in
 +                self?.finishPrompt(requestId, response: .deny)
-+            }
-+        }
+             }
+         }
 +        return response
-+    }
-+
+     }
+ 
+-    // MARK: - UI Response
 +    private func acquirePromptSlot() async {
 +        if pendingRequest == nil && promptWaiters.isEmpty { return }
 +        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
 +            promptWaiters.append(continuation)
 +        }
 +    }
-+
+ 
+-    func respond(to requestId: String, allowed: Bool) {
 +    private func finishPrompt(_ requestId: String, response: PermissionResponse) {
          guard let request = pendingRequest, request.id == requestId else { return }
          pendingRequest = nil
@@ -307815,9 +308172,8 @@ index 54c75f4..8b252ea 100644
 +        promptTimeoutTask = nil
 +        request.continuation.resume(returning: response)
 +        wakeNextPromptWaiter()
-     }
- 
--    // MARK: - Session Reset
++    }
++
 +    private func wakeNextPromptWaiter() {
 +        guard pendingRequest == nil, !promptWaiters.isEmpty else { return }
 +        let next = promptWaiters.removeFirst()
@@ -307842,8 +308198,9 @@ index 54c75f4..8b252ea 100644
 +    private func grantKey(category: PermissionCategory?, legacyCommand: String?) -> String {
 +        if let legacyCommand { return "cmd:\(legacyCommand)" }
 +        return "cat:\(category?.rawValue ?? "unknown")"
-+    }
-+
+     }
+ 
+-    // MARK: - Session Reset
 +    // MARK: - Session reset
  
      func resetSessionGrants(for sessionId: String) {
@@ -307886,9 +308243,33 @@ index 54c75f4..8b252ea 100644
 +        }
 +    }
 +
++    /// `- old` / `+ new` lines, each side capped so a huge edit stays readable.
++    private static func diffPreview(old: String, new: String, cap: Int = 30) -> String {
++        func side(_ text: String, _ mark: String) -> String {
++            let lines = text.components(separatedBy: "\n")
++            var out = lines.prefix(cap).map { mark + " " + $0 }.joined(separator: "\n")
++            if lines.count > cap { out += "\n\(mark) … (\(lines.count - cap) more lines)" }
++            return out
++        }
++        return side(old, "-") + "\n" + side(new, "+")
++    }
++
 +    private func previewCommand(toolName: String, args: [String: Any], classification: ToolCallClassification) -> String {
 +        if toolName == "shell_execute", let command = args["command"] as? String {
 +            return command
++        }
++        // [T-change-review] Show the change itself, so an "ask every time"
++        // file-write permission doubles as a review step.
++        if toolName == "file_edit", let path = args["path"] as? String,
++           let old = args["old_string"] as? String, let new = args["new_string"] as? String {
++            return "file_edit \(path)\n" + Self.diffPreview(old: old, new: new)
++        }
++        if toolName == "file_write", let path = args["path"] as? String, let content = args["content"] as? String {
++            let lines = content.components(separatedBy: "\n")
++            var shown = lines.prefix(40).map { "+ " + $0 }.joined(separator: "\n")
++            if lines.count > 40 { shown += "\n… (\(lines.count - 40) more lines)" }
++            let mode = (args["mode"] as? String) == "append" ? "append" : "write"
++            return "file_write (\(mode)) \(path), \(content.utf8.count) bytes\n" + shown
 +        }
 +        var parts = [toolName]
 +        for key in ["action", "path", "file_path", "url", "query", "script"] {
@@ -309056,7 +309437,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..d16f7e7 100644
+index 5a418c6..81b8d4c 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -315176,7 +315557,7 @@ index 5a418c6..d16f7e7 100644
            }
          }
        }
-@@ -4520,278139 +5181,291452 @@
+@@ -4520,278139 +5181,291472 @@
          }
        }
      },
@@ -664824,6 +665205,26 @@ index 5a418c6..d16f7e7 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "无法恢复：%@"
++          }
++        }
++      }
++    },
++    "The plan was empty." : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "计划为空。"
++          }
++        }
++      }
++    },
++    "Plan (%lld/%lld done)" : {
++      "localizations" : {
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "计划（已完成 %lld/%lld）"
            }
          }
        }
@@ -688939,7 +689340,7 @@ index b908b1a..d24cfd8 100644
      }
  }
 diff --git a/src/ios/Views/Chat/OffloadPermissionDialog.swift b/src/ios/Views/Chat/OffloadPermissionDialog.swift
-index 20a4e27..65e8699 100644
+index 20a4e27..aa17aa8 100644
 --- a/src/ios/Views/Chat/OffloadPermissionDialog.swift
 +++ b/src/ios/Views/Chat/OffloadPermissionDialog.swift
 @@ -12,8 +12,8 @@ struct OffloadPermissionDialogModifier: ViewModifier {
@@ -688953,7 +689354,7 @@ index 20a4e27..65e8699 100644
              }
      }
  }
-@@ -29,32 +29,44 @@ private struct OffloadPermissionDialogContent: View {
+@@ -29,32 +29,69 @@ private struct OffloadPermissionDialogContent: View {
              // Pinning the buttons in a separate sibling and wrapping the rest
              // in a ScrollView guarantees the action row is always visible.
              ScrollView {
@@ -689018,10 +689419,35 @@ index 20a4e27..65e8699 100644
 +                        }
 +                        .frame(maxWidth: .infinity, alignment: .leading)
 +                        .padding(.horizontal, 20)
++                    }
++
++                    // [T-change-review] The change itself for file_write / file_edit.
++                    if let preview = request.changePreview {
++                        VStack(alignment: .leading, spacing: 6) {
++                            Text(preview.title)
++                                .font(.system(.footnote, design: .monospaced).bold())
++                                .lineLimit(2)
++                            ScrollView(.horizontal, showsIndicators: false) {
++                                VStack(alignment: .leading, spacing: 1) {
++                                    ForEach(Array(preview.lines.enumerated()), id: \.offset) { _, line in
++                                        Text(line.isEmpty ? " " : line)
++                                            .font(.system(.caption, design: .monospaced))
++                                            .foregroundColor(line.hasPrefix("+") ? .green
++                                                             : line.hasPrefix("-") ? .red : .secondary)
++                                            .fixedSize(horizontal: true, vertical: false)
++                                    }
++                                }
++                            }
++                        }
++                        .padding(12)
++                        .frame(maxWidth: .infinity, alignment: .leading)
++                        .background(Color(.secondarySystemGroupedBackground))
++                        .clipShape(RoundedRectangle(cornerRadius: 10))
++                        .padding(.horizontal, 20)
                      }
  
                      // Arguments
-@@ -65,10 +77,10 @@ private struct OffloadPermissionDialogContent: View {
+@@ -65,10 +102,10 @@ private struct OffloadPermissionDialogContent: View {
                                  HStack {
                                      Text(arg.key)
                                          .font(.footnote.bold())
@@ -689034,7 +689460,7 @@ index 20a4e27..65e8699 100644
                                          .lineLimit(2)
                                      Spacer()
                                  }
-@@ -82,35 +94,49 @@ private struct OffloadPermissionDialogContent: View {
+@@ -82,35 +119,49 @@ private struct OffloadPermissionDialogContent: View {
                          .background(Color(.secondarySystemGroupedBackground))
                          .clipShape(RoundedRectangle(cornerRadius: 10))
                          .padding(.horizontal, 20)
@@ -689074,13 +689500,6 @@ index 20a4e27..65e8699 100644
 +                PermissionActionButton(title: AppLocalized("Allow for Session"),
 +                                       role: .secondaryAction) {
 +                    OffloadPermissionManager.shared.respond(to: request.id, response: .allowSession)
-+                }
-+
-+                if request.allowsAlways {
-+                    PermissionActionButton(title: AppLocalized("Always Allow This Kind"),
-+                                           role: .secondaryAction) {
-+                        OffloadPermissionManager.shared.respond(to: request.id, response: .alwaysAllow)
-+                    }
                  }
 -                .buttonStyle(.borderedProminent)
 -                .tint(.blue)
@@ -689093,18 +689512,25 @@ index 20a4e27..65e8699 100644
 -                        .frame(maxWidth: .infinity)
 -                        .padding(.vertical, 12)
 +
-+                PermissionActionButton(title: AppLocalized("Deny"),
-+                                       role: .destructiveAction) {
-+                    OffloadPermissionManager.shared.respond(to: request.id, response: .deny)
++                if request.allowsAlways {
++                    PermissionActionButton(title: AppLocalized("Always Allow This Kind"),
++                                           role: .secondaryAction) {
++                        OffloadPermissionManager.shared.respond(to: request.id, response: .alwaysAllow)
++                    }
                  }
 -                .buttonStyle(.borderedProminent)
 -                .tint(.red)
++
++                PermissionActionButton(title: AppLocalized("Deny"),
++                                       role: .destructiveAction) {
++                    OffloadPermissionManager.shared.respond(to: request.id, response: .deny)
++                }
 +                .buttonStyle(Compat14BorderedProminentButtonStyle())
 +                .compatTint(.red)
              }
              .padding(.horizontal, 20)
              .padding(.top, 12)
-@@ -119,6 +145,73 @@ private struct OffloadPermissionDialogContent: View {
+@@ -119,6 +170,73 @@ private struct OffloadPermissionDialogContent: View {
          }
          .background(Color(.systemGroupedBackground))
      }
