@@ -30,3 +30,9 @@
 
 ## 待验证
 - 以上全部需要在 iPad iOS 14.7 上实测；尤其第 6 条（列表测量改动面大）和第 3 条。
+
+## 公开发布（第 43 次起）
+- 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
+- 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
+- 需要 secret `RELEASE_TOKEN`（只对 minis-pro 有 Contents 读写权限的 fine-grained token）。
+- 用户要求：对外不能看出是 Claude / AI 做的。公开说明、README、minis-pro 的提交里不提 Claude；提交不加 Co-Authored-By / Claude-Session 署名。说明一律中英双语。

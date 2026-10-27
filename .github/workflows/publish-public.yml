@@ -1,0 +1,58 @@
+name: publish-public
+
+# Copies a finished build's packages from this repository's release to the
+# public download repository, with public/RELEASE_NOTES.md as the notes.
+# Needs the RELEASE_TOKEN secret: a fine-grained token with Contents:
+# read and write on the public repository only.
+on:
+  workflow_call:
+    inputs:
+      source_tag:
+        type: string
+        required: true
+    secrets:
+      RELEASE_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Release tag in this repository to publish (ipa-run-<run id>)
+        required: true
+
+env:
+  PUBLIC_REPO: 3173270152/minis-pro
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          gh release download "${{ inputs.source_tag }}" -R "${{ github.repository }}" -D dist \
+            -p 'Minis-*.ipa' -p 'Minis-*.tipa'
+          ls -lh dist
+      - name: Publish to the public repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::RELEASE_TOKEN secret is not set"
+            exit 1
+          fi
+          n=$(tr -dc '0-9' < public/BUILD_NUMBER)
+          tag="build-$n"
+          if gh release view "$tag" -R "$PUBLIC_REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* -R "$PUBLIC_REPO" --clobber
+            gh release edit "$tag" -R "$PUBLIC_REPO" --notes-file public/RELEASE_NOTES.md --latest
+          else
+            gh release create "$tag" dist/* -R "$PUBLIC_REPO" \
+              --title "Minis Pro — Build $n" \
+              --notes-file public/RELEASE_NOTES.md --latest
+          fi
+          echo "published https://github.com/$PUBLIC_REPO/releases/tag/$tag"

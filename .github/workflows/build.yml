@@ -378,6 +378,15 @@ jobs:
             --title "Minis build (run ${{ github.run_id }})" \
             --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). Minis-iOS14-TrollStore.tipa: the same for iOS 14/15, without the Files extension (it needs iOS 16)."
 
+  # Copy the packages to the public download repository.
+  publish-public:
+    needs: build
+    uses: ./.github/workflows/publish-public.yml
+    with:
+      source_tag: ipa-run-${{ github.run_id }}
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
   # Lightweight republish path. The Actions artifact store serves downloads
   # from an Azure blob host that some network policies block; a GitHub Release
   # asset is served from a release-asset host that is usually reachable. This
