@@ -306550,10 +306550,23 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..0a992d1 100644
+index b24b606..fa36989 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-@@ -33,6 +33,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -24,6 +24,12 @@ struct BridgedAssistantFooterV3: View {
+     var maxWidth: CGFloat
+     /// [T-retry-log-sheet] Which conversation's retry log the marker reads.
+     var retryLogKey: String
++    /// [T-background-tasks-line] Only the last reply shows the app-wide
++    /// background task count.
++    var isLastAssistant: Bool = false
++    /// [T-background-tasks-line] Last count drawn; a change re-measures the footer.
++    @State private var backgroundTasks = 0
++    private let backgroundTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+     @ObservedObject private var retryLog = RetryLogStore.shared
+     @State private var showRetryLog = false
+     /// [T-in-chat-search] Highlights for the error line; "Search in Chat".
+@@ -33,10 +39,40 @@ struct BridgedAssistantFooterV3: View {
  
      /// [T-ios-typing-indicator-scope] Single source of truth on `ChatMessage`
      /// — see `shouldShowTypingIndicator` for the per-round semantics.
@@ -306571,7 +306584,38 @@ index b24b606..0a992d1 100644
      private var showsTypingIndicator: Bool {
          bridge.isActiveMessage && message.shouldShowTypingIndicator
      }
-@@ -62,7 +73,13 @@ struct BridgedAssistantFooterV3: View {
+ 
++    /// [T-thinking-plain] Thinking blocks are hidden (Appearance → Thinking
++    /// Style → Not Shown) and the model is reasoning right now: without a
++    /// stand-in the reply looks stalled.
++    private var showsHiddenThinking: Bool {
++        FooterExtras.showsHiddenThinking(message: message, bridge: bridge)
++    }
++
++    /// [T-background-tasks-line] Background tools / sub agents still running
++    /// after the turn ended, Claude style: a blue line at the bottom.
++    private var showsBackgroundTasks: Bool {
++        isLastAssistant && !showsTypingIndicator && backgroundTasks > 0
++            && ThinkingIndicatorStyle.current == .claude
++    }
++
++    /// [T-turn-diff]
++    private var showsTurnDiff: Bool {
++        TurnDiff.showsSummary(message, isActive: bridge.isActiveMessage)
++    }
++
+     /// True when any of the footer's conditional sections will actually
+     /// render. When false the footer should collapse to zero height so it
+     /// doesn't insert a phantom 4pt gap between the last assistant block
+@@ -47,6 +83,7 @@ struct BridgedAssistantFooterV3: View {
+         let showResume = bridge.canResume && message.error == nil
+         let showUsageRow = bridge.showUsage
+         return showTyping || showError || showResume || showUsageRow
++            || showsHiddenThinking || showsBackgroundTasks || showsTurnDiff
+     }
+ 
+     var body: some View {
+@@ -62,7 +99,38 @@ struct BridgedAssistantFooterV3: View {
                      if retryLog.isRetrying(key: retryLogKey) {
                          RetryMarkerButton { showRetryLog = true }
                      }
@@ -306583,10 +306627,35 @@ index b24b606..0a992d1 100644
 +                    } else {
 +                        TypingIndicator()
 +                    }
++                }
++            }
++
++            // [T-thinking-plain] Stand-in for a hidden, streaming thinking block.
++            if showsHiddenThinking && !showsTypingIndicator {
++                HStack(spacing: 6) {
++                    DeepThinkingSpinner(size: 14)
++                    ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…", color: DeepThinkingSpinner.violet)
++                }
++                .font(.system(size: 13, weight: .semibold))
++            }
++
++            // [T-turn-diff] The reply's file changes, once it is done.
++            if showsTurnDiff {
++                TurnDiffChip(changes: TurnDiff.changes(message.blocks))
++                    .padding(.vertical, 4)
++            }
++
++            // [T-background-tasks-line]
++            if showsBackgroundTasks {
++                HStack(spacing: 8) {
++                    ClaudeSpinner(size: 13, color: .blue)
++                    Text(AppLocalized("\(backgroundTasks) running tasks"))
++                        .font(.system(size: 13, weight: .medium))
++                        .foregroundColor(.blue)
                  }
              }
  
-@@ -98,7 +115,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -98,7 +166,7 @@ struct BridgedAssistantFooterV3: View {
                      if bridge.showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
                              .font(.system(size: 10, design: .monospaced))
@@ -306595,7 +306664,19 @@ index b24b606..0a992d1 100644
                              .opacity(bridge.usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -115,7 +132,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -112,10 +180,19 @@ struct BridgedAssistantFooterV3: View {
+         .environment(\.chatSearchDimmed, message.isCompactedHistory)
+         .opacity(message.isCompactedHistory ? 0.5 : 1.0)
+         .accessibilityIdentifier("assistantFooter")
++        // [T-background-tasks-line] Background work finishes on its own
++        // schedule, outside any list update: poll the count and, when it
++        // changes, ask the list to re-snapshot (which re-measures footers).
++        .onReceive(backgroundTick) { _ in
++            let n = isLastAssistant ? runningDelegations : 0
++            guard n != backgroundTasks else { return }
++            backgroundTasks = n
++            NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++        }
          // Sheet + contextMenu on zero-size overlay so they don't inflate self-sizing.
          // Both .sheet and .contextMenu wrap the view in interaction containers that
          // report inflated heights to systemLayoutSizeFitting, causing height oscillation.
@@ -306604,7 +306685,7 @@ index b24b606..0a992d1 100644
              Color.clear.frame(width: 0, height: 0)
                  // [T-retry-log-sheet] The retry details, on the same zero-size view.
                  .sheet(isPresented: $showRetryLog) {
-@@ -128,7 +145,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -128,7 +205,7 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -306613,7 +306694,7 @@ index b24b606..0a992d1 100644
                      }
                      Button {
                          let text = message.blocks
-@@ -136,13 +153,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -136,13 +213,13 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -306629,7 +306710,7 @@ index b24b606..0a992d1 100644
                          }
                          // Greyed out while streaming so it can't clash with the
                          // live streaming TTS of the same reply.
-@@ -152,7 +169,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -152,7 +229,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onShareMessages()
                          } label: {
@@ -306638,7 +306719,7 @@ index b24b606..0a992d1 100644
                          }
                      }
                      // [T-in-chat-search]
-@@ -160,7 +177,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -160,7 +237,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              open(nil)
                          } label: {
@@ -306647,7 +306728,7 @@ index b24b606..0a992d1 100644
                          }
                      }
                      if let onForceSync = bridge.onForceSync {
-@@ -168,25 +185,21 @@ struct BridgedAssistantFooterV3: View {
+@@ -168,25 +245,21 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onForceSync()
                          } label: {
@@ -306679,7 +306760,7 @@ index b24b606..0a992d1 100644
      }
  
      // MARK: - Footer sub-views
-@@ -195,32 +208,32 @@ struct BridgedAssistantFooterV3: View {
+@@ -195,32 +268,32 @@ struct BridgedAssistantFooterV3: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -306719,7 +306800,7 @@ index b24b606..0a992d1 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15)).clipShape(Capsule())
                  }
-@@ -233,17 +246,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -233,17 +306,17 @@ struct BridgedAssistantFooterV3: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -306741,7 +306822,7 @@ index b24b606..0a992d1 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(Color.orange).clipShape(Capsule())
                  }
-@@ -269,10 +282,10 @@ struct BridgedAssistantFooterV3: View {
+@@ -269,10 +342,10 @@ struct BridgedAssistantFooterV3: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -306754,6 +306835,20 @@ index b24b606..0a992d1 100644
          .padding(.horizontal, 8).padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6)).clipShape(Capsule())
          .transition(.opacity.combined(with: .scale(scale: 0.8)))
+@@ -291,3 +364,13 @@ struct BridgedAssistantFooterV3: View {
+         c >= 1000 ? (c >= 10000 ? "\(c/1000)k" : String(format: "%.1fk", Double(c)/1000)) : "\(c)"
+     }
+ }
++
++/// [T-thinking-plain] Footer predicates shared by the view and its height shape.
++enum FooterExtras {
++    static func showsHiddenThinking(message: ChatMessage, bridge: CellStateBridgeV2) -> Bool {
++        guard ThinkingPlainStyle.hidesThinking, bridge.isActiveMessage,
++              let last = message.blocks.last else { return false }
++        if case .thinking = last.kind { return true }
++        return false
++    }
++}
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantHeaderV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantHeaderV3.swift
 index ba8bdc2..9d9424b 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantHeaderV3.swift
@@ -306870,8 +306965,31 @@ index 9e7bc94..402b256 100644
                      ds.apply(snapshot, animatingDifferences: false)
  
                      // Why the cell-side clear is needed at all: `SelfSizingCell`
+diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
+index 6e21b0e..f53646e 100644
+--- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
++++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
+@@ -191,6 +191,9 @@ extension CollectionViewMessageListV3.Coordinator {
+             // turn (each tool round: waiting -> producing -> waiting), and the
+             // footer's height must follow every one of those edges.
+             let showsTypingIndicator: Bool
++            // [T-thinking-plain] / [T-turn-diff] Rows the footer adds on its own.
++            let showsHiddenThinking: Bool
++            let showsTurnDiff: Bool
+ 
+             init(bridge: CellStateBridgeV2, message: ChatMessage) {
+                 isActiveMessage = bridge.isActiveMessage
+@@ -201,6 +204,8 @@ extension CollectionViewMessageListV3.Coordinator {
+                 hasRetryRow = bridge.autoRetryAttempt != 0
+                 showsTypingIndicator = bridge.isActiveMessage
+                     && message.shouldShowTypingIndicator
++                showsHiddenThinking = FooterExtras.showsHiddenThinking(message: message, bridge: bridge)
++                showsTurnDiff = TurnDiff.showsSummary(message, isActive: bridge.isActiveMessage)
+             }
+         }
+ 
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
-index 7c2f8b6..2960b23 100644
+index 7c2f8b6..23b95c5 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+CellConfiguration.swift
 @@ -76,7 +76,7 @@ extension CollectionViewMessageListV3.Coordinator {
@@ -306943,7 +307061,7 @@ index 7c2f8b6..2960b23 100644
                  cell.applyContentConfiguration(config)
  
              case .assistantFooter(let msgId):
-@@ -171,7 +171,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -171,17 +171,18 @@ extension CollectionViewMessageListV3.Coordinator {
                  let message = messages[msgIdx]
                  let bridge = getOrCreateBridge(for: message, in: messages)
                  cell.backgroundColor = .clear
@@ -306952,7 +307070,11 @@ index 7c2f8b6..2960b23 100644
                      BridgedAssistantFooterV3(
                          message: message,
                          bridge: bridge,
-@@ -181,7 +181,7 @@ extension CollectionViewMessageListV3.Coordinator {
+                         maxWidth: width,
+-                        retryLogKey: vm.retryLogKey
++                        retryLogKey: vm.retryLogKey,
++                        isLastAssistant: messages.last(where: { $0.role == .assistant })?.id == msgId
+                     )
                      .transaction { $0.disablesAnimations = true }
                      .environmentObject(vm)
                      .environment(\.chatSearchHighlights, vm.chatSearch.highlights)
@@ -306975,7 +307097,7 @@ index b08dc75..c9258d2 100644
                  }
              }
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
-index 27fcb29..93a496d 100644
+index 27fcb29..6b3b075 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 @@ -68,7 +68,7 @@ extension CollectionViewMessageListV3.Coordinator {
@@ -307055,7 +307177,17 @@ index 27fcb29..93a496d 100644
                          newItems.append(.assistantBlock(message.id, blocks[bi].id))
                          bi += 1
                      }
-@@ -556,7 +577,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -443,6 +464,9 @@ extension CollectionViewMessageListV3.Coordinator {
+                     let needsFooter = isLastAssistant
+                         || message.error != nil
+                         || (cellBridges[message.id]?.showUsage == true)
++                        // [T-turn-diff] Every finished reply that changed files
++                        // ends with its diff summary (Claude tool-call style).
++                        || (ToolCallStyle.current == .claude && TurnDiff.hasChanges(message.blocks))
+                     if needsFooter {
+                         newItems.append(.assistantFooter(message.id))
+                     }
+@@ -556,7 +580,7 @@ extension CollectionViewMessageListV3.Coordinator {
                          var snap = ds.snapshot()
                          let footerItem = MessageListItem.assistantFooter(mid)
                          guard snap.itemIdentifiers.contains(footerItem) else { return }
@@ -307064,7 +307196,7 @@ index 27fcb29..93a496d 100644
                          ds.apply(snap, animatingDifferences: false)
                          AppLogger(category: "BottomGapDiag").info(
                              "[BottomGapDiag][footer-reconfig] msg=\(mid.uuidString.prefix(8)) "
-@@ -1007,7 +1028,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1007,7 +1031,7 @@ extension CollectionViewMessageListV3.Coordinator {
                  // so a plain reconfigure is enough — no height invalidation.
                  if !changedToolGroupItems.isEmpty, let ds = dataSource {
                      var snap = ds.snapshot()
@@ -307073,7 +307205,7 @@ index 27fcb29..93a496d 100644
                      changedToolGroupItems = []
                      ds.apply(snap, animatingDifferences: false)
                  }
-@@ -1098,7 +1119,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1098,7 +1122,7 @@ extension CollectionViewMessageListV3.Coordinator {
              snapshot.appendItems(newItems, toSection: .main)
              // [T-fold-tool-notes] Rows kept across this apply whose run changed.
              let regroupedRows = changedToolGroupItems.filter { oldSet.contains($0) && snapshot.indexOfItem($0) != nil }
@@ -310459,7 +310591,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..62bbf33 100644
+index 5a418c6..e5b6953 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316579,7 +316711,7 @@ index 5a418c6..62bbf33 100644
            }
          }
        }
-@@ -4520,278139 +5181,293034 @@
+@@ -4520,278139 +5181,293051 @@
          }
        }
      },
@@ -639221,9 +639353,7 @@ index 5a418c6..62bbf33 100644
              "state" : "translated",
 -            "value" : "Kesalahan tidak diketahui"
 +            "value" : "已加载技能"
-           }
--        },
--        "ja" : {
++          }
 +        }
 +      }
 +    },
@@ -639231,17 +639361,16 @@ index 5a418c6..62bbf33 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "不明なエラー"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Used MCP"
            }
          },
--        "ko" : {
+-        "ja" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없는 오류"
+-            "value" : "不明なエラー"
 +            "value" : "已调用 MCP"
 +          }
 +        }
@@ -639256,11 +639385,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Thinking Style"
            }
          },
--        "ms" : {
+-        "ko" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ralat tidak diketahui"
+-            "value" : "알 수 없는 오류"
 +            "value" : "深度思考样式"
 +          }
 +        }
@@ -639275,11 +639404,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Plain"
            }
          },
--        "pl" : {
+-        "ms" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznany błąd"
+-            "value" : "Ralat tidak diketahui"
 +            "value" : "简洁"
 +          }
 +        }
@@ -639294,11 +639423,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Not Shown"
            }
          },
--        "pt-BR" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Erro desconhecido"
+-            "value" : "Nieznany błąd"
 +            "value" : "不显示"
 +          }
 +        }
@@ -639313,11 +639442,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Thinking Style: Plain removes the blue box; Not Shown hides thinking in the chat."
            }
          },
--        "ro" : {
+-        "pt-BR" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Eroare necunoscută"
+-            "value" : "Erro desconhecido"
 +            "value" : "深度思考样式：「简洁」去掉蓝色框，「不显示」在对话中隐藏思考内容。"
 +          }
 +        }
@@ -639332,11 +639461,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Streaming Output"
            }
          },
--        "ru" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестная ошибка"
+-            "value" : "Eroare necunoscută"
 +            "value" : "流式输出"
 +          }
 +        }
@@ -639351,11 +639480,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Batched"
            }
          },
--        "th" : {
+-        "ru" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ข้อผิดพลาดที่ไม่ทราบ"
+-            "value" : "Неизвестная ошибка"
 +            "value" : "分批（原样）"
 +          }
 +        }
@@ -639370,11 +639499,11 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Smooth"
            }
          },
--        "tr" : {
+-        "th" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Bilinmeyen hata"
+-            "value" : "ข้อผิดพลาดที่ไม่ทราบ"
 +            "value" : "逐字平滑"
 +          }
 +        }
@@ -639389,11 +639518,30 @@ index 5a418c6..62bbf33 100644
 +            "value" : "Smooth reveals a reply a few characters at a time instead of in chunks. Long replies (over 3000 characters) switch back to chunks to keep scrolling fast."
            }
          },
+-        "tr" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bilinmeyen hata"
++            "value" : "「逐字平滑」让回复几个字几个字地流畅出现，而不是一下一大截。超过 3000 字的长回复会自动切回分批，保证滚动流畅。"
++          }
++        }
++      }
++    },
++    "Diff" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Diff"
+           }
+         },
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "未知错误"
-+            "value" : "「逐字平滑」让回复几个字几个字地流畅出现，而不是一下一大截。超过 3000 字的长回复会自动切回分批，保证滚动流畅。"
++            "value" : "差异"
 +          }
 +        }
 +      }
@@ -641708,10 +641856,9 @@ index 5a418c6..62bbf33 100644
        }
      },
 -    "Update from File…" : {
--      "localizations" : {
 +    "Wait indefinitely" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
+       "localizations" : {
          "de" : {
            "stringUnit" : {
              "state" : "translated",
@@ -642567,7 +642714,7 @@ index 5a418c6..62bbf33 100644
      },
 -    "Upload verification failed: the server has %lld bytes but the backup is %lld bytes." : {
 +    "Waiting on sockets and pipes in Python: subprocess, selectors and asyncio." : {
-+      "extractionState" : "manual",
+       "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -642590,7 +642737,7 @@ index 5a418c6..62bbf33 100644
 +      }
 +    },
 +    "Waiting — iCloud rate limit until %@" : {
-       "extractionState" : "manual",
++      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -647961,36 +648108,28 @@ index 5a418c6..62bbf33 100644
 +      "extractionState" : "manual",
        "localizations" : {
 -        "de" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Version %@"
--          }
--        },
-         "en" : {
++        "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Version %@"
 +            "value" : "Wrapped to the first result"
            }
          },
--        "es" : {
+-        "en" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Versión %@"
+-            "value" : "Version %@"
 +            "value" : "已从头开始"
            }
          },
--        "fil" : {
+-        "es" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Bersyon %@"
+-            "value" : "Versión %@"
 +            "value" : "已從頭開始"
-           }
--        },
--        "fr" : {
--          "stringUnit" : {
++          }
 +        }
 +      }
 +    },
@@ -647999,8 +648138,7 @@ index 5a418c6..62bbf33 100644
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
-             "state" : "translated",
--            "value" : "Version %@"
++            "state" : "translated",
 +            "value" : "Wrapped to the last result"
 +          }
 +        },
@@ -648037,17 +648175,19 @@ index 5a418c6..62bbf33 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "Con permiso de escritura"
-+          }
-+        },
-+        "fil" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "fil" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bersyon %@"
 +            "value" : "Masusulatan"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Version %@"
 +            "value" : "Modifiable"
            }
          },
@@ -651914,25 +652054,22 @@ index 5a418c6..62bbf33 100644
              "state" : "translated",
 -            "value" : "Minis'e hoş geldiniz"
 +            "value" : "yaklaşık %d sn kaldı"
-           }
-         },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "欢迎使用 Minis"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "剩余约 %d 秒"
-           }
-         },
-         "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "歡迎使用 Minis"
++          }
++        },
++        "zh-Hant" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "剩餘約 %d 秒"
-           }
-         }
-       }
-     },
--    "What follow-up would you like to send?" : {
++          }
++        }
++      }
++    },
 +    "added %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -651940,22 +652077,25 @@ index 5a418c6..62bbf33 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "added %@"
-+          }
-+        },
-+        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "欢迎使用 Minis"
 +            "value" : "新增 %@"
-+          }
-+        },
-+        "zh-Hant" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hant" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "歡迎使用 Minis"
 +            "value" : "新增 %@"
-+          }
-+        }
-+      }
-+    },
+           }
+         }
+       }
+     },
+-    "What follow-up would you like to send?" : {
 +    "after tool use only" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -656150,22 +656290,25 @@ index 5a418c6..62bbf33 100644
              "state" : "translated",
 -            "value" : "Çalışma alanı düzeni"
 +            "value" : "iOS yerleşik, çevrimdışı çalışır"
-+          }
-+        },
-+        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Minis 工作目录结构"
 +            "value" : "iOS 内置，可离线使用"
-+          }
-+        },
-+        "zh-Hant" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hant" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Minis 工作目錄結構"
 +            "value" : "iOS 內建，可離線使用"
-+          }
-+        }
-+      }
-+    },
+           }
+         }
+       }
+     },
+-    "Writable" : {
 +    "iOS grants executable memory only to a debugger attached to this process. There is no switch that can bypass that; StikDebug (or a TrollStore install) is the step that does it." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -656190,25 +656333,22 @@ index 5a418c6..62bbf33 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "iPad"
-           }
-         },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Minis 工作目录结构"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "iPad"
-           }
-         },
-         "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Minis 工作目錄結構"
++          }
++        },
++        "zh-Hant" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "iPad"
-           }
-         }
-       }
-     },
--    "Writable" : {
++          }
++        }
++      }
++    },
 +    "iPhone" : {
        "extractionState" : "manual",
 +      "localizations" : {
@@ -660278,8 +660418,8 @@ index 5a418c6..62bbf33 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "ไม่พร้อมใช้งาน"
-           }
-         },
++          }
++        },
 +        "tr" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -660290,8 +660430,8 @@ index 5a418c6..62bbf33 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "不可用"
-+          }
-+        },
+           }
+         },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -688694,11 +688834,25 @@ index 4824262..9c55bf8 100644
      }
  }
 diff --git a/src/ios/Views/Chat/AgentCallbackCellView.swift b/src/ios/Views/Chat/AgentCallbackCellView.swift
-index 59eb063..f062ee2 100644
+index 59eb063..8f00aba 100644
 --- a/src/ios/Views/Chat/AgentCallbackCellView.swift
 +++ b/src/ios/Views/Chat/AgentCallbackCellView.swift
-@@ -269,9 +269,9 @@ struct AgentCallbackCellView: View {
+@@ -265,37 +265,50 @@ struct AgentCallbackCellView: View {
+         return parts.joined(separator: " · ")
+     }
+ 
++    /// [T-claude-agent-row] Claude tool-call style: the same row without the
++    /// card — plain icon, headline, "⎿ status" — at the same fixed height.
++    private var isClaudeStyle: Bool { ToolCallStyle.current == .claude }
++
+     var body: some View {
          HStack(spacing: 10) {
++            if isClaudeStyle {
++                Image(systemName: CompatSymbol.resolve(icon))
++                    .font(.system(size: 15, weight: .semibold))
++                    .foregroundColor(accent)
++                    .frame(width: 22)
++            } else {
              ZStack {
                  Circle().fill(accent.opacity(0.15))
 -                Image(systemName: icon)
@@ -688708,17 +688862,21 @@ index 59eb063..f062ee2 100644
 +                    .foregroundColor(accent)
              }
              .frame(width: 30, height: 30)
++            }
  
-@@ -280,17 +280,17 @@ struct AgentCallbackCellView: View {
+             VStack(alignment: .leading, spacing: 2) {
+                 SearchHighlightText(headline,
                                      key: searchMessageId.map { ChatSearchUnitKey(messageId: $0, blockId: nil, field: .title) },
                                      searchOffset: ChatSearchDisplayText.callbackHeadline(callback).titleOffset)
                      .font(.system(size: 14, weight: .semibold))
 -                    .foregroundStyle(ChatColors.primaryText)
 +                    .foregroundColor(ChatColors.primaryText)
                      .lineLimit(1)
-                 Text(subline)
-                     .font(.system(size: 12))
+-                Text(subline)
+-                    .font(.system(size: 12))
 -                    .foregroundStyle(ChatColors.secondaryText)
++                Text(isClaudeStyle ? "⎿ " + subline : subline)
++                    .font(.system(size: isClaudeStyle ? 13 : 12))
 +                    .foregroundColor(ChatColors.secondaryText)
                      .lineLimit(1)
              }
@@ -688729,9 +688887,19 @@ index 59eb063..f062ee2 100644
 -                .foregroundStyle(ChatColors.tertiaryText)
 +                .foregroundColor(ChatColors.tertiaryText)
          }
-         .padding(.horizontal, 12)
+-        .padding(.horizontal, 12)
++        .padding(.horizontal, isClaudeStyle ? 2 : 12)
          .frame(height: Self.cardHeight)
-@@ -309,12 +309,12 @@ struct AgentCallbackCellView: View {
+-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemBackground)))
+-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.25), lineWidth: 1))
++        .background(RoundedRectangle(cornerRadius: 14)
++            .fill(isClaudeStyle ? Color.clear : Color(UIColor.secondarySystemBackground)))
++        .overlay(RoundedRectangle(cornerRadius: 14)
++            .stroke(isClaudeStyle ? Color.clear : accent.opacity(0.25), lineWidth: 1))
+         .contentShape(Rectangle())
+         .onTapGesture {
+             var info: [String: Any] = ["callback": callback]
+@@ -309,12 +322,12 @@ struct AgentCallbackCellView: View {
              // actually still live, so a card scrolled back to from history does
              // not offer to cancel something already finished.
              if callback.kind == .scheduled, isCancellable {
@@ -688746,7 +688914,7 @@ index 59eb063..f062ee2 100644
                  }
              }
              Button {
-@@ -325,7 +325,7 @@ struct AgentCallbackCellView: View {
+@@ -325,7 +338,7 @@ struct AgentCallbackCellView: View {
                  Label(callback.kind == .scheduled
                          ? AppLocalized("Copy prompt")
                          : AppLocalized("Copy result"),
@@ -688794,7 +688962,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..f6f6ab1 100644
+index 37adac1..20602fc 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -688879,7 +689047,23 @@ index 37adac1..f6f6ab1 100644
          case .browserTool:
              ToolCapsuleView(block: block, icon: "globe", accentColor: .blue,
                              commandStartTime: commandStartTime, onStop: onStop, browserPool: browserPool,
-@@ -106,17 +145,17 @@ struct AssistantBlockView: View {
+@@ -73,7 +112,14 @@ struct AssistantBlockView: View {
+             // [T-user-ask] The interactive question card.
+             UserAskCardView(block: block)
+         case .delegateTool:
+-            if HelperBlockInfo.controlSummary(block) != nil {
++            if ToolCallStyle.current == .claude {
++                // [T-claude-agent-row] Plain rows in the Claude tool-call style.
++                if let summary = HelperBlockInfo.controlSummary(block) {
++                    ClaudeAgentControlRow(block: block, summary: summary, detailBlock: $detailBlock)
++                } else {
++                    ClaudeAgentRow(block: block, detailBlock: $detailBlock)
++                }
++            } else if HelperBlockInfo.controlSummary(block) != nil {
+                 // [T-subagent-control-capsule] A status / steer / cancel /
+                 // resume call is the model operating on its own sub agents —
+                 // a tool call like any other, so it gets the ordinary tool
+@@ -106,17 +152,17 @@ struct AssistantBlockView: View {
                  ForEach(Array(displayReasons.enumerated()), id: \.offset) { i, line in
                      SearchHighlightText(line, blockId: block.id, field: .line(i), messageId: message.id)
                          .font(.system(size: 10))
@@ -688901,7 +689085,7 @@ index 37adac1..f6f6ab1 100644
                              .lineLimit(2)
                      }
                  }
-@@ -131,7 +170,7 @@ struct AssistantBlockView: View {
+@@ -131,7 +177,7 @@ struct AssistantBlockView: View {
                  Button {
                      UIPasteboard.general.string = block.content
                  } label: {
@@ -688910,7 +689094,7 @@ index 37adac1..f6f6ab1 100644
                  }
              }
          }
-@@ -154,6 +193,112 @@ struct AssistantBlockView: View {
+@@ -154,6 +200,112 @@ struct AssistantBlockView: View {
          .fixedSize(horizontal: false, vertical: true)
          .modifier(MinisOpenURLHandler())
      }
@@ -689023,7 +689207,7 @@ index 37adac1..f6f6ab1 100644
  }
  
  // MARK: - Shimmer Overlay (continuous diagonal shine via offset animation)
-@@ -379,6 +524,18 @@ struct ToolCapsuleView: View {
+@@ -379,6 +531,18 @@ struct ToolCapsuleView: View {
          }
      }
  
@@ -689042,7 +689226,7 @@ index 37adac1..f6f6ab1 100644
      var body: some View {
          HStack {
              HStack(spacing: 8) {
-@@ -401,20 +558,18 @@ struct ToolCapsuleView: View {
+@@ -401,20 +565,18 @@ struct ToolCapsuleView: View {
                          // leaving it in the default colour made these read as
                          // ordinary tool calls that happened to have a purple
                          // glyph, which is what the report is about.
@@ -689068,7 +689252,7 @@ index 37adac1..f6f6ab1 100644
                          }
                      }
                  }
-@@ -427,7 +582,19 @@ struct ToolCapsuleView: View {
+@@ -427,7 +589,19 @@ struct ToolCapsuleView: View {
                  if let dur = durationText {
                      Text(dur)
                          .font(.system(size: 11, weight: .regular, design: .monospaced))
@@ -689089,7 +689273,7 @@ index 37adac1..f6f6ab1 100644
                  }
  
                  // Stop button for running commands
-@@ -466,6 +633,21 @@ struct ToolCapsuleView: View {
+@@ -466,6 +640,21 @@ struct ToolCapsuleView: View {
                  Capsule()
                      .stroke(ChatColors.toolBorder, lineWidth: 0.5)
              )
@@ -689111,7 +689295,7 @@ index 37adac1..f6f6ab1 100644
              .contentShape(Capsule())
              .onTapGesture {
                  detailBlock = block
-@@ -491,14 +673,14 @@ struct ToolCapsuleView: View {
+@@ -491,14 +680,14 @@ struct ToolCapsuleView: View {
                      Button {
                          UIPasteboard.general.string = toolDetailsClipboard
                      } label: {
@@ -689128,7 +689312,7 @@ index 37adac1..f6f6ab1 100644
                          }
                      }
                      // [T-ios-retry-hide-when-processing] Only expose the
-@@ -509,7 +691,7 @@ struct ToolCapsuleView: View {
+@@ -509,7 +698,7 @@ struct ToolCapsuleView: View {
                      // trailing separator with nothing under it.
                      if !vm.isProcessing {
                          Divider()
@@ -689137,7 +689321,7 @@ index 37adac1..f6f6ab1 100644
                              // Re-run the whole assistant turn that owns this
                              // tool_use. Routed via notification so we don't have
                              // to thread a vm closure through the 4-layer cell
-@@ -522,7 +704,7 @@ struct ToolCapsuleView: View {
+@@ -522,7 +711,7 @@ struct ToolCapsuleView: View {
                                  userInfo: ["blockId": block.id]
                              )
                          } label: {
@@ -689146,7 +689330,7 @@ index 37adac1..f6f6ab1 100644
                          }
                      }
                      // [T-ios-memory-write-revoke] Undo the daily-log entry this
-@@ -531,10 +713,10 @@ struct ToolCapsuleView: View {
+@@ -531,10 +720,10 @@ struct ToolCapsuleView: View {
                      // memory_write that carries input args.
                      if isRevocableMemoryWrite {
                          Divider()
@@ -689159,7 +689343,7 @@ index 37adac1..f6f6ab1 100644
                          }
                      }
                  }
-@@ -548,9 +730,9 @@ struct ToolCapsuleView: View {
+@@ -548,9 +737,9 @@ struct ToolCapsuleView: View {
                  Button {
                      showBgHintAlert = true
                  } label: {
@@ -689171,7 +689355,7 @@ index 37adac1..f6f6ab1 100644
                  }
                  .buttonStyle(.plain)
                  .padding(.leading, 6)
-@@ -558,13 +740,18 @@ struct ToolCapsuleView: View {
+@@ -558,13 +747,18 @@ struct ToolCapsuleView: View {
              }
              Spacer(minLength: 0)
          }
@@ -689194,7 +689378,7 @@ index 37adac1..f6f6ab1 100644
                  // Deep-link to Settings → Permissions → Background, nudging the
                  // recommended rows ON — they highlight only while still OFF
                  // (= minis://settings/background?focus=…:true,…:true). Location
-@@ -573,25 +760,25 @@ struct ToolCapsuleView: View {
+@@ -573,25 +767,25 @@ struct ToolCapsuleView: View {
                  DeepLinkCoordinator.shared.setFocus(
                      rawQueryValue: BackgroundInterruptionTracker.enableFocusQuery)
                  DeepLinkCoordinator.shared.pendingSettingsTarget = .background
@@ -689232,7 +689416,7 @@ index 37adac1..f6f6ab1 100644
                  // The menu item is gated on the cheap enum+args check, so the
                  // `content` parse can still come back empty here (malformed or
                  // still-streaming args). Report that rather than failing silently.
-@@ -601,12 +788,14 @@ struct ToolCapsuleView: View {
+@@ -601,12 +795,14 @@ struct ToolCapsuleView: View {
                      revokeMemoryResult = AppLocalized("No written content to revoke.")
                  }
                  showRevokeMemoryResultAlert = true
@@ -689251,7 +689435,7 @@ index 37adac1..f6f6ab1 100644
          }
          .onChange(of: isStreaming) { streaming in
              dotsActive = streaming
-@@ -622,9 +811,9 @@ struct ToolCapsuleView: View {
+@@ -622,9 +818,9 @@ struct ToolCapsuleView: View {
  
      @ViewBuilder
      private var statusOrIcon: some View {
@@ -689263,7 +689447,7 @@ index 37adac1..f6f6ab1 100644
      }
  
      private var iconColor: Color {
-@@ -688,12 +877,27 @@ struct ToolGroupRowView: View {
+@@ -688,12 +884,27 @@ struct ToolGroupRowView: View {
      /// [T-fold-tool-duration] Summed execution time of the folded calls.
      var duration: TimeInterval? = nil
      let isExpanded: Bool
@@ -689294,7 +689478,7 @@ index 37adac1..f6f6ab1 100644
      private var failedText: String { AppLocalized("\(failedCount) failed") }
      private var cancelledText: String { AppLocalized("\(cancelledCount) cancelled") }
      private var durationText: String? { duration.map(Self.durationText) }
-@@ -717,19 +921,65 @@ struct ToolGroupRowView: View {
+@@ -717,19 +928,65 @@ struct ToolGroupRowView: View {
      }
  
      var body: some View {
@@ -689363,7 +689547,7 @@ index 37adac1..f6f6ab1 100644
                  }
                  if cancelledCount > 0 {
                      Text(verbatim: "·")
-@@ -737,7 +987,7 @@ struct ToolGroupRowView: View {
+@@ -737,7 +994,7 @@ struct ToolGroupRowView: View {
                  }
              }
              .font(.system(size: 13))
@@ -689372,7 +689556,7 @@ index 37adac1..f6f6ab1 100644
              .lineLimit(1)
              .padding(.horizontal, 4)
              .frame(height: Self.rowHeight)
-@@ -754,12 +1004,43 @@ struct ToolGroupRowView: View {
+@@ -754,12 +1011,43 @@ struct ToolGroupRowView: View {
      }
  }
  
@@ -689416,7 +689600,7 @@ index 37adac1..f6f6ab1 100644
      /// Posted when a long-press selection menu's "Add to Chat Input" action
      /// fires. userInfo["text"] is the selected text to append. The active
      /// chat's AIChatView listens and forwards to `vm.appendToInputText`.
-@@ -946,6 +1227,14 @@ struct ThinkingBlockView: View {
+@@ -946,6 +1234,14 @@ struct ThinkingBlockView: View {
          )
      }
  
@@ -689431,7 +689615,7 @@ index 37adac1..f6f6ab1 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -957,21 +1246,76 @@ struct ThinkingBlockView: View {
+@@ -957,21 +1253,76 @@ struct ThinkingBlockView: View {
          // as "tap an old thinking block, see the streaming block's content."
      }
  
@@ -689519,7 +689703,7 @@ index 37adac1..f6f6ab1 100644
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,15 +1332,20 @@ struct ThinkingBlockView: View {
+@@ -988,15 +1339,20 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -689545,7 +689729,7 @@ index 37adac1..f6f6ab1 100644
              .contentShape(Rectangle())
              .onTapGesture {
                  // Mark before flipping so any concurrent stream-end collapse
-@@ -1009,13 +1358,19 @@ struct ThinkingBlockView: View {
+@@ -1009,13 +1365,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
                      block.flushThinkingBuffer()
@@ -689567,7 +689751,7 @@ index 37adac1..f6f6ab1 100644
                  // [T-thinking-stream-window] While STREAMING, shrink the tail
                  // window 8000 → 2000: every flush re-lays-out the whole Text
                  // on the main thread, and an 8K plain-text relayout per flush
-@@ -1048,7 +1403,7 @@ struct ThinkingBlockView: View {
+@@ -1048,7 +1410,7 @@ struct ThinkingBlockView: View {
                              if isTruncated {
                                  Text("Showing last \(displayContent.count / 1000)K of \(total / 1000)K characters", comment: "Thinking window truncation hint")
                                      .font(.system(size: 11))
@@ -689576,7 +689760,7 @@ index 37adac1..f6f6ab1 100644
                                      .padding(.horizontal, 12)
                                      .padding(.bottom, 4)
                              }
-@@ -1059,13 +1414,13 @@ struct ThinkingBlockView: View {
+@@ -1059,13 +1421,13 @@ struct ThinkingBlockView: View {
                              // streaming finished.
                              let thinkingText = Text(displayContent)
                                  .font(.system(size: 13))
@@ -689592,7 +689776,7 @@ index 37adac1..f6f6ab1 100644
                                  }
                              }
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1151,7 +1506,7 @@ struct ThinkingBlockView: View {
+@@ -1151,7 +1513,7 @@ struct ThinkingBlockView: View {
          // tied to the expanded state itself (collapse instantly recovers), so
          // the monitor must also capture expanded-static interactions (list
          // scrolling, new messages arriving) to compare against collapsed.
@@ -689601,7 +689785,7 @@ index 37adac1..f6f6ab1 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1164,13 +1519,8 @@ struct ThinkingBlockView: View {
+@@ -1164,13 +1526,8 @@ struct ThinkingBlockView: View {
          .onDisappear {
              ThinkingHitchMonitor.shared.stop(owner: block.id)
          }
@@ -689617,7 +689801,7 @@ index 37adac1..f6f6ab1 100644
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1566,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1573,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -689629,7 +689813,7 @@ index 37adac1..f6f6ab1 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1653,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1660,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -689638,7 +689822,7 @@ index 37adac1..f6f6ab1 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1665,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1672,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -689658,7 +689842,7 @@ index 37adac1..f6f6ab1 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1690,260 @@ struct TypingIndicator: View {
+@@ -1335,6 +1697,324 @@ struct TypingIndicator: View {
      }
  }
  
@@ -689805,6 +689989,67 @@ index 37adac1..f6f6ab1 100644
 +    }
 +}
 +
++/// [T-deep-thinking-indicator] The model-is-reasoning animation: a violet
++/// four-point spark that turns and twinkles, with two small glints blinking
++/// beside it. Deliberately unlike `ClaudeSpinner` (orange dots = the turn is
++/// working), so streaming reasoning reads as its own state.
++struct DeepThinkingSpinner: View {
++    var size: CGFloat = 14
++    var color: Color = DeepThinkingSpinner.violet
++    static let violet = Color(red: 0.49, green: 0.42, blue: 0.95)
++    @State private var phase: CGFloat = 0
++
++    var body: some View {
++        ThinkingSparkShape(phase: phase)
++            .fill(color)
++            .frame(width: size * 1.15, height: size * 1.15)
++            .onAppear {
++                phase = 0
++                withAnimation(.linear(duration: 1.8).repeatForever(autoreverses: false)) {
++                    phase = 1
++                }
++            }
++            .accessibilityHidden(true)
++    }
++}
++
++private struct ThinkingSparkShape: Shape {
++    var phase: CGFloat
++
++    var animatableData: CGFloat {
++        get { phase }
++        set { phase = newValue }
++    }
++
++    func path(in rect: CGRect) -> Path {
++        var path = Path()
++        let twoPi = 2 * CGFloat.pi
++        let side = min(rect.width, rect.height)
++        let center = CGPoint(x: rect.midX, y: rect.midY)
++        // Half a turn per loop: the star has four-fold symmetry, so it loops.
++        let rotation = CGFloat.pi * phase
++        let pulse = 0.5 + 0.5 * sin(2 * twoPi * phase)
++        let outer = side * 0.36 * (0.72 + 0.28 * pulse)
++        let inner = side * 0.1
++        for k in 0..<8 {
++            let a = rotation + CGFloat(k) * .pi / 4 - .pi / 2
++            let r = k.isMultiple(of: 2) ? outer : inner
++            let p = CGPoint(x: center.x + cos(a) * r, y: center.y + sin(a) * r)
++            if k == 0 { path.move(to: p) } else { path.addLine(to: p) }
++        }
++        path.closeSubpath()
++        // Two glints at the corners, blinking out of step with each other.
++        for (offset, corner) in [(CGFloat(0), CGPoint(x: 0.82, y: -0.78)), (CGFloat(0.5), CGPoint(x: -0.8, y: 0.8))] {
++            let blink = max(0, sin(twoPi * (2 * phase + offset)))
++            let d = side * 0.16 * blink
++            guard d > 0.3 else { continue }
++            let c = CGPoint(x: center.x + corner.x * side * 0.42, y: center.y + corner.y * side * 0.42)
++            path.addEllipse(in: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
++        }
++        return path
++    }
++}
++
 +/// [T-claude-spinner-wave] A highlight that sweeps across the status verb,
 +/// like Claude's shimmering "Thinking…".
 +struct ClaudeShimmerText: View {
@@ -689892,12 +690137,15 @@ index 37adac1..f6f6ab1 100644
 +    var body: some View {
 +        HStack(spacing: 6) {
 +            if isStreaming {
-+                ClaudeSpinner(size: 13)
++                // [T-deep-thinking-indicator] The model's reasoning has its own
++                // look (violet twinkling spark), distinct from the orange
++                // "working" dots of the turn footer.
++                DeepThinkingSpinner(size: 14)
 +                let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.start(blockId))))
-+                ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…")
++                ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…", color: DeepThinkingSpinner.violet)
 +                if elapsed >= 1 {
 +                    Text(verbatim: "\(elapsed)s")
-+                        .foregroundColor(ClaudeSpinner.orange)
++                        .foregroundColor(DeepThinkingSpinner.violet)
 +                }
 +            } else if let d = WorkingClock.duration(blockId) {
 +                Text(AppLocalized("Thought for \(max(1, Int(d.rounded())))s"))
@@ -689919,7 +690167,7 @@ index 37adac1..f6f6ab1 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +1952,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +2023,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -689928,7 +690176,7 @@ index 37adac1..f6f6ab1 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +1961,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +2032,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -689937,7 +690185,7 @@ index 37adac1..f6f6ab1 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +1976,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +2047,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -689953,7 +690201,7 @@ index 37adac1..f6f6ab1 100644
                  }
              }
          }
-@@ -1381,6 +1989,181 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +2060,192 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -690083,6 +690331,19 @@ index 37adac1..f6f6ab1 100644
 +    /// appeared — the tap did nothing.
 +    @MainActor
 +    static func present(text: @escaping () -> String) {
++        let full = text()
++        TopSheetPresenter.present { close in
++            ThinkingFullTextSheet(text: full, onClose: close)
++        }
++    }
++}
++
++/// Presents a SwiftUI view as a sheet from the top-most view controller —
++/// for buttons inside list cells, where a SwiftUI `.sheet` is unreliable.
++/// iOS 15+: half height first, drag up for full screen.
++enum TopSheetPresenter {
++    @MainActor
++    static func present<Content: View>(_ content: (_ close: @escaping () -> Void) -> Content) {
 +        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
 +            .first { $0.activationState == .foregroundActive }
 +            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -690090,9 +690351,7 @@ index 37adac1..f6f6ab1 100644
 +        while let presented = top?.presentedViewController { top = presented }
 +        guard let top else { return }
 +        weak var hostRef: UIViewController?
-+        let host = UIHostingController(rootView: ThinkingFullTextSheet(text: text()) {
-+            hostRef?.dismiss(animated: true)
-+        })
++        let host = UIHostingController(rootView: content { hostRef?.dismiss(animated: true) })
 +        hostRef = host
 +        if #available(iOS 15.0, *), let sheet = host.sheetPresentationController {
 +            sheet.detents = [.medium(), .large()]
@@ -690135,7 +690394,7 @@ index 37adac1..f6f6ab1 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +2177,204 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2259,204 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -691822,7 +692081,7 @@ index 1cc3395..66dba01 100644
      }
  
 diff --git a/src/ios/Views/Chat/HelperBlockView.swift b/src/ios/Views/Chat/HelperBlockView.swift
-index 2d0cf89..bdc2772 100644
+index 2d0cf89..cd49902 100644
 --- a/src/ios/Views/Chat/HelperBlockView.swift
 +++ b/src/ios/Views/Chat/HelperBlockView.swift
 @@ -472,13 +472,13 @@ struct HelperBlockView: View {
@@ -692146,12 +692405,144 @@ index 2d0cf89..bdc2772 100644
              let t = ctx.date.timeIntervalSinceReferenceDate
              let angle = t.truncatingRemainder(dividingBy: 1.0) * 360
              Circle()
-@@ -1313,6 +1313,6 @@ struct ReattachingSpinner: View {
+@@ -1313,6 +1313,138 @@ struct ReattachingSpinner: View {
                  .rotationEffect(.degrees(angle))
                  .frame(width: size, height: size)
          }
 -        .accessibilityLabel(AppLocalized("running"))
 +        .accessibilityLabel(LKey("running"))
++    }
++}
++
++// MARK: - Claude-style agent rows [T-claude-agent-row]
++
++/// A sub agent in the Claude tool-call style: plain rows instead of the card.
++///
++///     ✳ Agent  Start the background patrol
++///       ⎿ Running · reading logs · 0:42
++///
++/// A tap opens the same detail as the card; Stop stays while it runs.
++struct ClaudeAgentRow: View {
++    @ObservedObject var block: AssistantBlock
++    @Binding var detailBlock: AssistantBlock?
++
++    private var info: HelperBlockInfo { HelperBlockInfo.parse(block) }
++
++    private func statusLine(_ info: HelperBlockInfo) -> (text: String, color: Color) {
++        switch info.phase {
++        case .starting:
++            return (AppLocalized("starting"), ChatColors.secondaryText)
++        case .running(_, let activity, let clock):
++            let parts = [activity.isEmpty ? AppLocalized("working…") : activity, clock].filter { !$0.isEmpty }
++            return (parts.joined(separator: " · "), ChatColors.secondaryText)
++        case .finished(let status, _, _, let elapsed, _, _, _, _):
++            var parts = [info.statusText]
++            if let elapsed { parts.append(ToolGroupRowView.durationText(TimeInterval(elapsed))) }
++            let color = status == "completed" ? ChatColors.secondaryText : HelperBlockInfo.statusColor(status)
++            return (parts.joined(separator: " · "), color)
++        }
++    }
++
++    var body: some View {
++        let info = self.info
++        let status = statusLine(info)
++        HStack(alignment: .top, spacing: 10) {
++            Group {
++                if info.isRunning {
++                    ClaudeSpinner(size: 13, color: HelperAccent.color)
++                } else {
++                    Image(systemName: CompatSymbol.resolve("person.2"))
++                        .font(.system(size: 14))
++                        .foregroundColor(ChatColors.secondaryText)
++                }
++            }
++            .frame(width: 22, height: 20)
++            VStack(alignment: .leading, spacing: 3) {
++                HStack(spacing: 6) {
++                    Text(AppLocalized("Agent"))
++                        .font(.system(size: 15, weight: .semibold))
++                        .foregroundColor(ChatColors.primaryText)
++                    Text(verbatim: info.title)
++                        .font(.system(size: 15))
++                        .foregroundColor(ChatColors.secondaryText)
++                        .lineLimit(1)
++                    Image(systemName: CompatSymbol.resolve("chevron.right"))
++                        .font(.system(size: 12, weight: .semibold))
++                        .foregroundColor(ChatColors.tertiaryText)
++                }
++                HStack(alignment: .top, spacing: 4) {
++                    Text(verbatim: "⎿")
++                        .foregroundColor(ChatColors.tertiaryText)
++                    Text(verbatim: status.text)
++                        .foregroundColor(status.color)
++                        .lineLimit(1)
++                }
++                .font(.system(size: 13))
++            }
++            Spacer(minLength: 4)
++            if info.isRunning, let childId = block.helperChildSessionId {
++                // Same stop path as the card (HelperBlockView): through the
++                // registry, so the whole sibling set stops and no callback
++                // restarts it.
++                Button {
++                    let stopped = AgentJobRegistry.shared.stopSubAgentByUser(
++                        childSessionId: childId, reason: "user stopped this sub agent")
++                    if stopped == 0 { ViewModelCache.shared.get(for: childId)?.cancel() }
++                } label: {
++                    ZStack {
++                        Circle().fill(Color.red).frame(width: 22, height: 22)
++                        RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 8, height: 8)
++                    }
++                    .contentShape(Circle())
++                }
++                .buttonStyle(.plain)
++                .accessibilityLabel(AppLocalized("Stop"))
++            }
++        }
++        .padding(.horizontal, 2)
++        .padding(.vertical, 6)
++        .contentShape(Rectangle())
++        .onTapGesture { detailBlock = block }
++        .accessibilityAddTraits(.isButton)
++    }
++}
++
++/// A sub agent control call (status / steer / cancel / resume) in the Claude
++/// tool-call style: one plain line, like the other tool rows.
++struct ClaudeAgentControlRow: View {
++    @ObservedObject var block: AssistantBlock
++    let summary: String
++    @Binding var detailBlock: AssistantBlock?
++
++    private var isRunning: Bool {
++        switch block.toolStatus {
++        case .streaming, .running: return true
++        default: return false
++        }
++    }
++
++    var body: some View {
++        HStack(spacing: 0) {
++            HStack(spacing: 10) {
++                Image(systemName: CompatSymbol.resolve("slider.horizontal.3"))
++                    .font(.system(size: 16))
++                    .frame(width: 22)
++                Text(verbatim: summary)
++                    .font(.system(size: 15))
++                    .lineLimit(1)
++                if isRunning { ProgressView().compatControlSize(.mini) }
++                Image(systemName: CompatSymbol.resolve("chevron.right"))
++                    .font(.system(size: 12, weight: .semibold))
++            }
++            .foregroundColor(ChatColors.secondaryText)
++            .padding(.horizontal, 2)
++            .frame(height: 36)
++            .contentShape(Rectangle())
++            .onTapGesture { detailBlock = block }
++            .accessibilityElement(children: .combine)
++            .accessibilityAddTraits(.isButton)
++            Spacer(minLength: 0)
++        }
      }
  }
 diff --git a/src/ios/Views/Chat/HelperSheet.swift b/src/ios/Views/Chat/HelperSheet.swift
@@ -694999,7 +695390,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..5aeff94 100644
+index e1b5472..4721050 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -695087,7 +695478,15 @@ index e1b5472..5aeff94 100644
                      collapsedBar(now: ctx.date)
                          .onChange(of: ctx.date) { _ in tickFollow() }
                  }
-@@ -828,12 +835,12 @@ extension FloatingToolBar {
+@@ -816,6 +823,7 @@ extension FloatingToolBar {
+                 selectedAt: $selectedAt,
+                 leadingInset: toolPreviewEnabled ? Self.thumbnailWidth + 18 : 0
+             )
++            .zIndex(0)
+ 
+             if toolPreviewEnabled {
+                 ToolPreviewThumbnail(
+@@ -828,15 +836,20 @@ extension FloatingToolBar {
                  // preview off. Mounted here, not inside ToolPreviewThumbnail,
                  // because that view renders itself again for a sub agent's
                  // inner tool and the menus would nest.
@@ -695103,7 +695502,15 @@ index e1b5472..5aeff94 100644
                      }
                  }
                  .offset(x: 10)
-@@ -860,7 +867,7 @@ extension FloatingToolBar {
++                // Always above the bar. Without an explicit zIndex a ZStack
++                // child re-inserted during the idx animation (a new command or
++                // tool) is drawn in insertion order, so the tile slipped behind
++                // the bar for the length of the animation and then popped back.
++                .zIndex(1)
+             }
+         }
+         .animation(.easeInOut(duration: 0.15), value: idx)
+@@ -860,7 +873,7 @@ extension FloatingToolBar {
      static func closeToolPreview() {
          UserDefaults.standard.set(false, forKey: "toolPreviewEnabled")
          MinisToast.show(AppLocalized("Preview window closed. You can turn it back on in Settings > Appearance."),
@@ -695112,7 +695519,7 @@ index e1b5472..5aeff94 100644
      }
  }
  
-@@ -872,7 +879,7 @@ private struct CopyableURLCapsule: View {
+@@ -872,7 +885,7 @@ private struct CopyableURLCapsule: View {
      var body: some View {
          Text(showCopied ? "Copied!" : url)
              .font(.system(size: 12, weight: showCopied ? .semibold : .regular))
@@ -695121,7 +695528,7 @@ index e1b5472..5aeff94 100644
              .lineLimit(1)
              .truncationMode(.middle)
              .padding(.horizontal, 10)
-@@ -898,7 +905,7 @@ struct ToolLiveSheet: View {
+@@ -898,7 +911,7 @@ struct ToolLiveSheet: View {
      var browserPool: BrowserTabPool?
      var onBrowserTakeover: (() -> Void)?
      var onTakeoverDone: (() -> Void)?
@@ -695130,7 +695537,7 @@ index e1b5472..5aeff94 100644
      @Environment(\.chatSessionId) private var sessionId
  
      /// [T-sub-agents-resume] True for an agent block whose run the app lost —
-@@ -1033,7 +1040,7 @@ struct ToolLiveSheet: View {
+@@ -1033,7 +1046,7 @@ struct ToolLiveSheet: View {
              // Top nav bar
              sheetNavBar
  
@@ -695139,7 +695546,7 @@ index e1b5472..5aeff94 100644
  
              // Content area — `blockUpdateTick` dependency ensures live refresh
              let _ = blockUpdateTick
-@@ -1051,7 +1058,8 @@ struct ToolLiveSheet: View {
+@@ -1051,7 +1064,8 @@ struct ToolLiveSheet: View {
          // distribute space between the fixed chrome and the flexible content.
          // On iPhone `.infinity` just fills the sheet detent as before.
          .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -695149,7 +695556,7 @@ index e1b5472..5aeff94 100644
          .onAppear {
              startBrowserTimer()
              if isLive && isCurrentShell { resourceMonitor.start() }
-@@ -1084,11 +1092,11 @@ struct ToolLiveSheet: View {
+@@ -1084,11 +1098,11 @@ struct ToolLiveSheet: View {
          .onReceive(block.objectWillChange) { _ in
              blockUpdateTick += 1
          }
@@ -695163,7 +695570,7 @@ index e1b5472..5aeff94 100644
              if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
                  activeSheet = .linkPreview(url)
                  return .handled
-@@ -1143,14 +1151,18 @@ struct ToolLiveSheet: View {
+@@ -1143,14 +1157,18 @@ struct ToolLiveSheet: View {
      private var sheetNavBar: some View {
          VStack(spacing: 0) {
              HStack {
@@ -695189,7 +695596,7 @@ index e1b5472..5aeff94 100644
  
                  Spacer()
  
-@@ -1159,8 +1171,8 @@ struct ToolLiveSheet: View {
+@@ -1159,8 +1177,8 @@ struct ToolLiveSheet: View {
                  // out to the step pill's trailing column (under the
                  // elapsed-duration "5s" text) so it lives next to where the
                  // user is already scanning timing info.
@@ -695200,7 +695607,7 @@ index e1b5472..5aeff94 100644
  
                  Spacer()
  
-@@ -1170,14 +1182,14 @@ struct ToolLiveSheet: View {
+@@ -1170,14 +1188,14 @@ struct ToolLiveSheet: View {
                          activeSheet = .takeoverBrowser
                      } label: {
                          ZStack {
@@ -695218,7 +695625,7 @@ index e1b5472..5aeff94 100644
                          .frame(width: 32, height: 32)
                          .background(ChatColors.secondaryBg)
                          .clipShape(Circle())
-@@ -1186,7 +1198,7 @@ struct ToolLiveSheet: View {
+@@ -1186,7 +1204,7 @@ struct ToolLiveSheet: View {
                      Button { activeSheet = .takeoverBrowser } label: {
                          toolIcon
                              .font(.system(size: 14))
@@ -695227,7 +695634,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1200,9 +1212,9 @@ struct ToolLiveSheet: View {
+@@ -1200,9 +1218,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -695239,7 +695646,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1213,9 +1225,9 @@ struct ToolLiveSheet: View {
+@@ -1213,9 +1231,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -695251,7 +695658,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1228,9 +1240,9 @@ struct ToolLiveSheet: View {
+@@ -1228,9 +1246,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -695263,7 +695670,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1243,9 +1255,9 @@ struct ToolLiveSheet: View {
+@@ -1243,9 +1261,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -695275,7 +695682,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1257,9 +1269,9 @@ struct ToolLiveSheet: View {
+@@ -1257,9 +1275,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -695287,7 +695694,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1276,21 +1288,21 @@ struct ToolLiveSheet: View {
+@@ -1276,21 +1294,21 @@ struct ToolLiveSheet: View {
                              guard let childId, let sid = sessionId,
                                    let parent = ViewModelCache.shared.get(for: sid) else { return }
                              AppLogger(category: "ToolLiveSheet").info("[agent] resume tapped child=\(childId.prefix(8))")
@@ -695313,7 +695720,7 @@ index e1b5472..5aeff94 100644
                      }
                      // [T-agent-detail-buttons] An agent block has no shell
                      // command to prefill; its top-right action is the child's
-@@ -1323,20 +1335,20 @@ struct ToolLiveSheet: View {
+@@ -1323,20 +1341,20 @@ struct ToolLiveSheet: View {
                          let title = block.toolSummary ?? block.toolDescription
                          activeSheet = .agentTranscript(HelperSheetTarget(id: childId, title: title))
                      } label: {
@@ -695338,7 +695745,7 @@ index e1b5472..5aeff94 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1349,7 +1361,7 @@ struct ToolLiveSheet: View {
+@@ -1349,7 +1367,7 @@ struct ToolLiveSheet: View {
          .padding(.vertical, 10)
          .background(Color(UIColor.systemBackground))
          .fullScreenCover(isPresented: $showTerminal) {
@@ -695347,7 +695754,7 @@ index e1b5472..5aeff94 100644
                  // Pre-fill the shell command the tool is currently running,
                  // WITHOUT a trailing newline — the user can review/edit and
                  // press Enter themselves (intentional, not auto-run).
-@@ -1408,17 +1420,17 @@ struct ToolLiveSheet: View {
+@@ -1408,17 +1426,17 @@ struct ToolLiveSheet: View {
      @ViewBuilder
      private var toolIcon: some View {
          switch block.kind {
@@ -695376,7 +695783,7 @@ index e1b5472..5aeff94 100644
          case .thinking: Image("ThinkingIcon")
          }
      }
-@@ -1553,7 +1565,7 @@ struct ToolLiveSheet: View {
+@@ -1553,7 +1571,7 @@ struct ToolLiveSheet: View {
                          if !action.isEmpty {
                              Text(action)
                                  .font(.system(size: 12, weight: .semibold))
@@ -695385,7 +695792,7 @@ index e1b5472..5aeff94 100644
                                  .padding(.horizontal, 10)
                                  .padding(.vertical, 5)
                                  .background(Color.blue)
-@@ -1589,7 +1601,7 @@ struct ToolLiveSheet: View {
+@@ -1589,7 +1607,7 @@ struct ToolLiveSheet: View {
                      .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 3)
                      .contextMenu {
                          Button { UIPasteboard.general.image = image } label: {
@@ -695394,7 +695801,7 @@ index e1b5472..5aeff94 100644
                          }
                      }
                      .padding(.horizontal, 12)
-@@ -1600,12 +1612,12 @@ struct ToolLiveSheet: View {
+@@ -1600,12 +1618,12 @@ struct ToolLiveSheet: View {
                          VStack(spacing: 0) {
                              // Title bar
                              HStack(spacing: 6) {
@@ -695411,7 +695818,7 @@ index e1b5472..5aeff94 100644
                                      .lineLimit(1)
                              }
                              .frame(maxWidth: .infinity)
-@@ -1622,12 +1634,12 @@ struct ToolLiveSheet: View {
+@@ -1622,12 +1640,12 @@ struct ToolLiveSheet: View {
                                  LazyRevealChunks(chunks: Self.chunkedLines(text), resetKey: block.id) { t in
                                      Text(t)
                                          .font(.system(size: 13, design: .monospaced))
@@ -695426,7 +695833,7 @@ index e1b5472..5aeff94 100644
                              .padding(.vertical, 14)
                          }
                          .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -1657,7 +1669,7 @@ struct ToolLiveSheet: View {
+@@ -1657,7 +1675,7 @@ struct ToolLiveSheet: View {
                          if !action.isEmpty {
                              Text(action)
                                  .font(.system(size: 12, weight: .semibold))
@@ -695435,7 +695842,7 @@ index e1b5472..5aeff94 100644
                                  .padding(.horizontal, 10)
                                  .padding(.vertical, 5)
                                  .background(Color.blue)
-@@ -1681,12 +1693,12 @@ struct ToolLiveSheet: View {
+@@ -1681,12 +1699,12 @@ struct ToolLiveSheet: View {
                      VStack(spacing: 0) {
                          // Title bar
                          HStack(spacing: 6) {
@@ -695452,7 +695859,7 @@ index e1b5472..5aeff94 100644
                                  .lineLimit(1)
                          }
                          .frame(maxWidth: .infinity)
-@@ -1701,12 +1713,12 @@ struct ToolLiveSheet: View {
+@@ -1701,12 +1719,12 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: Self.chunkedLines(text), resetKey: block.id) { t in
                                  Text(t)
                                      .font(.system(size: 13, design: .monospaced))
@@ -695467,7 +695874,7 @@ index e1b5472..5aeff94 100644
                          .padding(.vertical, 14)
                      }
                      .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -1736,6 +1748,43 @@ struct ToolLiveSheet: View {
+@@ -1736,6 +1754,43 @@ struct ToolLiveSheet: View {
                      let cmdPrefix = "$ \(cmd)\n"
                      let output = text.hasPrefix(cmdPrefix) ? String(text.dropFirst(cmdPrefix.count)) : text
                      let chunks = Self.chunkedLines(output.isEmpty ? " " : output)
@@ -695511,7 +695918,7 @@ index e1b5472..5aeff94 100644
                      ScrollView {
                          VStack(alignment: .leading, spacing: 0) {
                              Text("$ \(cmd)")
-@@ -1746,14 +1795,14 @@ struct ToolLiveSheet: View {
+@@ -1746,14 +1801,14 @@ struct ToolLiveSheet: View {
                                  .padding(.top, 14)
  
                              LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
@@ -695528,7 +695935,7 @@ index e1b5472..5aeff94 100644
                          .padding(.bottom, 14)
                          .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
                          .background(Color.black)
-@@ -1763,13 +1812,14 @@ struct ToolLiveSheet: View {
+@@ -1763,13 +1818,14 @@ struct ToolLiveSheet: View {
                          .padding(.top, 12)
                          .padding(.bottom, 16)
                      }
@@ -695544,7 +695951,7 @@ index e1b5472..5aeff94 100644
                                      .padding(.horizontal, 16)
                                      .padding(.top, 16)
                                      .padding(.bottom, 8)
-@@ -1783,18 +1833,16 @@ struct ToolLiveSheet: View {
+@@ -1783,18 +1839,16 @@ struct ToolLiveSheet: View {
                              VStack(alignment: .leading, spacing: 0) {
                                  LazyRevealChunks(chunks: Self.chunkedLines(text.isEmpty ? " " : text), resetKey: block.id) { t in
                                      Text(t)
@@ -695567,7 +695974,7 @@ index e1b5472..5aeff94 100644
                          }
                          .padding(.bottom, 16)
                      }
-@@ -1806,16 +1854,16 @@ struct ToolLiveSheet: View {
+@@ -1806,16 +1860,16 @@ struct ToolLiveSheet: View {
      /// Minimal info stub for file_read in snapshot view — avoids duplicating content already shown in chat.
      private func fileReadInfoView(fileName: String, charCount: Int) -> some View {
          HStack(spacing: 6) {
@@ -695588,7 +695995,7 @@ index e1b5472..5aeff94 100644
          }
          .frame(maxWidth: .infinity, alignment: .leading)
          .padding(.horizontal, 16)
-@@ -1887,16 +1935,16 @@ struct ToolLiveSheet: View {
+@@ -1887,16 +1941,16 @@ struct ToolLiveSheet: View {
                              VStack(spacing: 0) {
                              // Title bar — filename + byte size only
                              HStack(spacing: 6) {
@@ -695609,7 +696016,7 @@ index e1b5472..5aeff94 100644
                                      .lineLimit(1)
                              }
                              .frame(maxWidth: .infinity)
-@@ -1918,7 +1966,7 @@ struct ToolLiveSheet: View {
+@@ -1918,7 +1972,7 @@ struct ToolLiveSheet: View {
                                      LazyRevealChunks(chunks: oldChunks, resetKey: block.id) { text in
                                          Text(text)
                                              .font(.system(size: 13, design: .monospaced))
@@ -695618,7 +696025,7 @@ index e1b5472..5aeff94 100644
                                              .frame(maxWidth: .infinity, alignment: .leading)
                                              .padding(.horizontal, 14)
                                              .padding(.vertical, 2)
-@@ -1931,7 +1979,7 @@ struct ToolLiveSheet: View {
+@@ -1931,7 +1985,7 @@ struct ToolLiveSheet: View {
                                      LazyRevealChunks(chunks: newChunks, resetKey: block.id) { text in
                                          Text(text)
                                              .font(.system(size: 13, design: .monospaced))
@@ -695627,7 +696034,7 @@ index e1b5472..5aeff94 100644
                                              .frame(maxWidth: .infinity, alignment: .leading)
                                              .padding(.horizontal, 14)
                                              .padding(.vertical, 2)
-@@ -1939,7 +1987,7 @@ struct ToolLiveSheet: View {
+@@ -1939,7 +1993,7 @@ struct ToolLiveSheet: View {
                                      }
                                  }
                              }
@@ -695636,7 +696043,7 @@ index e1b5472..5aeff94 100644
  
                              // Result info section (inside the card, separated by divider).
                              // Spacer pushes the footer to the bottom of the card when
-@@ -1970,10 +2018,10 @@ struct ToolLiveSheet: View {
+@@ -1970,10 +2024,10 @@ struct ToolLiveSheet: View {
                                      HStack(spacing: 4) {
                                          Text(label)
                                              .font(.system(size: 13, weight: .semibold))
@@ -695649,7 +696056,7 @@ index e1b5472..5aeff94 100644
                                              .lineLimit(1)
                                              .truncationMode(.middle)
                                          Spacer()
-@@ -1986,14 +2034,14 @@ struct ToolLiveSheet: View {
+@@ -1986,14 +2040,14 @@ struct ToolLiveSheet: View {
                                          // lines to keep the card height bounded.
                                          Text(Self.trimmedErrorMessage(errText))
                                              .font(.system(size: 12, design: .monospaced))
@@ -695667,7 +696074,7 @@ index e1b5472..5aeff94 100644
                                      }
                                  }
                                  .padding(.horizontal, 14)
-@@ -2086,17 +2134,17 @@ struct ToolLiveSheet: View {
+@@ -2086,17 +2140,17 @@ struct ToolLiveSheet: View {
          VStack(spacing: 0) {
              // Title bar
              HStack(spacing: 6) {
@@ -695690,7 +696097,7 @@ index e1b5472..5aeff94 100644
              }
              .padding(.horizontal, 12)
              .padding(.vertical, 10)
-@@ -2110,12 +2158,12 @@ struct ToolLiveSheet: View {
+@@ -2110,12 +2164,12 @@ struct ToolLiveSheet: View {
                  LazyRevealChunks(chunks: Self.chunkedLines(script), resetKey: block.id) { t in
                      Text(t)
                          .font(.system(size: 12, design: .monospaced))
@@ -695705,7 +696112,7 @@ index e1b5472..5aeff94 100644
              .padding(.vertical, 12)
          }
          .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2136,16 +2184,16 @@ struct ToolLiveSheet: View {
+@@ -2136,16 +2190,16 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -695726,7 +696133,7 @@ index e1b5472..5aeff94 100644
                      }
                      .frame(maxWidth: .infinity)
                      .padding(.vertical, 10)
-@@ -2161,7 +2209,7 @@ struct ToolLiveSheet: View {
+@@ -2161,7 +2215,7 @@ struct ToolLiveSheet: View {
                              ForEach(Self.liveChunkedLines(memoryContent.isEmpty ? " " : memoryContent), id: \.id) { chunk in
                                  Text(chunk.text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -695735,7 +696142,7 @@ index e1b5472..5aeff94 100644
                                      .frame(maxWidth: .infinity, alignment: .leading)
                                      .padding(.horizontal, 14)
                              }
-@@ -2169,13 +2217,13 @@ struct ToolLiveSheet: View {
+@@ -2169,13 +2223,13 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: Self.chunkedLines(memoryContent.isEmpty ? " " : memoryContent), resetKey: block.id) { text in
                                  Text(text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -695751,7 +696158,7 @@ index e1b5472..5aeff94 100644
                      .padding(.vertical, 14)
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2211,17 +2259,17 @@ struct ToolLiveSheet: View {
+@@ -2211,17 +2265,17 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -695773,7 +696180,7 @@ index e1b5472..5aeff94 100644
                          }
                      }
                      .frame(maxWidth: .infinity)
-@@ -2232,11 +2280,11 @@ struct ToolLiveSheet: View {
+@@ -2232,11 +2286,11 @@ struct ToolLiveSheet: View {
  
                      Text(body)
                          .font(.system(size: 13, design: .monospaced))
@@ -695787,7 +696194,7 @@ index e1b5472..5aeff94 100644
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
                  .clipShape(RoundedRectangle(cornerRadius: 10))
-@@ -2246,12 +2294,12 @@ struct ToolLiveSheet: View {
+@@ -2246,12 +2300,12 @@ struct ToolLiveSheet: View {
  
                  if !path.isEmpty {
                      HStack(spacing: 6) {
@@ -695803,7 +696210,7 @@ index e1b5472..5aeff94 100644
                              .lineLimit(1)
                              .truncationMode(.middle)
                      }
-@@ -2292,16 +2340,16 @@ struct ToolLiveSheet: View {
+@@ -2292,16 +2346,16 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -695824,7 +696231,7 @@ index e1b5472..5aeff94 100644
                      }
                      .frame(maxWidth: .infinity)
                      .padding(.vertical, 10)
-@@ -2317,7 +2365,7 @@ struct ToolLiveSheet: View {
+@@ -2317,7 +2371,7 @@ struct ToolLiveSheet: View {
                              ForEach(chunks, id: \.id) { chunk in
                                  Text(chunk.text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -695833,7 +696240,7 @@ index e1b5472..5aeff94 100644
                                      .frame(maxWidth: .infinity, alignment: .leading)
                                      .padding(.horizontal, 14)
                              }
-@@ -2325,13 +2373,13 @@ struct ToolLiveSheet: View {
+@@ -2325,13 +2379,13 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
                                  Text(text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -695849,7 +696256,7 @@ index e1b5472..5aeff94 100644
                      .padding(.vertical, 14)
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2349,18 +2397,18 @@ struct ToolLiveSheet: View {
+@@ -2349,18 +2403,18 @@ struct ToolLiveSheet: View {
                  }()
                  if let fullPath = footerPath {
                      HStack(spacing: 6) {
@@ -695872,7 +696279,7 @@ index e1b5472..5aeff94 100644
                      }
                      .padding(.horizontal, 12)
                      .padding(.vertical, 10)
-@@ -2435,13 +2483,13 @@ struct ToolLiveSheet: View {
+@@ -2435,13 +2489,13 @@ struct ToolLiveSheet: View {
                  Button {
                      revealedChunkCount = min(revealedChunkCount + Self.lazyRenderBatchChunks, totalChunks)
                  } label: {
@@ -695888,7 +696295,7 @@ index e1b5472..5aeff94 100644
                          .font(.system(size: 13, weight: .medium))
                  }
              }
-@@ -2510,6 +2558,60 @@ struct ToolLiveSheet: View {
+@@ -2510,6 +2564,60 @@ struct ToolLiveSheet: View {
                      // [T-ios-tool-result-lazy-render] In the detail (non-live)
                      // view reveal only an initial window and grow on scroll.
                      let chunks = isLive ? allChunks : Array(allChunks.prefix(max(revealedChunkCount, 1)))
@@ -695949,7 +696356,7 @@ index e1b5472..5aeff94 100644
                      VStack(alignment: .leading, spacing: 0) {
                          Text("$ \(cmd)")
                              .font(.system(size: 13, weight: .bold, design: .monospaced))
-@@ -2519,7 +2621,7 @@ struct ToolLiveSheet: View {
+@@ -2519,7 +2627,7 @@ struct ToolLiveSheet: View {
                              .padding(.top, 14)
  
                          ForEach(chunks, id: \.id) { chunk in
@@ -695958,7 +696365,7 @@ index e1b5472..5aeff94 100644
                                  .font(.system(size: 13, design: .monospaced))
                                  .foregroundColor(accentColor)
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -2533,36 +2635,37 @@ struct ToolLiveSheet: View {
+@@ -2533,36 +2641,37 @@ struct ToolLiveSheet: View {
                          Color.clear.frame(height: 1).id("end")
                      }
                      .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
@@ -696002,7 +696409,7 @@ index e1b5472..5aeff94 100644
                                  .padding(.horizontal, 16)
                                  .padding(.top, 16)
                                  .padding(.bottom, 8)
-@@ -2578,8 +2681,8 @@ struct ToolLiveSheet: View {
+@@ -2578,8 +2687,8 @@ struct ToolLiveSheet: View {
                          VStack(alignment: .leading, spacing: 0) {
                              ForEach(chunks, id: \.id) { chunk in
                                  Text(chunk.text)
@@ -696013,7 +696420,7 @@ index e1b5472..5aeff94 100644
                                      .frame(maxWidth: .infinity, alignment: .leading)
                                      .padding(.horizontal, 14)
                              }
-@@ -2589,12 +2692,10 @@ struct ToolLiveSheet: View {
+@@ -2589,12 +2698,10 @@ struct ToolLiveSheet: View {
                              Color.clear.frame(height: 1).id("end")
                          }
                          .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
@@ -696029,7 +696436,7 @@ index e1b5472..5aeff94 100644
                      }
                      .padding(.bottom, 16)
                  }
-@@ -2634,7 +2735,7 @@ struct ToolLiveSheet: View {
+@@ -2634,7 +2741,7 @@ struct ToolLiveSheet: View {
                                  if !action.isEmpty {
                                      Text(action)
                                          .font(.system(size: 12, weight: .semibold))
@@ -696038,7 +696445,7 @@ index e1b5472..5aeff94 100644
                                          .padding(.horizontal, 10)
                                          .padding(.vertical, 5)
                                          .background(Color.blue)
-@@ -2668,7 +2769,7 @@ struct ToolLiveSheet: View {
+@@ -2668,7 +2775,7 @@ struct ToolLiveSheet: View {
                              .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 3)
                              .contextMenu {
                                  Button { UIPasteboard.general.image = img } label: {
@@ -696047,7 +696454,7 @@ index e1b5472..5aeff94 100644
                                  }
                              }
                              .padding(.horizontal, 12)
-@@ -2683,7 +2784,7 @@ struct ToolLiveSheet: View {
+@@ -2683,7 +2790,7 @@ struct ToolLiveSheet: View {
                              if !action.isEmpty {
                                  Text(action)
                                      .font(.system(size: 12, weight: .semibold))
@@ -696056,7 +696463,7 @@ index e1b5472..5aeff94 100644
                                      .padding(.horizontal, 10)
                                      .padding(.vertical, 5)
                                      .background(Color.blue)
-@@ -2704,12 +2805,12 @@ struct ToolLiveSheet: View {
+@@ -2704,12 +2811,12 @@ struct ToolLiveSheet: View {
                      }
                      Spacer()
                      VStack(spacing: 8) {
@@ -696073,7 +696480,7 @@ index e1b5472..5aeff94 100644
                      }
                      Spacer()
                  }
-@@ -2734,11 +2835,11 @@ struct ToolLiveSheet: View {
+@@ -2734,11 +2841,11 @@ struct ToolLiveSheet: View {
                  VStack(alignment: .leading, spacing: 1) {
                      Text(toolTitle)
                          .font(.system(size: 13, weight: .semibold))
@@ -696087,7 +696494,7 @@ index e1b5472..5aeff94 100644
                          .lineLimit(1)
                          .truncationMode(.tail)
                  }
-@@ -2755,12 +2856,12 @@ struct ToolLiveSheet: View {
+@@ -2755,12 +2862,12 @@ struct ToolLiveSheet: View {
                          if let dur {
                              Text(Self.formatDuration(dur))
                                  .font(.system(size: 11, design: .monospaced))
@@ -696102,7 +696509,7 @@ index e1b5472..5aeff94 100644
                          }
                      }
                  }
-@@ -2773,9 +2874,9 @@ struct ToolLiveSheet: View {
+@@ -2773,9 +2880,9 @@ struct ToolLiveSheet: View {
                  Button {
                      if currentIdx > 0 { withAnimation { currentIdx -= 1 } }
                  } label: {
@@ -696114,7 +696521,7 @@ index e1b5472..5aeff94 100644
                  }
                  .disabled(currentIdx <= 0)
  
-@@ -2786,14 +2887,14 @@ struct ToolLiveSheet: View {
+@@ -2786,14 +2893,14 @@ struct ToolLiveSheet: View {
                          Circle()
                              .fill(.green)
                              .frame(width: 7, height: 7)
@@ -696132,7 +696539,7 @@ index e1b5472..5aeff94 100644
                  }
  
                  Spacer()
-@@ -2801,9 +2902,9 @@ struct ToolLiveSheet: View {
+@@ -2801,9 +2908,9 @@ struct ToolLiveSheet: View {
                  Button {
                      if currentIdx < toolBlocks.count - 1 { withAnimation { currentIdx += 1 } }
                  } label: {
@@ -696144,7 +696551,7 @@ index e1b5472..5aeff94 100644
                  }
                  .disabled(currentIdx >= toolBlocks.count - 1)
              }
-@@ -2823,17 +2924,17 @@ struct ToolLiveSheet: View {
+@@ -2823,17 +2930,17 @@ struct ToolLiveSheet: View {
                  .scaleEffect(0.7)
                  .frame(width: 20, height: 20)
          case .success:
@@ -696168,7 +696575,7 @@ index e1b5472..5aeff94 100644
          case nil:
              EmptyView()
          }
-@@ -2850,9 +2951,9 @@ struct ToolLiveSheet: View {
+@@ -2850,9 +2957,9 @@ struct ToolLiveSheet: View {
          case .memoryTool: return "Minis is using Memory"
          case .delegateTool: return "Minis is using an Agent"
          case .userAskTool: return "Minis is asking you"
@@ -696181,7 +696588,7 @@ index e1b5472..5aeff94 100644
          }
      }
  
-@@ -3018,7 +3119,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3018,7 +3125,7 @@ private struct ToolPreviewThumbnail: View {
          // The gradient reaches in from the edges rather than tinting the whole
          // tile: the preview underneath is the content, and a flat wash over a
          // live page or a text snapshot would hurt legibility for no gain.
@@ -696190,7 +696597,7 @@ index e1b5472..5aeff94 100644
              if isSubAgentTool {
                  // A ring hugging the edge, not a wash over the tile: an inset
                  // stroke blurred just enough to read as a glow. At ~6pt on a
-@@ -3041,17 +3142,17 @@ private struct ToolPreviewThumbnail: View {
+@@ -3041,17 +3148,17 @@ private struct ToolPreviewThumbnail: View {
              RoundedRectangle(cornerRadius: 8)
                  .stroke(Color(UIColor.separator).opacity(0.4), lineWidth: 0.5)
          )
@@ -696212,7 +696619,7 @@ index e1b5472..5aeff94 100644
          .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 3)
          .contentShape(Rectangle())
          .onTapGesture(perform: onTap)
-@@ -3069,7 +3170,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3069,7 +3176,7 @@ private struct ToolPreviewThumbnail: View {
          VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold, design: isShell ? .monospaced : .default))
@@ -696221,7 +696628,7 @@ index e1b5472..5aeff94 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3077,7 +3178,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3077,7 +3184,7 @@ private struct ToolPreviewThumbnail: View {
  
              Text(lastLines(text, count: 12))
                  .font(.system(size: 4, design: .monospaced))
@@ -696230,7 +696637,7 @@ index e1b5472..5aeff94 100644
                  .lineLimit(12)
                  .frame(maxWidth: .infinity, alignment: .leading)
                  .padding(.horizontal, 4)
-@@ -3123,7 +3224,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3123,7 +3230,7 @@ private struct ToolPreviewThumbnail: View {
          return VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold, design: isShell ? .monospaced : .default))
@@ -696239,7 +696646,7 @@ index e1b5472..5aeff94 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3131,7 +3232,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3131,7 +3238,7 @@ private struct ToolPreviewThumbnail: View {
  
              Text(lastLines(displayText, count: 12))
                  .font(.system(size: 4, design: .monospaced))
@@ -696248,7 +696655,7 @@ index e1b5472..5aeff94 100644
                  .lineLimit(12)
                  .frame(maxWidth: .infinity, alignment: .leading)
                  .padding(.horizontal, 4)
-@@ -3158,7 +3259,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3158,7 +3265,7 @@ private struct ToolPreviewThumbnail: View {
          return VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold))
@@ -696257,7 +696664,7 @@ index e1b5472..5aeff94 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3167,7 +3268,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3167,7 +3274,7 @@ private struct ToolPreviewThumbnail: View {
              if !oldText.isEmpty {
                  Text(lastLines(oldText, count: 6).split(separator: "\n", omittingEmptySubsequences: false).map { "- " + $0 }.joined(separator: "\n"))
                      .font(.system(size: 4, design: .monospaced))
@@ -696266,7 +696673,7 @@ index e1b5472..5aeff94 100644
                      .lineLimit(6)
                      .frame(maxWidth: .infinity, alignment: .leading)
                      .padding(.horizontal, 4)
-@@ -3175,7 +3276,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3175,7 +3282,7 @@ private struct ToolPreviewThumbnail: View {
              if !newText.isEmpty {
                  Text(lastLines(newText, count: 6).split(separator: "\n", omittingEmptySubsequences: false).map { "+ " + $0 }.joined(separator: "\n"))
                      .font(.system(size: 4, design: .monospaced))
@@ -696275,7 +696682,7 @@ index e1b5472..5aeff94 100644
                      .lineLimit(6)
                      .frame(maxWidth: .infinity, alignment: .leading)
                      .padding(.horizontal, 4)
-@@ -3197,9 +3298,9 @@ private struct ToolPreviewThumbnail: View {
+@@ -3197,9 +3304,9 @@ private struct ToolPreviewThumbnail: View {
              } else {
                  ZStack {
                      Color(red: 0.12, green: 0.12, blue: 0.14)
@@ -696287,7 +696694,7 @@ index e1b5472..5aeff94 100644
                  }
                  .frame(width: 100, height: 65)
              }
-@@ -3288,7 +3389,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3288,7 +3395,7 @@ private struct ToolPreviewThumbnail: View {
      private var accentColor: Color {
          switch block.kind {
          case .shellTool: return .green
@@ -696296,7 +696703,7 @@ index e1b5472..5aeff94 100644
          case .fileWriteTool: return .blue
          case .fileEditTool: return .orange
          case .browserTool: return .blue
-@@ -3372,7 +3473,7 @@ private struct ToolStatusBar: View {
+@@ -3372,7 +3479,7 @@ private struct ToolStatusBar: View {
  
                  Text(title)
                      .font(.system(size: 13, weight: .medium))
@@ -696305,7 +696712,7 @@ index e1b5472..5aeff94 100644
                      .lineLimit(1)
                      .truncationMode(.tail)
                      .contentShape(Rectangle())
-@@ -3387,9 +3488,9 @@ private struct ToolStatusBar: View {
+@@ -3387,9 +3494,9 @@ private struct ToolStatusBar: View {
              // them would fire on the same hold. The preview is an opaque card
              // because the bar's glass does not survive the lift snapshot.
              .contentShape(Rectangle())
@@ -696317,7 +696724,7 @@ index e1b5472..5aeff94 100644
                  }
              } preview: {
                  MessageContextMenuPreview(text: title)
-@@ -3416,7 +3517,7 @@ private struct ToolStatusBar: View {
+@@ -3416,7 +3523,7 @@ private struct ToolStatusBar: View {
                      // spells out what the count means, so it has to stay.
                      Text("\(displayedIdx + 1)/\(toolBlocks.count)")
                          .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -696326,7 +696733,7 @@ index e1b5472..5aeff94 100644
                          .accessibilityLabel(
                              AppLocalized("Tool call") + " \(displayedIdx + 1) / \(toolBlocks.count)")
  
-@@ -3477,9 +3578,9 @@ private struct ToolStatusBar: View {
+@@ -3477,9 +3584,9 @@ private struct ToolStatusBar: View {
                               enabled: Bool,
                               step: @escaping () -> Void,
                               jump: @escaping () -> Void) -> some View {
@@ -696338,7 +696745,7 @@ index e1b5472..5aeff94 100644
              .frame(width: 20, height: 20)
              .contentShape(Rectangle())
              .onTapGesture { if enabled { step() } }
-@@ -3493,7 +3594,7 @@ private struct ToolStatusBar: View {
+@@ -3493,7 +3600,7 @@ private struct ToolStatusBar: View {
                  jump()
              }
              .accessibilityAddTraits(.isButton)
@@ -696347,7 +696754,7 @@ index e1b5472..5aeff94 100644
      }
  
      @ViewBuilder
-@@ -3504,17 +3605,17 @@ private struct ToolStatusBar: View {
+@@ -3504,17 +3611,17 @@ private struct ToolStatusBar: View {
                  .scaleEffect(0.6)
                  .frame(width: 16, height: 16)
          case .success:
@@ -696371,7 +696778,7 @@ index e1b5472..5aeff94 100644
          case nil:
              EmptyView()
          }
-@@ -3581,3 +3682,496 @@ struct ChildToolTarget: Identifiable {
+@@ -3581,3 +3688,671 @@ struct ChildToolTarget: Identifiable {
      let block: AssistantBlock
      var id: String { block.toolUseId ?? block.id.uuidString }
  }
@@ -696821,7 +697228,7 @@ index e1b5472..5aeff94 100644
 +
 +/// Editor-like diff: line numbers, green "+" rows with a bar on the left,
 +/// red "-" rows, plain context rows.
-+private struct NumberedDiffCard: View {
++struct NumberedDiffCard: View {
 +    let lines: [NumberedDiffLine]
 +    @State private var copied = false
 +
@@ -696866,6 +697273,181 @@ index e1b5472..5aeff94 100644
 +        case .removed: return .red
 +        case .context: return .clear
 +        }
++    }
++}
++
++// MARK: - Turn diff [T-turn-diff]
++
++/// The files a reply changed (successful file_edit / file_write calls),
++/// grouped by path in first-touched order. Shown at the end of the reply in
++/// the Claude tool-call style as "Diff +N -M"; a tap lists every change.
++enum TurnDiff {
++    struct FileChange: Identifiable {
++        var id: String { path }
++        let path: String
++        var blocks: [AssistantBlock]
++        var added: Int
++        var removed: Int
++    }
++
++    private static func changedPath(_ block: AssistantBlock) -> String? {
++        guard case .success = block.toolStatus else { return nil }
++        switch block.kind {
++        case .fileEditTool(let p), .fileWriteTool(let p): return p.isEmpty ? nil : p
++        default: return nil
++        }
++    }
++
++    /// Cheap check for the snapshot (no argument parsing).
++    static func hasChanges(_ blocks: [AssistantBlock]) -> Bool {
++        blocks.contains { changedPath($0) != nil }
++    }
++
++    /// Whether `message` shows the diff summary at its end.
++    static func showsSummary(_ message: ChatMessage, isActive: Bool) -> Bool {
++        ToolCallStyle.current == .claude && !isActive && hasChanges(message.blocks)
++    }
++
++    static func changes(_ blocks: [AssistantBlock]) -> [FileChange] {
++        var order: [String] = []
++        var byPath: [String: FileChange] = [:]
++        for block in blocks {
++            guard let path = changedPath(block) else { continue }
++            let counts = EditDiffStats.counts(block)
++            if var change = byPath[path] {
++                change.blocks.append(block)
++                change.added += counts.added
++                change.removed += counts.removed
++                byPath[path] = change
++            } else {
++                order.append(path)
++                byPath[path] = FileChange(path: path, blocks: [block], added: counts.added, removed: counts.removed)
++            }
++        }
++        return order.compactMap { byPath[$0] }
++    }
++
++    /// Numbered diff lines for one change call. Main actor: reads the file
++    /// through the detail sheet's helper.
++    @MainActor
++    static func lines(_ block: AssistantBlock) -> [NumberedDiffLine] {
++        let args = EditDiffStats.args(block)
++        switch block.kind {
++        case .fileEditTool(let path):
++            return NumberedDiffLine.build(old: args?["old_string"] as? String ?? "",
++                                          new: args?["new_string"] as? String ?? "",
++                                          fileText: ClaudeToolDetailSheet.readFile(path))
++        case .fileWriteTool:
++            let written = block.streamingFileContent ?? (args?["content"] as? String) ?? ""
++            return NumberedDiffLine.build(old: "", new: written, fileText: nil, startLine: 1)
++        default:
++            return []
++        }
++    }
++}
++
++/// "Diff  +138 -116" — the reply's file changes in one chip.
++struct TurnDiffChip: View {
++    let changes: [TurnDiff.FileChange]
++
++    var body: some View {
++        let added = changes.reduce(0) { $0 + $1.added }
++        let removed = changes.reduce(0) { $0 + $1.removed }
++        Button {
++            let snapshot = changes
++            TopSheetPresenter.present { close in
++                TurnDiffSheet(changes: snapshot, onClose: close)
++            }
++        } label: {
++            HStack(spacing: 8) {
++                Text(AppLocalized("Diff"))
++                    .foregroundColor(ChatColors.primaryText)
++                Text(verbatim: "+\(added)")
++                    .foregroundColor(.green)
++                Text(verbatim: "-\(removed)")
++                    .foregroundColor(.red)
++            }
++            .font(.system(size: 14, weight: .medium))
++            .padding(.horizontal, 14)
++            .padding(.vertical, 8)
++            .background(Capsule().fill(Color(UIColor.systemBackground)))
++            .overlay(Capsule().stroke(Color(UIColor.separator).opacity(0.5), lineWidth: 0.5))
++            .contentShape(Capsule())
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel(AppLocalized("Diff"))
++    }
++}
++
++/// Every file a reply changed, each with its numbered diffs.
++struct TurnDiffSheet: View {
++    let changes: [TurnDiff.FileChange]
++    let onClose: () -> Void
++
++    var body: some View {
++        let added = changes.reduce(0) { $0 + $1.added }
++        let removed = changes.reduce(0) { $0 + $1.removed }
++        VStack(spacing: 0) {
++            HStack(spacing: 12) {
++                Button(action: onClose) {
++                    Image(systemName: CompatSymbol.resolve("xmark"))
++                        .font(.system(size: 16, weight: .medium))
++                        .foregroundColor(.primary)
++                        .frame(width: 40, height: 40)
++                        .background(Circle().fill(Color(UIColor.secondarySystemBackground)))
++                }
++                .buttonStyle(.plain)
++                .accessibilityLabel(AppLocalized("Close"))
++                VStack(alignment: .leading, spacing: 2) {
++                    Text(AppLocalized("Diff"))
++                        .font(.system(size: 17, weight: .semibold))
++                    HStack(spacing: 6) {
++                        Text(AppLocalized("\(changes.count) files"))
++                            .foregroundColor(.secondary)
++                        Text(verbatim: "+\(added)").foregroundColor(.green)
++                        Text(verbatim: "-\(removed)").foregroundColor(.red)
++                    }
++                    .font(.system(size: 13))
++                }
++                Spacer(minLength: 0)
++            }
++            .padding(.horizontal, 16)
++            .padding(.top, 16)
++            .padding(.bottom, 8)
++
++            ScrollView {
++                VStack(alignment: .leading, spacing: 18) {
++                    ForEach(changes) { change in
++                        VStack(alignment: .leading, spacing: 8) {
++                            HStack(spacing: 6) {
++                                Text(verbatim: (change.path as NSString).lastPathComponent)
++                                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
++                                    .foregroundColor(.primary)
++                                    .lineLimit(1)
++                                Text(verbatim: (change.path as NSString).deletingLastPathComponent)
++                                    .font(.system(size: 12, design: .monospaced))
++                                    .foregroundColor(.secondary)
++                                    .lineLimit(1)
++                                    .truncationMode(.head)
++                                Spacer(minLength: 4)
++                                Text(verbatim: "+\(change.added)").foregroundColor(.green)
++                                Text(verbatim: "-\(change.removed)").foregroundColor(.red)
++                            }
++                            .font(.system(size: 13, weight: .medium))
++                            ForEach(change.blocks, id: \.id) { block in
++                                let lines = TurnDiff.lines(block)
++                                if !lines.isEmpty {
++                                    NumberedDiffCard(lines: lines)
++                                }
++                            }
++                        }
++                    }
++                }
++                .padding(.horizontal, 16)
++                .padding(.vertical, 8)
++            }
++        }
++        .background(Color(UIColor.systemBackground).edgesIgnoringSafeArea(.all))
 +    }
 +}
 diff --git a/src/ios/Views/Chat/UsageStatsView.swift b/src/ios/Views/Chat/UsageStatsView.swift

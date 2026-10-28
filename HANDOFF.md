@@ -83,7 +83,16 @@
 5. 深度思考全屏按钮（`ThinkingSheetButton`）点了没反应：列表单元格里的 SwiftUI `.sheet` 不可靠，改为 UIKit 从最上层控制器 present（iOS 15+ 半屏/全屏 detent）。
 4. 流式输出（外观 → 流式输出：分批/逐字平滑，key `chat.smoothStreaming`，默认分批）：`SmoothTextDrip` + `startTextDrip`（SSEStream）每 45ms 揭示积压的 16%，3000 字以上回到原节流；只增不减（不会覆盖最终 flush）；正常结束时等待揭示追平。
 - 用户的用户发来的崩溃（.ips）是原版 Minis 1.14（com.aztut.app），不是本项目（com.openminis.app，1.7）：启动时恢复的工具调用在主线程做 String.contains 超 10 秒被看门狗杀掉。
-- 重新生成 patch：最新提交 wip17，`git diff --binary HEAD~18 HEAD`。
+- 重新生成 patch：（见下方最新说明）。
+
+## 第 50 次编译包含
+1. 本轮差异（`TurnDiff` / `TurnDiffChip` / `TurnDiffSheet`，ToolLiveSheet.swift 末尾）：Claude 工具调用风格下，回复结束（非活动）且有成功的 file_edit/file_write 时，页脚显示「差异 +N -M」；点开用 `TopSheetPresenter`（UIKit 半屏）列出各文件和 `NumberedDiffCard`。Snapshot 的 needsFooter 增加该条件，FooterHeightShape 增加 showsTurnDiff/showsHiddenThinking。
+2. `DeepThinkingSpinner`（紫色四角星旋转闪烁 + 两个光点）用于 Claude 思考标题；思考样式「不显示」时页脚显示同一动画（`FooterExtras.showsHiddenThinking`：最后一个块是 thinking 且活动中）。
+3. 后台任务行：最后一条回复的页脚，在不显示思考指示时若 `BackgroundToolRegistry.count + 运行中的 delegate 块 > 0` 显示蓝色「N 个正在运行的任务」；页脚每秒轮询，数量变化时发 `.messageListNeedsResnapshot` 重新测量。
+4. Claude 风格的子代理：`ClaudeAgentRow`（两行：Agent 标题 / ⎿ 状态，保留停止按钮）、`ClaudeAgentControlRow`（单行），`AgentCallbackCellView` Claude 风格去卡片（高度不变 56）。
+5. 工具预览小窗被状态条盖住：FloatingToolBar 的 ZStack 里状态条 `.zIndex(0)`、缩略图 `.zIndex(1)`。
+- `TopSheetPresenter`（AssistantBlockView.swift）：从最上层控制器 present SwiftUI 视图，iOS 15+ 半屏/全屏；ThinkingSheetButton 也用它。
+- 重新生成 patch：最新提交 wip18，`git diff --binary HEAD~19 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
