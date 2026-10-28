@@ -713999,7 +713999,7 @@ index 2987a30..46130be 100644
                      .disabled(isAuthenticating)
                  }
 diff --git a/src/ios/Views/Settings/AppearanceSettingsView.swift b/src/ios/Views/Settings/AppearanceSettingsView.swift
-index 632ef69..635c73c 100644
+index 632ef69..89cb96b 100644
 --- a/src/ios/Views/Settings/AppearanceSettingsView.swift
 +++ b/src/ios/Views/Settings/AppearanceSettingsView.swift
 @@ -84,7 +84,7 @@ private struct FontScaleRow: View {
@@ -714046,7 +714046,7 @@ index 632ef69..635c73c 100644
 +                    Text(AppLocalized("In the Message")).tag(ThinkingExpandStyle.inline.rawValue)
 +                }
 +                .onChange(of: thinkingExpandStyle) { _ in
-+                    NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++                    AppearanceStyleRefresh.post()
 +                }
              } header: {
                  Text("Deep Thinking")
@@ -714065,7 +714065,7 @@ index 632ef69..635c73c 100644
 +                    Text(AppLocalized("Claude")).tag(ToolCallStyle.claude.rawValue)
 +                }
 +                .onChange(of: toolCallStyle) { _ in
-+                    NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++                    AppearanceStyleRefresh.post()
 +                }
 +                // [T-claude-thinking-indicator]
 +                Picker(AppLocalized("Thinking Indicator"), selection: $thinkingIndicatorStyle) {
@@ -714073,7 +714073,7 @@ index 632ef69..635c73c 100644
 +                    Text(AppLocalized("Claude")).tag(ThinkingIndicatorStyle.claude.rawValue)
 +                }
 +                .onChange(of: thinkingIndicatorStyle) { _ in
-+                    NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++                    AppearanceStyleRefresh.post()
 +                }
 +                // [T-claude-tool-detail]
 +                Picker(AppLocalized("Tool Detail Page"), selection: $toolDetailStyle) {
@@ -714088,7 +714088,7 @@ index 632ef69..635c73c 100644
 +                    Toggle(AppLocalized("Fold Consecutive Tool Calls"), isOn: $foldConsecutiveTools)
 +                        .onChange(of: foldConsecutiveTools) { _ in
 +                            // Re-lay out an open chat (iPad split view) right away.
-+                            NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++                            AppearanceStyleRefresh.post()
 +                        }
 +                }
              } header: {
@@ -714164,6 +714164,22 @@ index 632ef69..635c73c 100644
          .navigationTitle("Appearance")
          .navigationBarTitleDisplayMode(.inline)
          .background(InteractivePopGestureDisabler())
+@@ -559,3 +606,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
+         }
+     }
+ }
++
++
++/// [T-claude-tool-style] Apply a style switch to an open chat at once. A plain
++/// re-snapshot only redraws rows whose content changed, so rows already on
++/// screen kept the old style until the chat was reopened. The attachment-size
++/// notification makes the list reconfigure and re-measure every row.
++enum AppearanceStyleRefresh {
++    static func post() {
++        NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++        NotificationCenter.default.post(name: .minisAttachmentSizeChanged, object: "appearance-style")
++    }
++}
 diff --git a/src/ios/Views/Settings/BackupAndRestoreView.swift b/src/ios/Views/Settings/BackupAndRestoreView.swift
 index 6f8f1fc..29cc727 100644
 --- a/src/ios/Views/Settings/BackupAndRestoreView.swift

@@ -8,3 +8,4 @@
 
 - Claude 工具调用风格下，文件修改单独显示为「已编辑 文件名 +N -M」 / In the Claude tool-call style, file changes appear as their own "Edited file +N -M" row
 - Claude 工具详情页显示带行号的差异视图：新增行绿色、删除行红色，并显示前后几行上下文 / The Claude tool detail shows a numbered diff: added lines in green, removed lines in red, with surrounding context
+- 外观页切换样式后，已打开的对话立即刷新 / Appearance style switches now apply to open chats immediately
