@@ -113,7 +113,8 @@
 - 编译修复：`LongToolMode.explicitBackgroundThreshold` 参数要写全 `AIChatViewModel.StreamResult.ToolEntry`（StreamResult 是嵌套类型）。
 11. 模型胶囊跑马灯：`MarqueeText`（AIChatView+ComposerControls.swift 末尾）。隐藏的截断 Text 决定宽度，overlay 里 fixedSize 文字按 28pt/s 左移，滚两遍：停 1.4s → 滚动 → 停 1s → 淡出 → 回到开头渐显；两侧 10pt 渐隐遮罩。由 compatTask(id: 文本+宽度) 驱动，换模型重新开始。
 12. 连续写入/编辑合并（`ToolFoldPlanner.editFoldedRuns`）：Claude 风格下 2+ 连续 file_write/file_edit（容忍中间空文本）折成独立编辑组（FoldedRun.isEditGroup），经 ToolFoldRun→BridgedToolGroupV3→ToolGroupRowView 渲染「已写入 N 个文件 · 已编辑 N 个文件」+ 铅笔图标,点开走原 group sheet;单个仍是 ClaudeEditRow。编辑组与命令组互不合并(命令 planner 里 edit 仍是 barrier),按位置排序合并。
-- 重新生成 patch：最新提交 wip29，`git diff --binary HEAD~30 HEAD`。
+（上面第 12 条的独立编辑组已撤掉，改为：Claude 风格下编辑/写入并入普通折叠，`ToolFoldSummary` 按类别计数 + 蓝色增加/红色删除行数；读取用 eye 图标；系统提示加「Narrate as you work」。）
+- 重新生成 patch：最新提交 wip30，`git diff --binary HEAD~31 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
