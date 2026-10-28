@@ -310240,7 +310240,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..1470cbd 100644
+index 5a418c6..23769a4 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316360,7 +316360,7 @@ index 5a418c6..1470cbd 100644
            }
          }
        }
-@@ -4520,278139 +5181,292898 @@
+@@ -4520,278139 +5181,292932 @@
          }
        }
      },
@@ -638684,66 +638684,52 @@ index 5a418c6..1470cbd 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "CLI 输出异常（没有 JSON 结果）。请检查服务器的连接状况。"
--          }
--        },
--        "zh-Hant" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "CLI 輸出不如預期（沒有 JSON 結果）。請檢查伺服器的連線狀況。"
 +            "value" : "整合中"
++          }
++        }
++      }
++    },
++    "verb.considering" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Considering"
+           }
+         },
+-        "zh-Hant" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "CLI 輸出不如預期（沒有 JSON 結果）。請檢查伺服器的連線狀況。"
++            "value" : "斟酌中"
            }
          }
        }
      },
 -    "Unknown" : {
 -      "comment" : "Location permission status",
-+    "verb.considering" : {
++    "verb.reasoning" : {
 +      "extractionState" : "manual",
        "localizations" : {
 -        "de" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Unbekannt"
--          }
--        },
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Unknown"
-+            "value" : "Considering"
-           }
-         },
--        "es" : {
-+        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Desconocido"
-+            "value" : "斟酌中"
-           }
--        },
--        "fil" : {
-+        }
-+      }
-+    },
-+    "verb.reasoning" : {
-+      "extractionState" : "manual",
-+      "localizations" : {
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Hindi alam"
+-            "value" : "Unbekannt"
 +            "value" : "Reasoning"
            }
          },
--        "fr" : {
+-        "en" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Inconnu"
+-            "value" : "Unknown"
 +            "value" : "推理中"
            }
 -        },
--        "hr" : {
+-        "es" : {
 +        }
 +      }
 +    },
@@ -638753,19 +638739,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nepoznato"
+-            "value" : "Desconocido"
 +            "value" : "Musing"
            }
          },
--        "id" : {
+-        "fil" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tidak diketahui"
+-            "value" : "Hindi alam"
 +            "value" : "沉思中"
            }
 -        },
--        "ja" : {
+-        "fr" : {
 +        }
 +      }
 +    },
@@ -638775,19 +638761,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "不明"
+-            "value" : "Inconnu"
 +            "value" : "Brewing"
            }
          },
--        "ko" : {
+-        "hr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없음"
+-            "value" : "Nepoznato"
 +            "value" : "酝酿中"
            }
 -        },
--        "ms" : {
+-        "id" : {
 +        }
 +      }
 +    },
@@ -638801,15 +638787,15 @@ index 5a418c6..1470cbd 100644
 +            "value" : "Mulling"
            }
          },
--        "pl" : {
+-        "ja" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznane"
+-            "value" : "不明"
 +            "value" : "推敲中"
            }
 -        },
--        "pt-BR" : {
+-        "ko" : {
 +        }
 +      }
 +    },
@@ -638819,19 +638805,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Desconhecido"
+-            "value" : "알 수 없음"
 +            "value" : "Percolating"
            }
          },
--        "ro" : {
+-        "ms" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Necunoscut"
+-            "value" : "Tidak diketahui"
 +            "value" : "构思中"
            }
 -        },
--        "ru" : {
+-        "pl" : {
 +        }
 +      }
 +    },
@@ -638841,19 +638827,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестно"
+-            "value" : "Nieznane"
 +            "value" : "Still working"
            }
          },
--        "th" : {
+-        "pt-BR" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ไม่ทราบ"
+-            "value" : "Desconhecido"
 +            "value" : "仍在处理"
            }
 -        },
--        "tr" : {
+-        "ro" : {
 +        }
 +      }
 +    },
@@ -638863,47 +638849,41 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Bilinmiyor"
+-            "value" : "Necunoscut"
 +            "value" : "Long-Running Tools"
            }
          },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "未知"
--          }
--        },
--        "zh-Hant" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "未知"
-+            "value" : "耗时工具"
-           }
-         }
-       }
-     },
--    "Unknown error" : {
--      "extractionState" : "stale",
-+    "Run in Background" : {
-+      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
-+        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Unbekannter Fehler"
-+            "value" : "Run in Background"
-           }
-         },
--        "en" : {
+-        "ru" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Unknown error"
+-            "value" : "Неизвестно"
++            "value" : "耗时工具"
+           }
+-        },
+-        "th" : {
++        }
++      }
++    },
++    "Run in Background" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "ไม่ทราบ"
++            "value" : "Run in Background"
+           }
+         },
+-        "tr" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bilinmiyor"
 +            "value" : "转入后台"
            }
 -        },
--        "es" : {
+-        "zh-Hans" : {
 +        }
 +      }
 +    },
@@ -638913,41 +638893,42 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Error desconocido"
+-            "value" : "未知"
 +            "value" : "Move to Background After"
            }
          },
--        "fil" : {
+-        "zh-Hant" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Hindi alam na error"
+-            "value" : "未知"
 +            "value" : "转入后台时间"
            }
--        },
--        "fr" : {
-+        }
-+      }
-+    },
+         }
+       }
+     },
+-    "Unknown error" : {
+-      "extractionState" : "stale",
 +    "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own." : {
 +      "extractionState" : "manual",
-+      "localizations" : {
+       "localizations" : {
+-        "de" : {
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Erreur inconnue"
+-            "value" : "Unbekannter Fehler"
 +            "value" : "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own."
            }
          },
--        "hr" : {
+-        "en" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nepoznata pogreška"
+-            "value" : "Unknown error"
 +            "value" : "命令运行超过这个时间后会转入后台继续运行，本轮回复先结束；命令完成后输出会自动发给 AI，AI 接着工作。"
            }
 -        },
--        "id" : {
+-        "es" : {
 +        }
 +      }
 +    },
@@ -638957,19 +638938,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Kesalahan tidak diketahui"
+-            "value" : "Error desconocido"
 +            "value" : "The reply waits until every command has finished."
            }
          },
--        "ja" : {
+-        "fil" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "不明なエラー"
+-            "value" : "Hindi alam na error"
 +            "value" : "回复会一直等到所有命令运行完成。"
            }
 -        },
--        "ko" : {
+-        "fr" : {
 +        }
 +      }
 +    },
@@ -638979,19 +638960,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없는 오류"
+-            "value" : "Erreur inconnue"
 +            "value" : "Read aloud is paused while the microphone is recording."
            }
          },
--        "ms" : {
+-        "hr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ralat tidak diketahui"
+-            "value" : "Nepoznata pogreška"
 +            "value" : "麦克风正在录音，暂时无法朗读。"
            }
 -        },
--        "pl" : {
+-        "id" : {
 +        }
 +      }
 +    },
@@ -639001,19 +638982,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznany błąd"
+-            "value" : "Kesalahan tidak diketahui"
 +            "value" : "Editing"
            }
          },
--        "pt-BR" : {
+-        "ja" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Erro desconhecido"
+-            "value" : "不明なエラー"
 +            "value" : "正在编辑"
            }
 -        },
--        "ro" : {
+-        "ko" : {
 +        }
 +      }
 +    },
@@ -639023,19 +639004,19 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Eroare necunoscută"
+-            "value" : "알 수 없는 오류"
 +            "value" : "Loaded skill"
            }
          },
--        "ru" : {
+-        "ms" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестная ошибка"
+-            "value" : "Ralat tidak diketahui"
 +            "value" : "已加载技能"
            }
 -        },
--        "th" : {
+-        "pl" : {
 +        }
 +      }
 +    },
@@ -639045,8 +639026,52 @@ index 5a418c6..1470cbd 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ข้อผิดพลาดที่ไม่ทราบ"
+-            "value" : "Nieznany błąd"
 +            "value" : "Used MCP"
+           }
+         },
+-        "pt-BR" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Erro desconhecido"
++            "value" : "已调用 MCP"
+           }
+-        },
+-        "ro" : {
++        }
++      }
++    },
++    "Plain Thinking Style" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Eroare necunoscută"
++            "value" : "Plain Thinking Style"
+           }
+         },
+-        "ru" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Неизвестная ошибка"
++            "value" : "简洁思考样式"
+           }
+-        },
+-        "th" : {
++        }
++      }
++    },
++    "Plain Thinking Style removes the blue box around thinking blocks." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "ข้อผิดพลาดที่ไม่ทราบ"
++            "value" : "Plain Thinking Style removes the blue box around thinking blocks."
            }
          },
 -        "tr" : {
@@ -639054,7 +639079,7 @@ index 5a418c6..1470cbd 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Bilinmeyen hata"
-+            "value" : "已调用 MCP"
++            "value" : "「简洁思考样式」会去掉深度思考的蓝色框。"
            }
 -        },
 -        "zh-Hans" : {
@@ -641506,61 +641531,67 @@ index 5a418c6..1470cbd 100644
 -    "Update from URL" : {
 +    "Waited %lld s" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
+       "localizations" : {
+-        "de" : {
 +        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Von URL aktualisieren"
 +            "value" : "Waited %lld s"
-+          }
-+        },
+           }
+         },
+-        "en" : {
 +        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Update from URL"
 +            "value" : "间隔 %lld 秒"
-+          }
-+        },
+           }
+         },
+-        "es" : {
 +        "zh-Hant" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Actualizar desde URL"
 +            "value" : "間隔 %lld 秒"
-+          }
+           }
+-        },
+-        "fil" : {
 +        }
 +      }
 +    },
 +    "Waiting" : {
-       "localizations" : {
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Von URL aktualisieren"
-+            "value" : "Wartet"
-           }
-         },
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Update from URL"
-+            "value" : "Waiting"
-           }
-         },
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Actualizar desde URL"
-+            "value" : "Esperando"
-           }
-         },
-         "fil" : {
++      "localizations" : {
++        "de" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "I-update mula sa URL"
-+            "value" : "Naghihintay"
++            "value" : "Wartet"
            }
          },
-         "fr" : {
+-        "fr" : {
++        "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Mettre à jour depuis l'URL"
++            "value" : "Waiting"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Esperando"
++          }
++        },
++        "fil" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Naghihintay"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "En attente"
            }
          },
@@ -642230,7 +642261,7 @@ index 5a418c6..1470cbd 100644
      },
 -    "Upload verification failed: the server has %lld bytes but the backup is %lld bytes." : {
 +    "Waiting on sockets and pipes in Python: subprocess, selectors and asyncio." : {
-+      "extractionState" : "manual",
+       "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -642253,7 +642284,7 @@ index 5a418c6..1470cbd 100644
 +      }
 +    },
 +    "Waiting — iCloud rate limit until %@" : {
-       "extractionState" : "manual",
++      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -647807,27 +647838,25 @@ index 5a418c6..1470cbd 100644
              "state" : "translated",
 -            "value" : "Video"
 +            "value" : "Datei schreiben"
-           }
-         },
--        "es" : {
++          }
++        },
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "video"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Write File"
            }
          },
--        "fil" : {
-+        "es" : {
+         "es" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "video"
 +            "value" : "Escribir archivo"
-+          }
-+        },
-+        "fil" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "fil" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "video"
 +            "value" : "Isulat ang file"
            }
          },
@@ -653793,61 +653822,59 @@ index 5a418c6..1470cbd 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Apabila aktif, blok berfikir baharu terbuka automatik semasa model menaakul dan tertutup apabila selesai. Apabila dimatikan, blok berfikir kekal tertutup — ketik salah satu untuk membacanya."
+-          }
+-        },
+-        "pl" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Gdy włączone, nowy blok myślenia rozwija się automatycznie w trakcie rozumowania modelu i zwija po zakończeniu. Gdy wyłączone, bloki myślenia pozostają zwinięte — dotknij, aby je przeczytać."
+-          }
+-        },
+-        "pt-BR" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Quando ligado, um novo bloco de raciocínio se expande sozinho enquanto o modelo raciocina e se recolhe ao terminar. Quando desligado, os blocos de raciocínio ficam recolhidos — toque para ler."
+-          }
+-        },
+-        "ro" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Când este activat, un bloc nou de gândire se extinde automat cât timp modelul raționează și se restrânge la final. Când este dezactivat, blocurile de gândire rămân restrânse — atinge-le pentru a le citi."
+-          }
+-        },
+-        "ru" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Если включено, новый блок размышлений автоматически разворачивается, пока модель рассуждает, и сворачивается по завершении. Если выключено, блоки размышлений остаются свёрнутыми — нажмите, чтобы прочитать."
 +            "value" : "from response"
            }
          },
--        "pl" : {
+-        "th" : {
 +        "hr" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Gdy włączone, nowy blok myślenia rozwija się automatycznie w trakcie rozumowania modelu i zwija po zakończeniu. Gdy wyłączone, bloki myślenia pozostają zwinięte — dotknij, aby je przeczytać."
+-            "value" : "เมื่อเปิด บล็อกการคิดใหม่จะขยายอัตโนมัติขณะที่โมเดลกำลังให้เหตุผล และยุบลงเมื่อเสร็จ เมื่อปิด บล็อกการคิดจะยุบอยู่ — แตะเพื่ออ่าน"
 +            "value" : "iz odgovora"
            }
          },
--        "pt-BR" : {
+-        "tr" : {
 +        "ja" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Quando ligado, um novo bloco de raciocínio se expande sozinho enquanto o modelo raciocina e se recolhe ao terminar. Quando desligado, os blocos de raciocínio ficam recolhidos — toque para ler."
+-            "value" : "Açıkken, model akıl yürütürken yeni düşünme bloğu kendiliğinden genişler ve bittiğinde daralır. Kapalıyken düşünme blokları daralmış kalır — okumak için dokunun."
 +            "value" : "レスポンスより"
            }
          },
--        "ro" : {
-+        "zh-Hans" : {
+         "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Când este activat, un bloc nou de gândire se extinde automat cât timp modelul raționează și se restrânge la final. Când este dezactivat, blocurile de gândire rămân restrânse — atinge-le pentru a le citi."
+-            "value" : "开启后，模型推理时新的思考块会自动展开，完成后自动折叠。关闭后，思考块保持折叠——点击即可阅读。"
 +            "value" : "来自响应"
            }
          },
--        "ru" : {
-+        "zh-Hant" : {
+         "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Если включено, новый блок размышлений автоматически разворачивается, пока модель рассуждает, и сворачивается по завершении. Если выключено, блоки размышлений остаются свёрнутыми — нажмите, чтобы прочитать."
--          }
--        },
--        "th" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "เมื่อเปิด บล็อกการคิดใหม่จะขยายอัตโนมัติขณะที่โมเดลกำลังให้เหตุผล และยุบลงเมื่อเสร็จ เมื่อปิด บล็อกการคิดจะยุบอยู่ — แตะเพื่ออ่าน"
--          }
--        },
--        "tr" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Açıkken, model akıl yürütürken yeni düşünme bloğu kendiliğinden genişler ve bittiğinde daralır. Kapalıyken düşünme blokları daralmış kalır — okumak için dokunun."
--          }
--        },
--        "zh-Hans" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "开启后，模型推理时新的思考块会自动展开，完成后自动折叠。关闭后，思考块保持折叠——点击即可阅读。"
--          }
--        },
--        "zh-Hant" : {
--          "stringUnit" : {
--            "state" : "translated",
 -            "value" : "開啟後，模型推理時新的思考區塊會自動展開，完成後自動摺疊。關閉後，思考區塊保持摺疊——點一下即可閱讀。"
 +            "value" : "來自回應"
            }
@@ -656715,41 +656742,38 @@ index 5a418c6..1470cbd 100644
              "state" : "translated",
 -            "value" : "Ja"
 +            "value" : "model-id"
++          }
++        },
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "model-id"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "model-id"
            }
          },
--        "fil" : {
-+        "en" : {
+         "fil" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Oo"
 +            "value" : "model-id"
            }
          },
--        "fr" : {
-+        "es" : {
+         "fr" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Oui"
 +            "value" : "model-id"
            }
          },
--        "hr" : {
-+        "fil" : {
+         "hr" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Da"
-+            "value" : "model-id"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "model-id"
-+          }
-+        },
-+        "hr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
 +            "value" : "model-id"
            }
          },
@@ -659915,8 +659939,8 @@ index 5a418c6..1470cbd 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "niedostępne"
-+          }
-+        },
+           }
+         },
 +        "pt-BR" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659964,9 +659988,10 @@ index 5a418c6..1470cbd 100644
 +    "unknown group %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "查看日程"
 +            "value" : "unknown group %@"
 +          }
 +        },
@@ -659974,8 +659999,8 @@ index 5a418c6..1470cbd 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "未知分组 %@"
-           }
-         },
++          }
++        },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659987,10 +660012,9 @@ index 5a418c6..1470cbd 100644
 +    "unknown model %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "查看日程"
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "unknown model %@"
 +          }
 +        },
@@ -672891,18 +672915,51 @@ index 5e5cf88..0d9f5a9 100644
              throw VoiceProviderError.parseError("Non-HTTP response")
          }
 diff --git a/src/ios/Providers/Voice/VoiceProviderResolver.swift b/src/ios/Providers/Voice/VoiceProviderResolver.swift
-index f6ad01c..17d897c 100644
+index f6ad01c..2dc87d2 100644
 --- a/src/ios/Providers/Voice/VoiceProviderResolver.swift
 +++ b/src/ios/Providers/Voice/VoiceProviderResolver.swift
-@@ -248,7 +248,7 @@ final class SpeechCapsulePlacement: ObservableObject {
-     func setRectDebounced(_ key: String, _ rect: CGRect?) {
+@@ -237,6 +237,8 @@ final class SpeechCapsulePlacement: ObservableObject {
+     /// "keyboard", "scrollButtons", …). The capsule must not overlap any of them.
+     @Published private(set) var protectedRects: [String: CGRect] = [:]
+ 
++    static let keyboardDebounceMillis: Double = 40
++
+     /// Per-key debounce tasks for frame updates during keyboard animation.
+     private var debounceTasks: [String: Task<Void, Never>] = [:]
+ 
+@@ -245,10 +247,10 @@ final class SpeechCapsulePlacement: ObservableObject {
+     /// of stability. The longer window prevents interleaved inputBar/keyboard
+     /// updates from each resetting the other's debounce, which caused the
+     /// capsule to jitter during transitions.
+-    func setRectDebounced(_ key: String, _ rect: CGRect?) {
++    func setRectDebounced(_ key: String, _ rect: CGRect?, milliseconds: Double = 200) {
          debounceTasks[key]?.cancel()
          debounceTasks[key] = Task { @MainActor [weak self] in
 -            try? await Task.sleep(for: .milliseconds(200))
-+            try? await Task.compat14Sleep(milliseconds: 200)
++            try? await Task.compat14Sleep(milliseconds: milliseconds)
              guard !Task.isCancelled else { return }
              self?.setRect(key, rect)
          }
+@@ -340,14 +342,17 @@ final class SpeechCapsulePlacement: ObservableObject {
+                 // show/hide animation with intermediate frames (e.g. 318…874 then
+                 // 546…874). Applying each one made the capsule drift. Coalesce to the
+                 // last stable frame so avoidance only reacts to the settled keyboard.
+-                self?.setRectDebounced("keyboard", visible ? end : nil)
++                // [T-voice-capsule-fast-keyboard] The notifications carry the
++                // END frame, so a short window is enough to coalesce a burst;
++                // 200ms left the capsule trailing the keyboard.
++                self?.setRectDebounced("keyboard", visible ? end : nil, milliseconds: SpeechCapsulePlacement.keyboardDebounceMillis)
+             }
+         }
+         nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: onKB)
+         nc.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main, using: onKB)
+         nc.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+             VoiceLog.log("[capsule-kbd] willHide → clear")
+-            Task { @MainActor in self?.setRectDebounced("keyboard", nil) }
++            Task { @MainActor in self?.setRectDebounced("keyboard", nil, milliseconds: SpeechCapsulePlacement.keyboardDebounceMillis) }
+         }
+     }
+ }
 diff --git a/src/ios/Providers/Voice/VoiceProviderTemplate.swift b/src/ios/Providers/Voice/VoiceProviderTemplate.swift
 index ce55f67..81f3afa 100644
 --- a/src/ios/Providers/Voice/VoiceProviderTemplate.swift
@@ -688422,7 +688479,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..c3b5d1c 100644
+index 37adac1..2a2fa5b 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -689100,7 +689157,7 @@ index 37adac1..c3b5d1c 100644
 +            }
 +            .buttonStyle(.plain)
 +            .font(.system(size: 12, weight: .medium))
-+            .foregroundColor(.blue.opacity(0.7))
++            .foregroundColor(ThinkingPlainStyle.accent.opacity(0.7))
 +        }
 +        .padding(.horizontal, 12)
 +        .padding(.bottom, 10)
@@ -689129,38 +689186,44 @@ index 37adac1..c3b5d1c 100644
 +                    Image("ThinkingIcon")
 +                        .resizable()
 +                        .frame(width: 14, height: 14)
-+                        .foregroundColor(.blue)
++                        .foregroundColor(ThinkingPlainStyle.accent)
 +                    Text(AppLocalized("Deep Thinking"))
 +                        .font(.system(size: 13, weight: .semibold))
-+                        .foregroundColor(.blue)
++                        .foregroundColor(ThinkingPlainStyle.accent)
 +                    if isStreaming {
 +                        ProgressView()
 +                            .compatControlSize(.mini)
-+                            .compatTint(.blue)
++                            .compatTint(ThinkingPlainStyle.accent)
 +                    }
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,11 +1326,16 @@ struct ThinkingBlockView: View {
+@@ -988,15 +1326,20 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
 -                            .foregroundStyle(.blue.opacity(0.6))
-+                            .foregroundColor(.blue.opacity(0.6))
-+                    }
++                            .foregroundColor(ThinkingPlainStyle.accent.opacity(0.6))
+                     }
+-                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
 +                    if ThinkingExpandStyle.current == .inline {
 +                        ThinkingExpandButton(block: block)
 +                    } else {
 +                        ThinkingSheetButton(text: { fullThinkingText })
-                     }
--                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
++                    }
 +                    Image(systemName: CompatSymbol.resolve(isExpanded.wrappedValue ? "chevron.up" : "chevron.down"))
                          .font(.system(size: 11, weight: .medium))
 -                        .foregroundStyle(.blue.opacity(0.5))
-+                        .foregroundColor(.blue.opacity(0.5))
++                        .foregroundColor(ThinkingPlainStyle.accent.opacity(0.5))
                  }
              }
-             .padding(.horizontal, 12)
+-            .padding(.horizontal, 12)
+-            .padding(.vertical, 10)
++            .padding(.horizontal, ThinkingPlainStyle.isOn ? 2 : 12)
++            .padding(.vertical, ThinkingPlainStyle.isOn ? 6 : 10)
+             .contentShape(Rectangle())
+             .onTapGesture {
+                 // Mark before flipping so any concurrent stream-end collapse
 @@ -1009,13 +1352,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
@@ -689217,16 +689280,23 @@ index 37adac1..c3b5d1c 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1170,7 +1519,7 @@ struct ThinkingBlockView: View {
-             RoundedRectangle(cornerRadius: 12)
-                 .stroke(Color.blue.opacity(0.15), lineWidth: 0.5)
-         )
+@@ -1164,13 +1513,8 @@ struct ThinkingBlockView: View {
+         .onDisappear {
+             ThinkingHitchMonitor.shared.stop(owner: block.id)
+         }
+-        .background(Color.blue.opacity(0.06))
+-        .clipShape(RoundedRectangle(cornerRadius: 12))
+-        .overlay(
+-            RoundedRectangle(cornerRadius: 12)
+-                .stroke(Color.blue.opacity(0.15), lineWidth: 0.5)
+-        )
 -        .task(id: block.id) {
++        .modifier(ThinkingBlockChrome(plain: ThinkingPlainStyle.isOn))
 +        .compatTask(id: block.id) {
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1565,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1560,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -689238,7 +689308,7 @@ index 37adac1..c3b5d1c 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1652,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1647,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -689247,7 +689317,7 @@ index 37adac1..c3b5d1c 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1664,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1659,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -689267,7 +689337,7 @@ index 37adac1..c3b5d1c 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1689,154 @@ struct TypingIndicator: View {
+@@ -1335,6 +1684,210 @@ struct TypingIndicator: View {
      }
  }
  
@@ -689317,27 +689387,81 @@ index 37adac1..c3b5d1c 100644
 +    var size: CGFloat = 16
 +    var color: Color = ClaudeSpinner.orange
 +    static let orange = Color(red: 0.85, green: 0.47, blue: 0.34)
-+    @State private var turning = false
++    @State private var phase: CGFloat = 0
 +
 +    var body: some View {
-+        ZStack {
-+            ForEach(0..<3, id: \.self) { i in
-+                Circle()
-+                    .fill(color)
-+                    .frame(width: size * 0.3, height: size * 0.3)
-+                    .offset(y: -size * 0.3)
-+                    .rotationEffect(.degrees(Double(i) * 120))
-+                    .opacity(turning ? (i == 0 ? 1 : 0.55) : (i == 0 ? 0.55 : 1))
++        // [T-claude-spinner-wave] Three dots in a travelling wave: each one
++        // hops, swells and settles a beat after the one before it, then the
++        // row rests for half a cycle. The phase drives one animatable Shape,
++        // so it runs at display rate on iOS 14 too (no TimelineView).
++        SpinnerWaveShape(phase: phase)
++            .fill(color)
++            .frame(width: size * 1.35, height: size)
++            .onAppear {
++                phase = 0
++                withAnimation(.linear(duration: 1.05).repeatForever(autoreverses: false)) {
++                    phase = 1
++                }
 +            }
++            .accessibilityHidden(true)
++    }
++}
++
++/// Three dots; dot i is at wave position `phase - i * lag`. On the positive
++/// half of the sine it lifts and grows (eased), on the negative half it rests.
++private struct SpinnerWaveShape: Shape {
++    var phase: CGFloat
++    static let lag: CGFloat = 0.14
++
++    var animatableData: CGFloat {
++        get { phase }
++        set { phase = newValue }
++    }
++
++    func path(in rect: CGRect) -> Path {
++        var path = Path()
++        let dot = rect.height * 0.3
++        let gap = (rect.width - dot * 3) / 2
++        for i in 0..<3 {
++            let wave = max(0, sin(2 * .pi * (phase - CGFloat(i) * Self.lag)))
++            let lift = wave * wave * (3 - 2 * wave)  // smoothstep: soft take-off and landing
++            let d = dot * (0.78 + 0.4 * lift)
++            let cx = dot / 2 + CGFloat(i) * (dot + gap)
++            let cy = rect.midY + rect.height * 0.16 - rect.height * 0.34 * lift
++            path.addEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
 +        }
-+        .frame(width: size, height: size)
-+        .rotationEffect(.degrees(turning ? 360 : 0))
-+        .onAppear {
-+            withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
-+                turning = true
++        return path
++    }
++}
++
++/// [T-claude-spinner-wave] A highlight that sweeps across the status verb,
++/// like Claude's shimmering "Thinking…".
++struct ClaudeShimmerText: View {
++    let text: String
++    var color: Color = ClaudeSpinner.orange
++    @State private var sweep = false
++
++    var body: some View {
++        Text(verbatim: text)
++            .foregroundColor(color)
++            .overlay(
++                GeometryReader { g in
++                    LinearGradient(
++                        gradient: Gradient(colors: [Color.white.opacity(0), Color.white.opacity(0.65), Color.white.opacity(0)]),
++                        startPoint: .leading, endPoint: .trailing
++                    )
++                    .frame(width: max(24, g.size.width * 0.45))
++                    .offset(x: sweep ? g.size.width : -max(24, g.size.width * 0.45))
++                }
++                .mask(Text(verbatim: text))
++                .allowsHitTesting(false)
++            )
++            .onAppear {
++                sweep = false
++                withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: false)) {
++                    sweep = true
++                }
 +            }
-+        }
-+        .accessibilityHidden(true)
 +    }
 +}
 +
@@ -689362,8 +689486,7 @@ index 37adac1..c3b5d1c 100644
 +        HStack(spacing: 10) {
 +            ClaudeSpinner(size: 16)
 +            HStack(spacing: 4) {
-+                Text(verbatim: (elapsed >= 60 ? AppLocalized("verb.stillWorking") : Self.verbs[verbIndex % Self.verbs.count]) + "…")
-+                    .foregroundColor(ClaudeSpinner.orange)
++                ClaudeShimmerText(text: (elapsed >= 60 ? AppLocalized("verb.stillWorking") : Self.verbs[verbIndex % Self.verbs.count]) + "…")
 +                if elapsed >= 3 {
 +                    Text(verbatim: "· \(ToolGroupRowView.durationText(TimeInterval(elapsed)))")
 +                        .foregroundColor(ChatColors.tertiaryText)
@@ -689400,8 +689523,11 @@ index 37adac1..c3b5d1c 100644
 +            if isStreaming {
 +                ClaudeSpinner(size: 13)
 +                let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.start(blockId))))
-+                Text(verbatim: AppLocalized("verb.thinking") + "…" + (elapsed >= 1 ? " \(elapsed)s" : ""))
-+                    .foregroundColor(ClaudeSpinner.orange)
++                ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…")
++                if elapsed >= 1 {
++                    Text(verbatim: "\(elapsed)s")
++                        .foregroundColor(ClaudeSpinner.orange)
++                }
 +            } else if let d = WorkingClock.duration(blockId) {
 +                Text(AppLocalized("Thought for \(max(1, Int(d.rounded())))s"))
 +                    .foregroundColor(ChatColors.secondaryText)
@@ -689422,7 +689548,7 @@ index 37adac1..c3b5d1c 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +1845,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +1896,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -689431,7 +689557,7 @@ index 37adac1..c3b5d1c 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +1854,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +1905,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -689440,7 +689566,7 @@ index 37adac1..c3b5d1c 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +1869,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +1920,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -689456,7 +689582,7 @@ index 37adac1..c3b5d1c 100644
                  }
              }
          }
-@@ -1381,6 +1882,103 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +1933,133 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -689486,13 +689612,43 @@ index 37adac1..c3b5d1c 100644
 +                ? "arrow.down.right.and.arrow.up.left"
 +                : "arrow.up.left.and.arrow.down.right"))
 +                .font(.system(size: 10, weight: .semibold))
-+                .foregroundColor(.blue.opacity(0.55))
++                .foregroundColor(ThinkingPlainStyle.accent.opacity(0.55))
 +                .frame(width: 22, height: 22)
 +                .contentShape(Rectangle())
 +        }
 +        .buttonStyle(.plain)
 +        .accessibilityLabel(LKey("View full thinking"))
 +    }
++}
++
++/// The blue card around a thinking block; the plain style draws none.
++private struct ThinkingBlockChrome: ViewModifier {
++    let plain: Bool
++
++    @ViewBuilder
++    func body(content: Content) -> some View {
++        if plain {
++            content
++        } else {
++            content
++                .background(Color.blue.opacity(0.06))
++                .clipShape(RoundedRectangle(cornerRadius: 12))
++                .overlay(
++                    RoundedRectangle(cornerRadius: 12)
++                        .stroke(Color.blue.opacity(0.15), lineWidth: 0.5)
++                )
++        }
++    }
++}
++
++/// [T-thinking-plain] Settings → Appearance → Deep Thinking → "Plain Thinking
++/// Style": the thinking block without its blue box — gray header and text on
++/// the message background, like Claude. Off keeps the original blue card.
++enum ThinkingPlainStyle {
++    static let key = "chat.thinkingPlainStyle"
++    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
++    /// Header, count, chevron and button color.
++    static var accent: Color { isOn ? ChatColors.secondaryText : .blue }
 +}
 +
 +/// [T-thinking-inline-full] Where "view full thinking" opens (Settings →
@@ -689525,7 +689681,7 @@ index 37adac1..c3b5d1c 100644
 +        } label: {
 +            Image(systemName: CompatSymbol.resolve("arrow.up.left.and.arrow.down.right"))
 +                .font(.system(size: 10, weight: .semibold))
-+                .foregroundColor(.blue.opacity(0.55))
++                .foregroundColor(ThinkingPlainStyle.accent.opacity(0.55))
 +                .frame(width: 22, height: 22)
 +                .contentShape(Rectangle())
 +        }
@@ -689560,7 +689716,7 @@ index 37adac1..c3b5d1c 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +1992,204 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2073,204 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -694424,7 +694580,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..22da382 100644
+index e1b5472..5aeff94 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -695796,7 +695952,7 @@ index e1b5472..22da382 100644
          case nil:
              EmptyView()
          }
-@@ -3581,3 +3682,493 @@ struct ChildToolTarget: Identifiable {
+@@ -3581,3 +3682,496 @@ struct ChildToolTarget: Identifiable {
      let block: AssistantBlock
      var id: String { block.toolUseId ?? block.id.uuidString }
  }
@@ -695833,7 +695989,10 @@ index e1b5472..22da382 100644
 +                onTakeoverDone: onTakeoverDone
 +            )
 +        } else {
++            // Half height first, like the call list; drag up for full screen.
 +            ClaudeToolDetailSheet(block: data.block) { showComputer = true }
++                .compatDetents([.medium, .large])
++                .compatDragIndicator(.visible)
 +        }
 +    }
 +}
@@ -697460,19 +697619,64 @@ index 1a64ee7..e462cb2 100644
  }
  
 diff --git a/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift b/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
-index 199d8cf..07d1533 100644
+index 199d8cf..e7d4a04 100644
 --- a/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
 +++ b/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
-@@ -153,7 +153,7 @@ struct SpeechPlayerControl: View {
+@@ -108,7 +108,7 @@ struct SpeechPlayerControl: View {
+                         }
+                     )
+                     .offset(y: -avoidLift)
+-                    .animation(.easeInOut(duration: 0.2), value: avoidLift)
++                    .animation(.easeOut(duration: 0.25), value: avoidLift)
+                     // [GH#399] Never hidden: when cramped, recompute() pins it
+                     // at the top limit as the compact button instead.
+             }
+@@ -116,7 +116,25 @@ struct SpeechPlayerControl: View {
+         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+         .ignoresSafeArea(.keyboard)
+         .animation(.easeInOut(duration: 0.2), value: isActive)
+-        .onReceive(placement.$protectedRects) { _ in scheduleRecompute() }
++        .onReceive(placement.$protectedRects) { rects in
++            // [T-voice-capsule-fast-keyboard] The keyboard showing or hiding is
++            // deliberate, not the streaming oscillation the descent settle
++            // window guards against: follow it now, both ways. In a Task,
++            // because @Published delivers before the property is stored.
++            // The input bar's frame follows the keyboard a moment later (its
++            // own 200ms debounce), so it rides the same fast path for a short
++            // window after a keyboard change.
++            let keyboard = rects["keyboard"]
++            if keyboard != lastKeyboardRect {
++                lastKeyboardRect = keyboard
++                lastKeyboardChangeAt = Date()
++                Task { @MainActor in recompute(allowDescent: true) }
++            } else if Date().timeIntervalSince(lastKeyboardChangeAt) < 0.8 {
++                Task { @MainActor in recompute(allowDescent: true) }
++            } else {
++                scheduleRecompute()
++            }
++        }
+         // [GH#399] Turning read-replies on re-checks the position: a saved
+         // offset that is no longer usable is dropped and the capsule comes back
+         // at the resting corner, so re-enabling always brings it into view.
+@@ -137,6 +155,8 @@ struct SpeechPlayerControl: View {
+ 
+     @State private var capsuleSize: CGSize = CGSize(width: 44, height: 44)
+     @State private var recomputeTask: Task<Void, Never>?
++    @State private var lastKeyboardRect: CGRect?
++    @State private var lastKeyboardChangeAt: Date = .distantPast
+ 
+     /// Resting (un-lifted) capsule frame in WINDOW coordinates, computed from
+     /// UIScreen + UIKit safe-area insets — completely stable (no SwiftUI
+@@ -153,7 +173,7 @@ struct SpeechPlayerControl: View {
      private func scheduleRecompute() {
          recomputeTask?.cancel()
          recomputeTask = Task { @MainActor in
 -            try? await Task.sleep(for: .milliseconds(250))
-+            try? await Task.compat14Sleep(milliseconds: 250)
++            try? await Task.compat14Sleep(milliseconds: 120)
              guard !Task.isCancelled else { return }
              recompute()
          }
-@@ -211,7 +211,7 @@ struct SpeechPlayerControl: View {
+@@ -211,7 +231,7 @@ struct SpeechPlayerControl: View {
              } else if descentTask == nil {
                  VoiceLog.log("[capsule] descent \(Int(avoidLift)) → \(Int(newLift)) ARMED — applying after \(Self.descentSettleMillis)ms of stability")
                  descentTask = Task { @MainActor in
@@ -697481,7 +697685,7 @@ index 199d8cf..07d1533 100644
                      guard !Task.isCancelled else { return }
                      descentTask = nil
                      // Re-evaluate from a FRESH requiredLift at fire time — the
-@@ -287,7 +287,7 @@ struct SpeechPlayerControl: View {
+@@ -287,7 +307,7 @@ struct SpeechPlayerControl: View {
              DispatchQueue.main.asyncAfter(deadline: .now() + 3) { showFailureFlash = false }
          }
          .sheet(isPresented: $showModelSelector, onDismiss: { refreshModelLabel(); bumpIdle() }) {
@@ -697490,7 +697694,7 @@ index 199d8cf..07d1533 100644
                  UnifiedModelPicker(config: .voiceOutput())
              }
          }
-@@ -354,12 +354,12 @@ struct SpeechPlayerControl: View {
+@@ -354,12 +374,12 @@ struct SpeechPlayerControl: View {
  
      private static func safeAreaTopInset() -> CGFloat {
          UIApplication.shared.connectedScenes
@@ -697505,7 +697709,7 @@ index 199d8cf..07d1533 100644
              .first?.safeAreaInsets.bottom ?? 34
      }
  
-@@ -369,7 +369,7 @@ struct SpeechPlayerControl: View {
+@@ -369,7 +389,7 @@ struct SpeechPlayerControl: View {
      /// the visible window and the capsule floats mid-content.
      private static func windowBounds() -> CGRect {
          UIApplication.shared.connectedScenes
@@ -697514,7 +697718,7 @@ index 199d8cf..07d1533 100644
              .first?.bounds ?? UIScreen.main.bounds
      }
  
-@@ -439,7 +439,7 @@ struct SpeechPlayerControl: View {
+@@ -439,7 +459,7 @@ struct SpeechPlayerControl: View {
      private func scheduleReclamp() {
          reclampTask?.cancel()
          reclampTask = Task { @MainActor in
@@ -697523,7 +697727,7 @@ index 199d8cf..07d1533 100644
              guard !Task.isCancelled, !isDragging else { return }
              let clamped = clampedOffset(dragOffset)
              if abs(clamped.width - dragOffset.width) > 0.5 || abs(clamped.height - dragOffset.height) > 0.5 {
-@@ -467,11 +467,11 @@ struct SpeechPlayerControl: View {
+@@ -467,11 +487,11 @@ struct SpeechPlayerControl: View {
          // Muted → dimmed slashed speaker; otherwise active accent speaker.
          let tint: Color = showFailureFlash ? .red
              : (state.isMuted ? Color.secondary : Color.accentColor)
@@ -697538,7 +697742,7 @@ index 199d8cf..07d1533 100644
                  // Rotating 75° blue arc around the icon while synthesizing.
                  if voicePlayer.isSynthesizing && !state.isMuted && !showFailureFlash {
                      RotatingArc(diameter: ring)
-@@ -483,15 +483,15 @@ struct SpeechPlayerControl: View {
+@@ -483,15 +503,15 @@ struct SpeechPlayerControl: View {
      private var compactButton: some View {
          ZStack(alignment: .bottomTrailing) {
              // No shadow — a faint border instead, matching the scroll-to-bottom pill.
@@ -697557,7 +697761,7 @@ index 199d8cf..07d1533 100644
                      .padding(.horizontal, 4).padding(.vertical, 1)
                      .background(Capsule().fill(Color.accentColor))
                      .offset(x: 6, y: 4)
-@@ -527,21 +527,21 @@ struct SpeechPlayerControl: View {
+@@ -527,21 +547,21 @@ struct SpeechPlayerControl: View {
  
      private var volumeRow: some View {
          HStack(spacing: 8) {
@@ -697583,7 +697787,7 @@ index 199d8cf..07d1533 100644
                  .lineLimit(1)
                  // Large Dynamic Type shrinks the digits instead of truncating
                  // them inside the fixed-width row.
-@@ -552,7 +552,7 @@ struct SpeechPlayerControl: View {
+@@ -552,7 +572,7 @@ struct SpeechPlayerControl: View {
          .padding(.horizontal, 12)
          .padding(.vertical, 6)
          .frame(width: Self.volumeRowWidth)
@@ -697592,7 +697796,7 @@ index 199d8cf..07d1533 100644
          .overlay(Capsule().stroke(Color.gray.opacity(0.25), lineWidth: 0.5))
          .accessibilityElement(children: .contain)
      }
-@@ -573,16 +573,16 @@ struct SpeechPlayerControl: View {
+@@ -573,16 +593,16 @@ struct SpeechPlayerControl: View {
                  showModelSelector = true; bumpIdle()
              } label: {
                  HStack(spacing: 4) {
@@ -697614,7 +697818,7 @@ index 199d8cf..07d1533 100644
                  }
                  .frame(maxWidth: 130)
              }
-@@ -595,7 +595,7 @@ struct SpeechPlayerControl: View {
+@@ -595,7 +615,7 @@ struct SpeechPlayerControl: View {
                  Text(Self.speedLabel(state.speechSpeed))
                      .font(.caption2.weight(.bold))
                      .lineLimit(1)
@@ -697623,7 +697827,7 @@ index 199d8cf..07d1533 100644
                      // Fixed width sized for the widest label ("1.25×") so cycling
                      // through speeds doesn't change the chip width (→ no jitter).
                      .frame(width: 34)
-@@ -608,9 +608,9 @@ struct SpeechPlayerControl: View {
+@@ -608,9 +628,9 @@ struct SpeechPlayerControl: View {
              Button {
                  state.disable()
              } label: {
@@ -697635,7 +697839,7 @@ index 199d8cf..07d1533 100644
                      .frame(width: 24, height: 24)
              }
              .buttonStyle(.plain)
-@@ -618,7 +618,7 @@ struct SpeechPlayerControl: View {
+@@ -618,7 +638,7 @@ struct SpeechPlayerControl: View {
          .padding(.horizontal, 14)
          .padding(.vertical, 9)
          // No shadow — a faint border instead, matching the scroll-to-bottom pill.
@@ -697644,7 +697848,7 @@ index 199d8cf..07d1533 100644
          .overlay(Capsule().stroke(Color.gray.opacity(0.25), lineWidth: 0.5))
          // Drag to reposition. Highest priority so the outer tap-to-dismiss layer
          // doesn't steal it.
-@@ -663,7 +663,7 @@ private struct RotatingArc: View {
+@@ -663,7 +683,7 @@ private struct RotatingArc: View {
      private let period: Double = 0.9
  
      var body: some View {
@@ -697653,7 +697857,7 @@ index 199d8cf..07d1533 100644
              let t = context.date.timeIntervalSinceReferenceDate
              let angle = Angle(degrees: (t / period).truncatingRemainder(dividingBy: 1) * 360)
              Circle()
-@@ -771,3 +771,19 @@ enum SpeechCapsuleGeometry {
+@@ -771,3 +791,19 @@ enum SpeechCapsuleGeometry {
      }
  }
  // END SpeechCapsuleGeometry
@@ -714148,7 +714352,7 @@ index 2987a30..46130be 100644
                      .disabled(isAuthenticating)
                  }
 diff --git a/src/ios/Views/Settings/AppearanceSettingsView.swift b/src/ios/Views/Settings/AppearanceSettingsView.swift
-index 632ef69..89cb96b 100644
+index 632ef69..f855bff 100644
 --- a/src/ios/Views/Settings/AppearanceSettingsView.swift
 +++ b/src/ios/Views/Settings/AppearanceSettingsView.swift
 @@ -84,7 +84,7 @@ private struct FontScaleRow: View {
@@ -714169,7 +714373,7 @@ index 632ef69..89cb96b 100644
                  }
                  .buttonStyle(.plain)
              }
-@@ -221,6 +221,15 @@ struct AppearanceSettingsView: View {
+@@ -221,6 +221,16 @@ struct AppearanceSettingsView: View {
      @AppStorage("chat.autoExpandThinking") private var autoExpandThinking: Bool = true
      /// [T-fold-consecutive-tools] Mirrors `ToolFoldPlanner.settingsKey`.
      @AppStorage("chat.foldConsecutiveTools") private var foldConsecutiveTools: Bool = false
@@ -714182,10 +714386,11 @@ index 632ef69..89cb96b 100644
 +    @AppStorage(ComputerViewStyle.key) private var computerViewStyle: String = ComputerViewStyle.classic.rawValue
 +    /// [T-thinking-inline-full]
 +    @AppStorage(ThinkingExpandStyle.key) private var thinkingExpandStyle: String = ThinkingExpandStyle.sheet.rawValue
++    @AppStorage(ThinkingPlainStyle.key) private var thinkingPlainStyle = false
      @ObservedObject private var fontSettings = FontSettings.shared
  
      private let iconOptions: [AppIconOption] = [
-@@ -363,6 +372,14 @@ struct AppearanceSettingsView: View {
+@@ -363,24 +373,69 @@ struct AppearanceSettingsView: View {
              // always work either way.
              Section {
                  Toggle(AppLocalized("Expand Thinking While Streaming"), isOn: $autoExpandThinking)
@@ -714197,10 +714402,19 @@ index 632ef69..89cb96b 100644
 +                .onChange(of: thinkingExpandStyle) { _ in
 +                    AppearanceStyleRefresh.post()
 +                }
++                // [T-thinking-plain]
++                Toggle(AppLocalized("Plain Thinking Style"), isOn: $thinkingPlainStyle)
++                    .onChange(of: thinkingPlainStyle) { _ in
++                        AppearanceStyleRefresh.post()
++                    }
              } header: {
                  Text("Deep Thinking")
              } footer: {
-@@ -372,15 +389,45 @@ struct AppearanceSettingsView: View {
+                 Text("When on, a new thinking block expands automatically while the model is reasoning and collapses when it finishes. When off, thinking blocks stay collapsed — tap one to read it.")
++                    + Text(verbatim: " ")
++                    + Text("Plain Thinking Style removes the blue box around thinking blocks.")
+             }
+ 
              // [T-fold-consecutive-tools] Fold a run of 3+ tool calls that a
              // reply follows into one "Ran N tools" line.
              Section {
@@ -714252,7 +714466,7 @@ index 632ef69..89cb96b 100644
              }
  
              Section {
-@@ -400,7 +447,7 @@ struct AppearanceSettingsView: View {
+@@ -400,7 +455,7 @@ struct AppearanceSettingsView: View {
                      Button("Reset to Defaults") {
                          fontSettings.resetToDefaults()
                      }
@@ -714261,7 +714475,7 @@ index 632ef69..89cb96b 100644
                      .frame(maxWidth: .infinity, alignment: .center)
                  }
              } header: {
-@@ -439,15 +486,15 @@ struct AppearanceSettingsView: View {
+@@ -439,15 +494,15 @@ struct AppearanceSettingsView: View {
                                      // Wrap in LocalizedStringKey so the catalog lookup kicks
                                      // in — Text(String) would render them verbatim.
                                      Text(LocalizedStringKey(option.title))
@@ -714281,7 +714495,7 @@ index 632ef69..89cb96b 100644
                                          .font(.title3)
                                  }
                              }
-@@ -489,18 +536,17 @@ struct AppearanceSettingsView: View {
+@@ -489,18 +544,17 @@ struct AppearanceSettingsView: View {
                              if !lang.flag.isEmpty {
                                  Text(lang.flag).font(.title2)
                              } else {
@@ -714305,7 +714519,7 @@ index 632ef69..89cb96b 100644
                              }
                          }
                      }
-@@ -512,6 +558,7 @@ struct AppearanceSettingsView: View {
+@@ -512,6 +566,7 @@ struct AppearanceSettingsView: View {
              }
  
          }
@@ -714313,7 +714527,7 @@ index 632ef69..89cb96b 100644
          .navigationTitle("Appearance")
          .navigationBarTitleDisplayMode(.inline)
          .background(InteractivePopGestureDisabler())
-@@ -559,3 +606,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
+@@ -559,3 +614,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
          }
      }
  }

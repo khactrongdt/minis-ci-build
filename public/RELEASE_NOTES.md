@@ -8,7 +8,7 @@
 
 ## 更新内容 / What's new
 
-- Claude 工具调用风格下，文件修改单独显示为「已编辑 文件名 +N -M」 / In the Claude tool-call style, file changes appear as their own "Edited file +N -M" row
-- Claude 工具详情页显示带行号的差异视图：新增行绿色、删除行红色，并显示前后几行上下文 / The Claude tool detail shows a numbered diff: added lines in green, removed lines in red, with surrounding context
-- 外观页切换样式后，已打开的对话立即刷新 / Appearance style switches now apply to open chats immediately
-- Claude 工具调用风格下，读取技能显示为「已加载技能 名称」，MCP 调用显示为「服务器 · 工具」，不再当作普通命令 / In the Claude tool-call style, reading a skill shows as "Loaded skill <name>" and MCP calls show as "server · tool" instead of plain commands
+- 外观 → 深度思考新增「简洁思考样式」开关：去掉深度思考的蓝色框，改为灰色简洁样式 / Appearance → Deep Thinking: new "Plain Thinking Style" switch removes the blue box around thinking blocks
+- Claude 工具详情页默认半屏打开，向上拖动可全屏（iOS 16 及以上） / The Claude tool detail now opens at half height; drag up for full screen (iOS 16+)
+- Claude 思考中动画更灵动：三个点波浪式跳动，状态词带流光效果 / Livelier Claude thinking animation: the three dots bounce in a wave and the status word shimmers
+- 朗读悬浮球跟随键盘升降不再延迟 / The read-aloud button now follows the keyboard without lag

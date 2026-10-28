@@ -68,6 +68,14 @@
 
 - 版本号：第 47 次起 MARKETING_VERSION 从 1.6.0 升为 1.7（14 个目标全部改），公开 Release 标题读 `public/VERSION`（「Minis Pro 1.7 — Build N」）。
 
+## 第 48 次编译包含
+1. 外观 → 深度思考 →「简洁思考样式」（`ThinkingPlainStyle`，key `chat.thinkingPlainStyle`，默认关）：去掉思考块蓝色卡片（`ThinkingBlockChrome`），标题/计数/箭头/按钮改灰色。
+2. Claude 工具详情页（ToolDetailRouter 的 Claude 分支）加 `.compatDetents([.medium, .large])`，半屏打开可上拉全屏；iOS 15 及以下无 detent，仍全屏。
+3. `ClaudeSpinner` 改为三点波浪跳动（`SpinnerWaveShape`，可动画 Shape，iOS 14 也按帧刷新）；状态词用 `ClaudeShimmerText` 流光。
+4. 朗读悬浮球：键盘 rect 去抖 200→40ms；键盘出现/消失（及之后 0.8s 内输入栏变化）立即重算且允许下降，不走 1.2s 稳定窗口；普通重算去抖 250→120ms。
+- 第 47 次公开发布因 GitHub 账单额度未启动，用户设了 Actions 预算 $20 后用 build.yml `public_tag` 补发成功（publish-public.yml 不在默认分支，不能直接 dispatch）。
+- 重新生成 patch：最新提交 wip15，`git diff --binary HEAD~16 HEAD`。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
