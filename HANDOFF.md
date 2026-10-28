@@ -1,12 +1,55 @@
-# Minis Pro 开发交接（第 42 次编译）
+# Minis Pro 开发交接（当前：版本 1.7，第 51 次编译已发布）
+
+> 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
+
+## 用户与沟通规则（必须遵守）
+- 用户称呼 **sakknn**，一律用**简体中文**回复。
+- **每个界面改动都要在「外观」页提供新旧切换，默认保持原样式。**
+- 公开发布对外不能看出由 AI 生成：公开说明、README、minis-pro 的提交里不提 Claude，minis-pro 的提交不加署名行；说明一律中英双语。
+- 编译额度有限：先把一批改动做完再编译。用户说过：**如果有编译正在进行，改完新需求后先取消旧的再重新编译**。
+- 编译完成后通知用户（推送通知）并说明公开下载地址。
 
 ## 工作方式
-- 源码：OpenMinis 1.15 + 本仓库 `feature.patch`（在 1.15 上 `git apply`）。
-- iSH：OpenMinis/ish-arm64 main + 本仓库 `ish-jit.patch`（改了它，CI 只重编 iSH，其余依赖走缓存）。
-- 重新生成 patch：clone 1.15 → apply → 修改 → `git diff --binary <1.15> <工作树提交> > feature.patch`（与仓库里的逐字节一致即流程正确）。
-- 编译：GitHub Actions `build.yml`（macos-26），手动 dispatch，产出 `Minis-unsigned.ipa` 与 `Minis-TrollStore.tipa`，发布为 Release `ipa-run-<run_id>`。
-- 额度有限：攒一批改动再编译一次。本地无 swiftc（swift.org 被网络策略拦截），只能人工复查。
-- 回复用户一律用简体中文。
+- 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
+- 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
+- iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 52）。
+- 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
+- GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
+- 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
+
+## 常见编译坑（多次踩过）
+- 非隔离上下文（普通 enum 的 static 函数、属性初始化器等）不能读 `@MainActor` 的东西（如 `SkillStore.shared.skills`、`AgentLiveActivityManager` 的 static）。需要时把函数标 `@MainActor`，或把常量标 `nonisolated static let`。
+- 嵌套类型要写全名：`AIChatViewModel.StreamResult.ToolEntry`。
+- ViewBuilder 里修饰符必须紧跟视图；插入 `if` 块时不要把 `.modifier(...)` 挤到 `if` 后面。
+- 含 if/else 的 `ViewModifier.body` 要加 `@ViewBuilder`。
+- 用 Python 改文件时，heredoc 里避免复杂引号；更稳的是用编辑工具逐处替换。
+
+## 当前状态：功能清单
+代码都已写完并编译通过（第 51 次），**但全部尚未在真机上验证**。按用户要求的功能：
+
+已完成（详见下方历史编号）：
+- Claude 工具调用风格：实时折叠、丰富摘要（读取/编辑/写入/命令/网页/MCP 分类计数 + 蓝色增加/红色删除行数）、单个调用直接显示（图标按命令类型、读取用眼睛图标、编辑带增删行数）、运行中文字光带、详情页半屏、本轮差异、复制/朗读按钮、子代理行样式。
+- 思考：紫色深度思考动画、三点四段动画（随机起点和顺序）、数字翻滚与模糊渐变、即将完成思考、思考样式三选一（经典/简洁/不显示）、收起修复、全屏按钮修复。
+- 输入栏：模型胶囊（含跑马灯）、斜杠命令移入加号菜单。
+- 其他：逐字平滑输出、自动压缩比例与压缩动画、后台任务参数、边做边说提示词、Artifacts 页面、灵动岛外观、设置页简洁图标、恢复备份选文件修复、朗读球跟随键盘。
+
+未完成或只做了一部分：
+1. 真机验证：以上全部都需要用户在 iPhone 和 iPad（iOS 14.7）上实测。
+2. 设置子页面的彩色圆底图标可能还有遗漏，等用户截图再补。
+3. 恢复备份选文件没反应：没拿到日志，按推测换成了 UIKit 文件选择器，需确认已修好。
+4. 朗读没反应、iPad 收起键要点两次：都只做了防御性修复加日志，未确认根因。
+5. 「已创建 N 个文件」：无法区分新建还是覆盖，目前写入显示「已写入」。
+6. 增删行数颜色不统一：折叠摘要是蓝/红（按用户要求），编辑行和「差异」按钮仍是绿/红，可询问用户是否统一。
+7. Artifacts 只收录装上第 51 版之后写出的文件，没有扫描旧文件。
+8. 工具详情半屏只在 iOS 16+；iOS 14/15 仍是全屏。
+9. 灵动岛不能循环播放动画（系统限制），只在内容更新时有动效。
+10. 「即将完成思考」是按输出停顿估计的，「边做边说」取决于模型是否遵守提示词。
+
+## 第 51 次之后的已知信息
+- 用户自己修了 `ToolGroupSingleCall` 的编译错误，并加了「用户消息附件右对齐」（提交 a3507e6），第 51 次由此编译成功并发布。
+- 工作副本要从最新的 `feature.patch` 重建，不要用旧的 /home/user/app。
+
 
 ## 第 42 次编译包含（针对第 41 版的反馈，iPad iOS 14.7）
 1. iOS 14 删除会话崩溃：`ContentView+SessionActions.swift` `removeRows(from:where:)`。
