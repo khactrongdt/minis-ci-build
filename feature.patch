@@ -671080,10 +671080,22 @@ index f39dc88..b82d14c 100644
          let statusCode = http?.statusCode ?? -1
          let responseBody = String(data: data, encoding: .utf8) ?? "<binary>"
 diff --git a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-index e3e3dc6..e2e4623 100644
+index e3e3dc6..75a7116 100644
 --- a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
 +++ b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-@@ -543,6 +543,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -375,6 +375,11 @@ final class OpenAIAgentProvider: AgentProvider {
+                                 cacheReadInputTokens: cacheRead
+                             )
+                             continuation.yield(.usage(u))
++                            if let hit = usage["prompt_cache_hit_tokens"] as? Int {
++                                DeepSeekCacheDiagnostics.record(owner: ObjectIdentifier(self), model: self.model.id,
++                                                                hit: hit, prompt: promptTokens,
++                                                                completion: u.outputTokens)
++                            }
+                         }
+ 
+                         guard let choices = event["choices"] as? [[String: Any]],
+@@ -543,6 +548,7 @@ final class OpenAIAgentProvider: AgentProvider {
                              // Emit completed tool calls
                              for (_, entry) in toolCallAccum.sorted(by: { $0.key < $1.key }) {
                                  let args = Self.parseJsonToDict(entry.json)
@@ -671091,7 +671103,7 @@ index e3e3dc6..e2e4623 100644
                                  if args.isEmpty {
                                      Self.diagEmptyToolArgs(rawJson: entry.json, toolName: entry.name, toolId: entry.id, model: self.model.id, source: "chatCompletions.finishReason")
                                  }
-@@ -1471,7 +1472,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1471,7 +1477,7 @@ final class OpenAIAgentProvider: AgentProvider {
              if !toolUses.isEmpty {
                  var toolCalls: [[String: Any]] = []
                  for (id, name, input) in toolUses {
@@ -671100,7 +671112,7 @@ index e3e3dc6..e2e4623 100644
                      toolCalls.append([
                          "id": Self.capChatId(id),
                          "type": "function",
-@@ -1906,7 +1907,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1906,7 +1912,7 @@ final class OpenAIAgentProvider: AgentProvider {
          if !toolUses.isEmpty {
              var toolCalls: [[String: Any]] = []
              for (id, name, input) in toolUses {
@@ -671109,7 +671121,7 @@ index e3e3dc6..e2e4623 100644
                  toolCalls.append([
                      "id": Self.capChatId(id),
                      "type": "function",
-@@ -2104,7 +2105,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -2104,7 +2110,7 @@ final class OpenAIAgentProvider: AgentProvider {
                      result.append(["role": role, "content": text])
  
                  case .toolUse(let id, let name, let input, _):
@@ -671118,7 +671130,7 @@ index e3e3dc6..e2e4623 100644
                      let (callId, fcId) = Self.splitResponsesAPIIds(id)
                      let safeCallId = Self.capResponsesId(callId)
                      var entry: [String: Any] = [
-@@ -2771,3 +2772,56 @@ struct ResponsesFunctionCallAssembler {
+@@ -2771,3 +2777,99 @@ struct ResponsesFunctionCallAssembler {
      }
  }
  // END ResponsesFunctionCallAssembler
@@ -671173,6 +671185,49 @@ index e3e3dc6..e2e4623 100644
 +        }
 +        return (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]))
 +            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++    }
++}
++
++
++// MARK: - DeepSeek cache diagnostics [T-cache-raw-tool-args]
++
++/// One log line per DeepSeek request saying which cache unit it reached.
++///
++/// DeepSeek persists two prefix units per request, at the end of the input
++/// and at the end of the model's output, and a later request hits only a unit
++/// it matches completely (api-docs.deepseek.com/zh-cn/guides/kv_cache). In an
++/// agent loop the next request should therefore hit about the previous
++/// prompt PLUS its output. Hitting only the previous prompt means the history
++/// no longer reproduces the output token for token (re-serialized tool
++/// arguments, altered text, dropped reasoning_content): that is the gap to
++/// look for in a device log ("output unit: MISSED").
++enum DeepSeekCacheDiagnostics {
++    private static let lock = NSLock()
++    private static var last: [ObjectIdentifier: (prompt: Int, completion: Int)] = [:]
++    private static let logger = AppLogger(category: "CacheDiag")
++
++    static func record(owner: ObjectIdentifier, model: String, hit: Int, prompt: Int, completion: Int) {
++        lock.lock()
++        let previous = last[owner]
++        last[owner] = (prompt, completion)
++        lock.unlock()
++        let rate = prompt > 0 ? Double(hit) / Double(prompt) * 100 : 0
++        guard let previous, prompt >= previous.prompt + previous.completion else {
++            logger.info("[CacheDiag] model=\(model) hit=\(hit)/\(prompt) (\(String(format: "%.1f", rate))%)")
++            return
++        }
++        let throughOutput = previous.prompt + previous.completion
++        // Interval units and the end-of-input unit leave a small shortfall even
++        // when the output unit matched; a gap of most of the output does not.
++        let verdict: String
++        if hit >= throughOutput - 64 {
++            verdict = "output unit: hit"
++        } else if hit >= previous.prompt - 64 {
++            verdict = "output unit: MISSED (hit stops at the previous input; \(throughOutput - hit) tokens of the previous output re-read)"
++        } else {
++            verdict = "prefix broke before the previous input (\(previous.prompt - hit) tokens short)"
++        }
++        logger.info("[CacheDiag] model=\(model) hit=\(hit)/\(prompt) (\(String(format: "%.1f", rate))%) prev_in=\(previous.prompt) prev_out=\(previous.completion) — \(verdict)")
 +    }
 +}
 diff --git a/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift b/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift

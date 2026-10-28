@@ -33,6 +33,8 @@
 
 ## 第 44 次编译包含
 1. DeepSeek 缓存：`RawToolArguments`（OpenAIAgentProvider.swift）记录流式生成的工具调用参数原文，历史回传时原样发送（仍能解码为同一 input 时），否则退回 sortedKeys。原因：DeepSeek 在模型输出末尾也存一个缓存单元，按生成的 token 匹配；重新序列化（去空格、键排序、`\/` 转义）让上一轮输出整段未命中。仅进程内有效。
+   - 官方文档（api-docs.deepseek.com/zh-cn/guides/kv_cache，会话网络打不开，用 Exa web_fetch 能读）确认：每次请求在「用户输入结束」和「模型输出结束」各落盘一个缓存单元，须完整匹配；带 tools 时历史 reasoning_content 全部回传且拼进上下文。
+   - 诊断：`DeepSeekCacheDiagnostics` 每次请求打一行 `[CacheDiag] ... output unit: hit / MISSED`（分类 CacheDiag），MISSED 说明历史没有逐字还原上一轮输出。
    - 未处理：DeepSeek 的 Anthropic 兼容端点（/anthropic）请求体整体被 sortedKeys 规范化，tool_use.input 键序与生成顺序不同，同样损失；建议 DeepSeek 用 OpenAI 兼容端点。
    - Claude 侧已有：会话内冻结系统提示动态部分、请求体 sortedKeys、末尾用户消息断点、保活与真实请求同思考配置。剩余主要是结构性下限（每步新增的上一轮输出 + 工具结果必然是写入而非读取）。
 2. 端点识别：`ProviderEndpointDetector`（ProviderTypes.swift）。添加 API Key 服务商时按 URL 决定格式（路径含 anthropic/claude 或 /v1/messages → Anthropic；/chat/completions → OpenAI；/responses → Responses），表单里实时提示；启动时 `repairMisdetectedEndpointFormats()` 把已建错的 OpenAI 实例改成 Anthropic（id/密钥/模型保留）。
