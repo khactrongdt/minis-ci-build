@@ -172,7 +172,8 @@
 10. 外观新开关（默认全关=原样）：`toolStatusBarEnabled`（状态条，长按可关）、`composer.tallInput`、`chat.workingIndicatorPersists`（ChatMessage.shouldShowTypingIndicator 里实现：工具运行时也显示，只在正文输出/思考块时隐藏）、`chat.statusWaveText`（`WaveInText` 逐字弹起，在 ClaudeShimmerText 里）、`chat.thinkingDissolve`（`ParticleDissolve`：把文字画成位图取像素生成 CALayer 粒子，加在 window 上）。
 11. 版本号 1.8.0（14 个 target）。
 12. 人格文件（Views/ContentView/PersonaFiles.swift）：`PersonaFileStore`（Application Support/Personas，index.json + <id>.txt，单文件上限 4 万字，UTF-8/UTF-16/GB18030），`PersonaFilePicker` 多选导入，`PersonaFilesSection` 每项 Toggle/左滑删除/点按预览。`SystemPromptBuilder.identitySection` 把 SOUL.md 正文和每个开启的文件分别包在 `<ops-notes source="…">` 里。灵魂页人格编辑框改为点按「编辑人格提示词」展开。
-13. 思考中计时：`WorkingClock.roundStart/roundAppeared/roundHidden`，指示行消失超过 1.5 秒再出现就重新计时（原来按消息累加整轮）。
+13. 思考中计时（用户澄清后的最终版）：`ThinkingClock`（AssistantBlockView.swift，UserDefaults `chat.thinkingClock.totals`，按会话 key=retryLogKey 累计秒数）。页脚每秒 tick 在「思考中」行/隐藏思考替身/思考块进行中时 +1，ClaudeWorkingIndicator 和页脚替身 header（clockKey）显示该总数；「Still working」仍按 `WorkingClock.roundStart` 本轮时长。
+14. 隐藏思考闪现：`HiddenThinkingGate`（页脚文件），思考样式「不显示」时思考块持续 1.5 秒后才换成紫色替身，之前保持「思考中」行（ChatMessage.shouldShowTypingIndicator 同步），页脚 tick 在门打开时发 resnapshot。
 - 重新生成 patch：工作副本最新提交 "build52 work"，`git diff --binary 6eda552 HEAD`。
 
 ## 公开发布（第 43 次起）
