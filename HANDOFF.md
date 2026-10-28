@@ -50,6 +50,12 @@
 - 用户要求：所有界面改动都在外观页提供新旧切换，默认原样式。新增 key：`chat.toolDetailStyle`（minis/claude，ToolDetailStyle）、`chat.computerViewStyle`（classic/cards，ComputerViewStyle，ToolLiveSheet 里新旧代码分支并存）、`chat.thinkingExpandStyle`（sheet/inline，ThinkingExpandStyle，原弹窗恢复为 ThinkingSheetButton）。
 - 思考中状态词用 `verb.*` 本地化键（「Thinking」「Reasoning」已被别处占用）。
 
+## 第 46 次编译包含
+1. 耗时工具转后台（可用工具 → 耗时工具：App / 转入后台，阈值 15/30/60/120s；key `agent.longToolMode` / `agent.longToolThreshold`）。实现在调度层（AgentLoop 的 group.addTask 里）：shell_execute 用 `LongToolMode.race` 与阈值赛跑，超时则 `moveToolToBackground` 返回占位 tool_result（提示模型结束本轮），命令继续跑，完成后 `submitProgrammaticPrompt(..., origin: .job("bg-…"), silent: true)` 唤醒。`BackgroundToolRegistry` 让后台中的工具块不被轮次结束兜底/新消息清理标成 cancelled；Claude 思考指示的任务数也计入它们。
+2. 朗读无反应：`prepareExplicitReadAloud()`（菜单朗读时重选 TTS 引擎、清除没有真实录音的残留 isCapturing，仍在录音则 toast 提示）。
+3. 朗读悬浮球 iOS 14/15：`speechSurface` 在 iOS 15 以下用实心半透明底色，不用 UIKit 模糊视图裁剪。
+- 注意：本会话两次回复被安全分类器拦截（内容被丢弃），原因未知，代码未受影响。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。

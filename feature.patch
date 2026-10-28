@@ -299941,7 +299941,7 @@ index 5a3e876..0d0761e 100644
  
  extension BrowserUseManager {
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift b/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
-index 21313cc..6463b1f 100644
+index 21313cc..a863fe5 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+AgentLoop.swift
 @@ -90,6 +90,17 @@ extension AIChatViewModel {
@@ -300142,6 +300142,36 @@ index 21313cc..6463b1f 100644
                              tools: tools,
                              model: activeModel,
                              lastContextTokens: dispatchInputTokens,
+@@ -2095,6 +2098,20 @@ extension AIChatViewModel {
+                                 snapshotEntry: nil, snapshotItem: nil, cancelled: true
+                             ))
+                         }
++                        // [T-background-long-tools] Background mode: a shell call
++                        // still running after the threshold is answered now and
++                        // keeps running; its result wakes the agent later.
++                        if let threshold = LongToolMode.backgroundThreshold(for: tu.name) {
++                            let toolTask = Task { @MainActor in
++                                await self.executeSingleToolUse(
++                                    tu: tu, msgIdx: msgIdx, tools: toolsSnapshot, batchBudget: imageBudgetActor
++                                )
++                            }
++                            if let finished = await LongToolMode.race(toolTask, seconds: threshold) {
++                                return (idx, finished)
++                            }
++                            return (idx, await self.moveToolToBackground(toolTask, tu: tu, afterSeconds: threshold))
++                        }
+                         let outcome = await self.executeSingleToolUse(
+                             tu: tu, msgIdx: msgIdx, tools: toolsSnapshot, batchBudget: imageBudgetActor
+                         )
+@@ -2340,7 +2357,7 @@ extension AIChatViewModel {
+         // Safety net: force-close any tool blocks still stuck in non-terminal status.
+         // This can happen when stream interruptions, retries, or edge cases leave
+         // tool blocks in .streaming or .running without transitioning to success/failed/cancelled.
+-        for block in messages[msgIdx].blocks {
++        for block in messages[msgIdx].blocks where !BackgroundToolRegistry.contains(block.toolUseId) {
+             switch block.toolStatus {
+             case .streaming:
+                 // [T-ios-concurrent-toolcall-dup-id] PRIMARY SUSPECT for the
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift b/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift
 index 4f6a4cf..1baa11d 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Attachments.swift
@@ -300178,7 +300208,7 @@ index 4f6a4cf..1baa11d 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
-index e34f703..be7024c 100644
+index e34f703..f8856cd 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 @@ -422,6 +422,69 @@ extension AIChatViewModel {
@@ -300431,6 +300461,133 @@ index e34f703..be7024c 100644
          default:
              toolOutput = "Error: Unknown tool '\(tu.name)'"
              toolSuccess = false
+@@ -1441,3 +1578,126 @@ enum BatchToolOrder {
+     }
+ }
+ // END BatchToolOrder
++
++// MARK: - Background long-running tools [T-background-long-tools]
++
++/// What happens to a tool call that takes long (Settings > Tools).
++/// `.wait` (default, the original behaviour): the turn waits for it.
++/// `.background` (like Claude): a `shell_execute` still running after the
++/// threshold is answered with a "moved to the background" result, the model
++/// can end its turn, and the finished output arrives as a new message that
++/// wakes the agent.
++enum LongToolMode: String, CaseIterable {
++    case wait
++    case background
++
++    static let key = "agent.longToolMode"
++    static let thresholdKey = "agent.longToolThreshold"
++    static let defaultThreshold: Double = 30
++
++    static var current: LongToolMode {
++        UserDefaults.standard.string(forKey: key).flatMap(LongToolMode.init(rawValue:)) ?? .wait
++    }
++
++    static var threshold: Double {
++        let v = UserDefaults.standard.double(forKey: thresholdKey)
++        return v > 0 ? v : defaultThreshold
++    }
++
++    /// nil when this call should simply be awaited.
++    static func backgroundThreshold(for toolName: String) -> Double? {
++        guard current == .background, toolName == "shell_execute" else { return nil }
++        return threshold
++    }
++
++    /// The task's value if it finishes within `seconds`, else nil. The task
++    /// itself keeps running either way.
++    static func race<T>(_ task: Task<T, Never>, seconds: Double) async -> T? {
++        let gate = RaceGate()
++        return await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
++            Task {
++                let value = await task.value
++                if gate.claim() { cont.resume(returning: value) }
++            }
++            Task {
++                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
++                if gate.claim() { cont.resume(returning: nil) }
++            }
++        }
++    }
++}
++
++/// Lets exactly one of two racers resume a continuation.
++final class RaceGate: @unchecked Sendable {
++    private let lock = NSLock()
++    private var done = false
++    func claim() -> Bool {
++        lock.lock(); defer { lock.unlock() }
++        if done { return false }
++        done = true
++        return true
++    }
++}
++
++extension AIChatViewModel {
++    /// [T-background-long-tools] Answer a still-running tool call now and
++    /// deliver its real result when it ends, as a silent message that starts
++    /// a turn on an idle session (or waits behind a running one).
++    func moveToolToBackground(_ task: Task<ToolExecOutcome, Never>,
++                              tu: StreamResult.ToolEntry,
++                              afterSeconds: Double) -> ToolExecOutcome {
++        let taskId = "bg-" + String(tu.id.suffix(8))
++        ctLogger.info("[BackgroundTool] \(tu.name) \(tu.id.prefix(20)) still running after \(Int(afterSeconds))s, moved to background as \(taskId)")
++        BackgroundToolRegistry.insert(tu.id)
++        let placeholder = """
++            <system-reminder>This command is still running in the background (task \(taskId), \
++            \(Int(afterSeconds))s so far). The user can watch its live output. Its full output and exit status \
++            will be sent to you automatically in a new message when it finishes. Do not wait, sleep or poll for it: \
++            end your turn now with a short note to the user, unless you have other work that does not depend on it.\
++            </system-reminder>
++            """
++        Task { @MainActor [weak self] in
++            let outcome = await task.value
++            BackgroundToolRegistry.remove(tu.id)
++            guard let self else { return }
++            var body = ""
++            var failed = false
++            if case .toolResult(_, _, let content, let isError, _, _, _, _, _) = outcome.resultPart {
++                body = content
++                failed = isError
++            }
++            if body.count > 20_000 {
++                body = String(body.prefix(10_000)) + "\n…[truncated]…\n" + String(body.suffix(10_000))
++            }
++            let note = """
++                <system-reminder>Background task \(taskId) (\(tu.name)) has finished\(failed ? " with an error" : ""). \
++                Its output:</system-reminder>
++                \(body)
++                """
++            ctLogger.info("[BackgroundTool] \(taskId) finished, waking the agent (\(body.count) chars)")
++            self.submitProgrammaticPrompt(note, origin: .job(jobId: taskId), silent: true)
++        }
++        return ToolExecOutcome(
++            toolId: tu.id, toolName: tu.name,
++            resultPart: .toolResult(id: tu.id, name: tu.name, content: placeholder, isError: false),
++            snapshotEntry: nil, snapshotItem: nil, cancelled: false
++        )
++    }
++}
++
++/// [T-background-long-tools] Tool calls moved to the background and not
++/// finished yet. Their blocks stay "running": the turn-end safety net and
++/// the next send must not close them as cancelled.
++enum BackgroundToolRegistry {
++    private static let lock = NSLock()
++    private static var ids: Set<String> = []
++
++    static func insert(_ id: String) { lock.lock(); ids.insert(id); lock.unlock() }
++    static func remove(_ id: String) { lock.lock(); ids.remove(id); lock.unlock() }
++    static func contains(_ id: String?) -> Bool {
++        guard let id else { return false }
++        lock.lock(); defer { lock.unlock() }
++        return ids.contains(id)
++    }
++    static var count: Int { lock.lock(); defer { lock.unlock() }; return ids.count }
++}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift b/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift
 index a4a01e4..2b4f4fd 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Fallback.swift
@@ -303759,7 +303916,7 @@ index fb7010e..c5971d0 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Send.swift b/src/ios/Agent/Chat/AIChatViewModel+Send.swift
-index 5adf33d..a7dfcc4 100644
+index 5adf33d..a2bb10e 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Send.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+Send.swift
 @@ -44,6 +44,10 @@ extension AIChatViewModel {
@@ -303773,6 +303930,15 @@ index 5adf33d..a7dfcc4 100644
          // [T-ios-photo-pick-placeholder] Drop any non-ready attachments (failed
          // photo loads, or a stray still-loading placeholder) so only fully-loaded
          // files are sent. `canSend` already blocks sending while anything loads,
+@@ -204,7 +208,7 @@ extension AIChatViewModel {
+         // Close any stale tool blocks still showing as streaming/running from a
+         // previous interrupted response so the UI stops showing loading indicators.
+         for msg in messages where msg.role == .assistant {
+-            for block in msg.blocks {
++            for block in msg.blocks where !BackgroundToolRegistry.contains(block.toolUseId) {
+                 if let status = block.toolStatus {
+                     switch status {
+                     case .streaming, .running:
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift b/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
 index 7785a70..96bb9b4 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SlashCommands.swift
@@ -303840,6 +304006,54 @@ index 7785a70..96bb9b4 100644
 +        }
 +    }
 +}
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+Speech.swift b/src/ios/Agent/Chat/AIChatViewModel+Speech.swift
+index b857b62..f6ed12a 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+Speech.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+Speech.swift
+@@ -87,6 +87,7 @@ extension AIChatViewModel {
+         // while muted every `speakQueued` below returned early and the tap did
+         // nothing at all — silently, with no feedback.
+         unmuteForExplicitReadAloud()
++        prepareExplicitReadAloud()
+         isReadingAloud = true
+         // Split into sentences and queue each — reuses the streaming segmenter so
+         // sizing / dynamic window behave the same as live playback.
+@@ -117,6 +118,25 @@ extension AIChatViewModel {
+         state.isMuted = false
+     }
+ 
++    /// [T-readaloud-silent-ios14] Before an explicit read-aloud (a menu tap):
++    /// pick the TTS engine afresh, and drop a "mic is capturing" flag that no
++    /// capture is behind. iPad iOS 14.7 report: read-aloud did nothing at all.
++    /// `canSpeakNow` refuses while `VoiceModePreference.isCapturing` is set, and
++    /// a flag left over from a voice-input attempt that never really captured
++    /// made every request return silently. If speaking is still impossible,
++    /// say why instead of doing nothing.
++    func prepareExplicitReadAloud() {
++        resetReplyTTSEngine()
++        if VoiceModePreference.shared.isCapturing, !AudioSessionCoordinator.shared.isCapturing {
++            VoiceLog.log("[ReadAloud] stale isCapturing flag with no active capture — clearing")
++            VoiceModePreference.shared.isCapturing = false
++        }
++        if VoiceModePreference.shared.isCapturing {
++            MinisToast.show(AppLocalized("Read aloud is paused while the microphone is recording."),
++                            systemImage: CompatSymbol.resolve("mic.fill"))
++        }
++    }
++
+     /// Turn read-replies off entirely, stopping playback.
+     func disableSpeech(resetSpeed: Bool) {
+         stopSpeech()
+@@ -187,7 +207,8 @@ extension AIChatViewModel {
+     func speakText(_ rawText: String) {
+         // Strip emoji / non-speakable glyphs before TTS.
+         let text = VoiceTextSanitizer.sanitize(rawText)
+-        // [T-readaloud-menu-force-unmute] Sole caller is the "Read Selection"
++        prepareExplicitReadAloud()
++        // [T-readaloud-menu-force-unmute] Sole caller is the "Read Selection
+         // long-press menu action, i.e. an explicit request to hear THIS text —
+         // so lift a temporary mute rather than dropping the request on the
+         // floor. Ordered before the `canSpeakNow` guard, which folds in
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 index c52db07..205d8a9 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
@@ -306151,7 +306365,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..f6fa842 100644
+index b24b606..0a992d1 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -33,6 +33,17 @@ struct BridgedAssistantFooterV3: View {
@@ -306160,7 +306374,7 @@ index b24b606..f6fa842 100644
      /// — see `shouldShowTypingIndicator` for the per-round semantics.
 +    /// [T-claude-thinking-indicator] Sub agents of this turn still running.
 +    private var runningDelegations: Int {
-+        message.blocks.filter { block in
++        BackgroundToolRegistry.count + message.blocks.filter { block in
 +            guard case .delegateTool = block.kind else { return false }
 +            switch block.toolStatus {
 +            case .running, .streaming: return true
@@ -310002,7 +310216,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..d15403b 100644
+index 5a418c6..acfe3ca 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316122,7 +316336,7 @@ index 5a418c6..d15403b 100644
            }
          }
        }
-@@ -4520,278139 +5181,292745 @@
+@@ -4520,278139 +5181,292847 @@
          }
        }
      },
@@ -638446,33 +638660,59 @@ index 5a418c6..d15403b 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "CLI 输出异常（没有 JSON 结果）。请检查服务器的连接状况。"
--          }
--        },
--        "zh-Hant" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "CLI 輸出不如預期（沒有 JSON 結果）。請檢查伺服器的連線狀況。"
 +            "value" : "整合中"
++          }
++        }
++      }
++    },
++    "verb.considering" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Considering"
+           }
+         },
+-        "zh-Hant" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "CLI 輸出不如預期（沒有 JSON 結果）。請檢查伺服器的連線狀況。"
++            "value" : "斟酌中"
            }
          }
        }
      },
 -    "Unknown" : {
 -      "comment" : "Location permission status",
-+    "verb.considering" : {
++    "verb.reasoning" : {
 +      "extractionState" : "manual",
        "localizations" : {
 -        "de" : {
--          "stringUnit" : {
--            "state" : "translated",
++        "en" : {
+           "stringUnit" : {
+             "state" : "translated",
 -            "value" : "Unbekannt"
--          }
--        },
++            "value" : "Reasoning"
+           }
+         },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "推理中"
++          }
++        }
++      }
++    },
++    "verb.musing" : {
++      "extractionState" : "manual",
++      "localizations" : {
          "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Unknown"
-+            "value" : "Considering"
++            "value" : "Musing"
            }
          },
 -        "es" : {
@@ -638480,54 +638720,10 @@ index 5a418c6..d15403b 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Desconocido"
-+            "value" : "斟酌中"
-           }
--        },
--        "fil" : {
-+        }
-+      }
-+    },
-+    "verb.reasoning" : {
-+      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Hindi alam"
-+            "value" : "Reasoning"
-           }
-         },
--        "fr" : {
-+        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Inconnu"
-+            "value" : "推理中"
-           }
--        },
--        "hr" : {
-+        }
-+      }
-+    },
-+    "verb.musing" : {
-+      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Nepoznato"
-+            "value" : "Musing"
-           }
-         },
--        "id" : {
-+        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Tidak diketahui"
 +            "value" : "沉思中"
            }
 -        },
--        "ja" : {
+-        "fil" : {
 +        }
 +      }
 +    },
@@ -638537,19 +638733,19 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "不明"
+-            "value" : "Hindi alam"
 +            "value" : "Brewing"
            }
          },
--        "ko" : {
+-        "fr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없음"
+-            "value" : "Inconnu"
 +            "value" : "酝酿中"
            }
 -        },
--        "ms" : {
+-        "hr" : {
 +        }
 +      }
 +    },
@@ -638559,19 +638755,19 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tidak diketahui"
+-            "value" : "Nepoznato"
 +            "value" : "Mulling"
            }
          },
--        "pl" : {
+-        "id" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznane"
+-            "value" : "Tidak diketahui"
 +            "value" : "推敲中"
            }
 -        },
--        "pt-BR" : {
+-        "ja" : {
 +        }
 +      }
 +    },
@@ -638581,19 +638777,19 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Desconhecido"
+-            "value" : "不明"
 +            "value" : "Percolating"
            }
          },
--        "ro" : {
+-        "ko" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Necunoscut"
+-            "value" : "알 수 없음"
 +            "value" : "构思中"
            }
 -        },
--        "ru" : {
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -638603,8 +638799,84 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестно"
+-            "value" : "Tidak diketahui"
 +            "value" : "Still working"
+           }
+         },
+-        "pl" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Nieznane"
++            "value" : "仍在处理"
++          }
++        }
++      }
++    },
++    "Long-Running Tools" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Long-Running Tools"
+           }
+         },
+-        "pt-BR" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Desconhecido"
++            "value" : "耗时工具"
++          }
++        }
++      }
++    },
++    "Run in Background" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Run in Background"
+           }
+         },
+-        "ro" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Necunoscut"
++            "value" : "转入后台"
++          }
++        }
++      }
++    },
++    "Move to Background After" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Move to Background After"
+           }
+         },
+-        "ru" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Неизвестно"
++            "value" : "转入后台时间"
++          }
++        }
++      }
++    },
++    "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own."
            }
          },
 -        "th" : {
@@ -638612,10 +638884,45 @@ index 5a418c6..d15403b 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "ไม่ทราบ"
-+            "value" : "仍在处理"
++            "value" : "命令运行超过这个时间后会转入后台继续运行，本轮回复先结束；命令完成后输出会自动发给 AI，AI 接着工作。"
++          }
++        }
++      }
++    },
++    "The reply waits until every command has finished." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The reply waits until every command has finished."
            }
--        },
+         },
 -        "tr" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bilinmiyor"
++            "value" : "回复会一直等到所有命令运行完成。"
++          }
++        }
++      }
++    },
++    "Read aloud is paused while the microphone is recording." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Read aloud is paused while the microphone is recording."
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "未知"
++            "value" : "麦克风正在录音，暂时无法朗读。"
++          }
 +        }
 +      }
 +    },
@@ -638623,21 +638930,15 @@ index 5a418c6..d15403b 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Bilinmiyor"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "View full thinking"
            }
          },
-         "zh-Hans" : {
+-        "zh-Hant" : {
++        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "未知"
--          }
--        },
--        "zh-Hant" : {
--          "stringUnit" : {
--            "state" : "translated",
 -            "value" : "未知"
 +            "value" : "查看完整思考"
            }
@@ -641480,7 +641781,6 @@ index 5a418c6..d15403b 100644
        }
      },
 -    "Updated At" : {
--      "localizations" : {
 +    "Waiting for network" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -641528,7 +641828,7 @@ index 5a418c6..d15403b 100644
 +      }
 +    },
 +    "Waiting for other tasks to complete..." : {
-+      "localizations" : {
+       "localizations" : {
          "de" : {
            "stringUnit" : {
              "state" : "translated",
@@ -653556,26 +653856,56 @@ index 5a418c6..d15403b 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "When on, the keyboard pops up automatically after the model finishes replying so the input is ready for a follow-up. On by default; turn off if you prefer to read the response without an unexpected keyboard."
+-          }
+-        },
+-        "es" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Si está activado, el teclado aparece automáticamente cuando el modelo termina de responder, para que puedas escribir un mensaje de seguimiento. Está activado de forma predeterminada; desactívalo si prefieres leer la respuesta sin que aparezca el teclado."
+-          }
+-        },
+-        "fil" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Kapag naka-on, awtomatikong lumalabas ang keyboard pagkatapos sumagot ng model para handa na ang input sa follow-up. Naka-on bilang default; i-off kung mas gusto mong basahin ang sagot nang walang biglaang keyboard."
+-          }
+-        },
+-        "fr" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Lorsque activé, le clavier apparaît automatiquement une fois que le modèle a fini de répondre, afin que la saisie soit prête pour une question de suivi. Activé par défaut ; désactive-le si tu préfères lire la réponse sans clavier inattendu."
+-          }
+-        },
+-        "hr" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Kada je uključeno, tipkovnica se automatski pojavljuje nakon što model završi odgovor kako bi unos bio spreman za dodatno pitanje. Zadano je uključeno; isključite ako radije čitate odgovor bez neočekivane tipkovnice."
+-          }
+-        },
+-        "id" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Saat aktif, papan ketik muncul otomatis setelah model selesai membalas sehingga input siap untuk tindak lanjut. Aktif secara bawaan; nonaktifkan bila Anda lebih suka membaca respons tanpa papan ketik yang tiba-tiba muncul."
 +            "value" : "group “%@”"
            }
          },
--        "es" : {
+-        "ja" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Si está activado, el teclado aparece automáticamente cuando el modelo termina de responder, para que puedas escribir un mensaje de seguimiento. Está activado de forma predeterminada; desactívalo si prefieres leer la respuesta sin que aparezca el teclado."
+-            "value" : "オンにすると、モデルの返信が完了した後にキーボードが自動的に表示され、続けて入力できる状態になります。デフォルトでオン。予期しないキーボードなしで返信を読みたい場合はオフにしてください。"
 +            "value" : "分组「%@」"
            }
          },
--        "fil" : {
+-        "ko" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Kapag naka-on, awtomatikong lumalabas ang keyboard pagkatapos sumagot ng model para handa na ang input sa follow-up. Naka-on bilang default; i-off kung mas gusto mong basahin ang sagot nang walang biglaang keyboard."
+-            "value" : "켜면 모델이 답변을 마친 후 키보드가 자동으로 나타나 후속 입력을 바로 할 수 있습니다. 기본값은 켜짐이며, 예기치 않은 키보드 없이 답변을 읽고 싶으면 끄세요."
 +            "value" : "分組「%@」"
            }
 -        },
--        "fr" : {
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -653585,27 +653915,27 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Lorsque activé, le clavier apparaît automatiquement une fois que le modèle a fini de répondre, afin que la saisie soit prête pour une question de suivi. Activé par défaut ; désactive-le si tu préfères lire la réponse sans clavier inattendu."
+-            "value" : "Apabila aktif, papan kekunci muncul automatik selepas model selesai membalas supaya input sedia untuk susulan. Aktif secara lalai; matikan jika anda lebih suka membaca respons tanpa papan kekunci yang tiba-tiba muncul."
 +            "value" : "hashlib digests such as sha256 and md5 in Python; the hashing itself runs in libcrypto."
            }
          },
--        "hr" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Kada je uključeno, tipkovnica se automatski pojavljuje nakon što model završi odgovor kako bi unos bio spreman za dodatno pitanje. Zadano je uključeno; isključite ako radije čitate odgovor bez neočekivane tipkovnice."
+-            "value" : "Gdy włączone, klawiatura pojawia się automatycznie po zakończeniu odpowiedzi modelu, więc pole jest gotowe na kolejne pytanie. Domyślnie włączone; wyłącz, jeśli wolisz czytać odpowiedź bez niespodziewanie wysuwającej się klawiatury."
 +            "value" : "Python 中 hashlib 的 sha256、md5 等摘要；哈希计算本身在 libcrypto 中执行。"
            }
          },
--        "id" : {
+-        "pt-BR" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Saat aktif, papan ketik muncul otomatis setelah model selesai membalas sehingga input siap untuk tindak lanjut. Aktif secara bawaan; nonaktifkan bila Anda lebih suka membaca respons tanpa papan ketik yang tiba-tiba muncul."
+-            "value" : "Quando ligado, o teclado aparece sozinho depois que o modelo termina de responder, deixando o campo pronto para a próxima pergunta. Vem ligado; desligue se preferir ler a resposta sem o teclado subindo de repente."
 +            "value" : "Python 中 hashlib 的 sha256、md5 等摘要；雜湊計算本身在 libcrypto 中執行。"
            }
 -        },
--        "ja" : {
+-        "ro" : {
 +        }
 +      }
 +    },
@@ -653615,52 +653945,22 @@ index 5a418c6..d15403b 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "オンにすると、モデルの返信が完了した後にキーボードが自動的に表示され、続けて入力できる状態になります。デフォルトでオン。予期しないキーボードなしで返信を読みたい場合はオフにしてください。"
+-            "value" : "Când este activat, tastatura apare automat după ce modelul termină răspunsul, astfel încât câmpul să fie pregătit pentru următoarea întrebare. Activat implicit; dezactivează-l dacă preferi să citești răspunsul fără ca tastatura să apară pe neașteptate."
 +            "value" : "hashlib.blake2b and hashlib.blake2s in Python."
            }
          },
--        "ko" : {
+-        "ru" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "켜면 모델이 답변을 마친 후 키보드가 자동으로 나타나 후속 입력을 바로 할 수 있습니다. 기본값은 켜짐이며, 예기치 않은 키보드 없이 답변을 읽고 싶으면 끄세요."
+-            "value" : "Когда включено, клавиатура появляется автоматически после того, как модель закончит отвечать, чтобы поле ввода было готово для следующего вопроса. Включено по умолчанию; отключите, если предпочитаете читать ответ без неожиданной клавиатуры."
 +            "value" : "Python 中的 hashlib.blake2b 和 hashlib.blake2s。"
            }
          },
--        "ms" : {
+-        "th" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Apabila aktif, papan kekunci muncul automatik selepas model selesai membalas supaya input sedia untuk susulan. Aktif secara lalai; matikan jika anda lebih suka membaca respons tanpa papan kekunci yang tiba-tiba muncul."
--          }
--        },
--        "pl" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Gdy włączone, klawiatura pojawia się automatycznie po zakończeniu odpowiedzi modelu, więc pole jest gotowe na kolejne pytanie. Domyślnie włączone; wyłącz, jeśli wolisz czytać odpowiedź bez niespodziewanie wysuwającej się klawiatury."
--          }
--        },
--        "pt-BR" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Quando ligado, o teclado aparece sozinho depois que o modelo termina de responder, deixando o campo pronto para a próxima pergunta. Vem ligado; desligue se preferir ler a resposta sem o teclado subindo de repente."
--          }
--        },
--        "ro" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Când este activat, tastatura apare automat după ce modelul termină răspunsul, astfel încât câmpul să fie pregătit pentru următoarea întrebare. Activat implicit; dezactivează-l dacă preferi să citești răspunsul fără ca tastatura să apară pe neașteptate."
--          }
--        },
--        "ru" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Когда включено, клавиатура появляется автоматически после того, как модель закончит отвечать, чтобы поле ввода было готово для следующего вопроса. Включено по умолчанию; отключите, если предпочитаете читать ответ без неожиданной клавиатуры."
--          }
--        },
--        "th" : {
--          "stringUnit" : {
--            "state" : "translated",
 -            "value" : "เมื่อเปิด แป้นพิมพ์จะแสดงขึ้นอัตโนมัติหลังโมเดลตอบเสร็จ เพื่อให้พร้อมพิมพ์ต่อ เปิดไว้เป็นค่าเริ่มต้น ปิดได้หากคุณต้องการอ่านคำตอบโดยไม่มีแป้นพิมพ์โผล่ขึ้นมา"
 +            "value" : "Python 中的 hashlib.blake2b 和 hashlib.blake2s。"
            }
@@ -656455,25 +656755,33 @@ index 5a418c6..d15403b 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "是"
+-          }
+-        },
+-        "es" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Sí"
 +            "value" : "model-id"
-+          }
-+        }
-+      }
-+    },
+           }
+         }
+       }
+     },
+-    "Yesterday" : {
+-      "extractionState" : "stale",
 +    "musl is the C library that almost every installed program is linked against." : {
 +      "extractionState" : "manual",
-+      "localizations" : {
+       "localizations" : {
+-        "de" : {
 +        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "musl is the C library that almost every installed program is linked against."
-           }
-         },
--        "es" : {
-+        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Sí"
+-            "value" : "Gestern"
++            "value" : "musl is the C library that almost every installed program is linked against."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "musl 是几乎所有已安装程序都链接的 C 库。"
 +          }
 +        },
@@ -656481,18 +656789,15 @@ index 5a418c6..d15403b 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "musl 是幾乎所有已安裝程式都連結的 C 函式庫。"
-           }
-         }
-       }
-     },
--    "Yesterday" : {
--      "extractionState" : "stale",
++          }
++        }
++      }
++    },
 +    "name" : {
-       "localizations" : {
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Gestern"
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Name"
            }
          },
@@ -659572,8 +659877,8 @@ index 5a418c6..d15403b 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "不可用"
-+          }
-+        },
+           }
+         },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659585,9 +659890,10 @@ index 5a418c6..d15403b 100644
 +    "unknown group %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "查看日程"
 +            "value" : "unknown group %@"
 +          }
 +        },
@@ -659595,8 +659901,8 @@ index 5a418c6..d15403b 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "未知分组 %@"
-           }
-         },
++          }
++        },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659608,10 +659914,9 @@ index 5a418c6..d15403b 100644
 +    "unknown model %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "查看日程"
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "unknown model %@"
 +          }
 +        },
@@ -696732,7 +697037,7 @@ index 1a64ee7..e462cb2 100644
  }
  
 diff --git a/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift b/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
-index 199d8cf..845aba6 100644
+index 199d8cf..07d1533 100644
 --- a/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
 +++ b/src/ios/Views/Chat/Voice/SpeechPlayerControl.swift
 @@ -153,7 +153,7 @@ struct SpeechPlayerControl: View {
@@ -696810,12 +697115,14 @@ index 199d8cf..845aba6 100644
                  // Rotating 75° blue arc around the icon while synthesizing.
                  if voicePlayer.isSynthesizing && !state.isMuted && !showFailureFlash {
                      RotatingArc(diameter: ring)
-@@ -484,14 +484,14 @@ struct SpeechPlayerControl: View {
+@@ -483,15 +483,15 @@ struct SpeechPlayerControl: View {
+     private var compactButton: some View {
          ZStack(alignment: .bottomTrailing) {
              // No shadow — a faint border instead, matching the scroll-to-bottom pill.
-             Circle()
+-            Circle()
 -                .fill(.ultraThinMaterial)
-+                .compatFill(CompatMaterial.ultraThin)
++            Color.clear
++                .speechSurface(in: Circle())
                  .frame(width: 40, height: 40)
                  .overlay(Circle().stroke(Color.gray.opacity(0.25), lineWidth: 0.5))
              speakerGlyph(size: 15, ring: 40).frame(width: 40, height: 40)
@@ -696858,7 +697165,7 @@ index 199d8cf..845aba6 100644
          .padding(.vertical, 6)
          .frame(width: Self.volumeRowWidth)
 -        .background(Capsule().fill(.ultraThinMaterial))
-+        .background(CompatMaterial.ultraThin.clipShape(Capsule()))
++        .background(Color.clear.speechSurface(in: Capsule()))
          .overlay(Capsule().stroke(Color.gray.opacity(0.25), lineWidth: 0.5))
          .accessibilityElement(children: .contain)
      }
@@ -696910,7 +697217,7 @@ index 199d8cf..845aba6 100644
          .padding(.vertical, 9)
          // No shadow — a faint border instead, matching the scroll-to-bottom pill.
 -        .background(Capsule().fill(.ultraThinMaterial))
-+        .background(CompatMaterial.ultraThin.clipShape(Capsule()))
++        .background(Color.clear.speechSurface(in: Capsule()))
          .overlay(Capsule().stroke(Color.gray.opacity(0.25), lineWidth: 0.5))
          // Drag to reposition. Highest priority so the outer tap-to-dismiss layer
          // doesn't steal it.
@@ -696923,6 +697230,26 @@ index 199d8cf..845aba6 100644
              let t = context.date.timeIntervalSinceReferenceDate
              let angle = Angle(degrees: (t / period).truncatingRemainder(dividingBy: 1) * 360)
              Circle()
+@@ -771,3 +771,19 @@ enum SpeechCapsuleGeometry {
+     }
+ }
+ // END SpeechCapsuleGeometry
++
++
++// [T-speech-orb-ios14] The read-aloud control's surface. iOS 15+ keeps the
++// ultra-thin material; below it the material is a UIKit blur view clipped to
++// the shape, which on iOS 14 drew as a square or dark box around the orb and
++// flickered while the control moved. A solid translucent fill there instead.
++private extension View {
++    @ViewBuilder
++    func speechSurface<S: Shape>(in shape: S) -> some View {
++        if #available(iOS 15.0, *) {
++            self.background(CompatMaterial.ultraThin.clipShape(shape))
++        } else {
++            self.background(shape.fill(Color(UIColor.secondarySystemBackground).opacity(0.96)))
++        }
++    }
++}
 diff --git a/src/ios/Views/Chat/Voice/VoiceInputPanel.swift b/src/ios/Views/Chat/Voice/VoiceInputPanel.swift
 index 52a068f..abae436 100644
 --- a/src/ios/Views/Chat/Voice/VoiceInputPanel.swift
@@ -721702,7 +722029,7 @@ index 4df987e..a9b8418 100644
      }
  
 diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
-index 0548e4d..b875d79 100644
+index 0548e4d..7aa6437 100644
 --- a/src/ios/Views/Settings/ToolsSettingsView.swift
 +++ b/src/ios/Views/Settings/ToolsSettingsView.swift
 @@ -1,4 +1,5 @@
@@ -721711,7 +722038,7 @@ index 0548e4d..b875d79 100644
  import UserNotifications
  
  // [T-tools-granular-switches] Two independent switches over the optional tools.
-@@ -121,34 +122,391 @@ enum AgentToolSwitch: String, CaseIterable {
+@@ -121,34 +122,419 @@ enum AgentToolSwitch: String, CaseIterable {
      }
  }
  
@@ -721792,6 +722119,8 @@ index 0548e4d..b875d79 100644
 +    /// [T-device-shell] `agent.run.environment` — app / device / hybrid.
 +    @AppStorage(AgentRunEnvironment.key) private var runEnvironment: String = AgentRunEnvironment.app.rawValue
 +    @AppStorage(QueuedMessageDelivery.key) private var queuedMessageDelivery: String = QueuedMessageDelivery.app.rawValue
++    @AppStorage(LongToolMode.key) private var longToolMode: String = LongToolMode.wait.rawValue
++    @AppStorage(LongToolMode.thresholdKey) private var longToolThreshold: Double = LongToolMode.defaultThreshold
 +    @State private var jitDebugger: Bool? = nil
 +    /// [T-trollstore-jit] Executable memory without a debugger (TrollStore /
 +    /// jailbreak below iOS 26). nil until probed in onAppear.
@@ -721926,6 +722255,8 @@ index 0548e4d..b875d79 100644
 +
 +            messageDeliverySection
 +
++            longToolSection
++
              Section {
                  toolRow(AppLocalized("Browser Use"), tool: "browser_use", icon: "globe", isOn: $browserEnabled)
              } footer: {
@@ -722038,6 +722369,30 @@ index 0548e4d..b875d79 100644
 +        }
 +    }
 +
++    /// [T-background-long-tools] Long tool calls: the turn waits (App,
++    /// default) or the call moves to the background and wakes the agent when
++    /// it finishes (Claude).
++    private var longToolSection: some View {
++        Section {
++            Picker(AppLocalized("Long-Running Tools"), selection: $longToolMode) {
++                Text(AppLocalized("App")).tag(LongToolMode.wait.rawValue)
++                Text(AppLocalized("Run in Background")).tag(LongToolMode.background.rawValue)
++            }
++            if longToolMode == LongToolMode.background.rawValue {
++                Picker(AppLocalized("Move to Background After"), selection: $longToolThreshold) {
++                    Text(verbatim: "15s").tag(15.0)
++                    Text(verbatim: "30s").tag(30.0)
++                    Text(verbatim: "60s").tag(60.0)
++                    Text(verbatim: "2m").tag(120.0)
++                }
++            }
++        } footer: {
++            Text(longToolMode == LongToolMode.background.rawValue
++                 ? AppLocalized("A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own.")
++                 : AppLocalized("The reply waits until every command has finished."))
++        }
++    }
++
 +    private var toolLoadingSection: some View {
 +        // [T-tool-loading-mode] What enters the context, not what is
 +        // approved. Sits above Browser Use because it changes the shape of
@@ -722105,7 +722460,7 @@ index 0548e4d..b875d79 100644
      // MARK: - [T-user-ask] User interaction
  
      @ViewBuilder
-@@ -176,7 +534,7 @@ struct ToolsSettingsView: View {
+@@ -176,7 +562,7 @@ struct ToolsSettingsView: View {
                  Text(AppLocalized("Lets the assistant ask you to choose between options, or to confirm a risky action before doing it, on a card in the chat. Only in chats you are in — never for sub agents, Shortcuts or scheduled tasks. When off, the assistant decides for itself and does not take risky actions without your go-ahead."))
                  if userAskEnabled && userAskNotify && notificationsDenied {
                      Text(AppLocalized("Notifications are off for Minis in iOS Settings — questions will only show when you open the app."))
@@ -722114,7 +722469,7 @@ index 0548e4d..b875d79 100644
                  }
              }
          }
-@@ -191,13 +549,13 @@ struct ToolsSettingsView: View {
+@@ -191,13 +577,13 @@ struct ToolsSettingsView: View {
                   accent: Color = Color.accentColor, isOn: Binding<Bool>) -> some View {
          Toggle(isOn: isOn) {
              HStack(spacing: Self.toolIconSpacing) {
@@ -722131,7 +722486,7 @@ index 0548e4d..b875d79 100644
                  }
              }
          }
-@@ -213,3 +571,739 @@ extension AIChatViewModel {
+@@ -213,3 +599,739 @@ extension AIChatViewModel {
      static let toolsDisabledMessage =
          "This tool is turned off in the app's settings. Tell the user they can enable it there; do not retry."
  }
