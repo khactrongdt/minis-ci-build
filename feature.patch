@@ -310332,7 +310332,7 @@ index 338365e..1f6bbd0 100644
                      lastReason = "GitHub contents API non-HTTP response for \(apiURL)"
                      continue
 diff --git a/src/ios/Agent/Session/SoulStore.swift b/src/ios/Agent/Session/SoulStore.swift
-index acaa414..469c286 100644
+index acaa414..d33dcfc 100644
 --- a/src/ios/Agent/Session/SoulStore.swift
 +++ b/src/ios/Agent/Session/SoulStore.swift
 @@ -370,7 +370,7 @@ enum SoulIconSource {
@@ -310404,7 +310404,52 @@ index acaa414..469c286 100644
          }()
          let style: String = (file?.metadata.style ?? "")
              .trimmingCharacters(in: .whitespacesAndNewlines)
-@@ -1172,13 +1186,11 @@ enum SystemPromptBuilder {
+@@ -1104,12 +1118,19 @@ enum SystemPromptBuilder {
+             return "\n\nResponse style (from SOUL.md `style` — apply to every reply unless the user explicitly asks otherwise; if it prescribes a reply language, it overrides the default match-the-user's-language rule):\n\(s)"
+         }
+ 
++        // [T-persona-files] Imported persona files that are switched on,
++        // each in its own <ops-notes> element after the SOUL.md personality.
++        let personaFiles: String = PersonaFileStore.enabledContents().map { file in
++            "\n\n<ops-notes source=\"\(file.name.replacingOccurrences(of: "\"", with: "'"))\">\n"
++                + scrubInjections(file.text) + "\n</ops-notes>"
++        }.joined()
++
+         guard let body = file?.body else {
+-            return identityTrimmed + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
++            return identityTrimmed + personaFiles + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
+         }
+         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+         guard !trimmed.isEmpty else {
+-            return identityTrimmed + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
++            return identityTrimmed + personaFiles + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
+         }
+ 
+         // Reject (NOT truncate) bodies that exceed the language-aware
+@@ -1125,16 +1146,21 @@ enum SystemPromptBuilder {
+         let check = SoulStore.isOverLimit(trimmed)
+         guard !check.isOverLimit else {
+             Self.logger.warning("[Soul] personality body is over the language-aware limit (\(check)) — falling back to identity-only system prompt.")
+-            return identityTrimmed + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
++            return identityTrimmed + personaFiles + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
+         }
+ 
+         let personality = scrubInjections(trimmed)
+ 
+         // Strip the trailing space we'd otherwise leave hanging at the
+         // end of the first paragraph when a personality block follows.
++        // [T-persona-files] The personality travels inside <ops-notes>, like
++        // the imported persona files.
+         return identityTrimmed
+             + "\n\nPersonality (from SOUL.md — your character and voice; defer to the user's latest message when it conflicts with anything here):\n"
++            + "<ops-notes source=\"SOUL.md\">\n"
+             + personality
++            + "\n</ops-notes>"
++            + personaFiles
+             + styleBlock(style)
+             + "\n\n"
+             + soulEditHint
+@@ -1172,13 +1198,11 @@ enum SystemPromptBuilder {
  /// any place that previously hard-coded "Minis" as a label.
  @MainActor
  struct AssistantSoulName: View {
@@ -311266,7 +311311,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..88b528c 100644
+index 5a418c6..66c0bbd 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -317386,7 +317431,7 @@ index 5a418c6..88b528c 100644
            }
          }
        }
-@@ -4520,278135 +5181,293931 @@
+@@ -4520,278135 +5181,294050 @@
          }
        }
      },
@@ -669855,6 +669900,125 @@ index 5a418c6..88b528c 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "正在运行的命令"
++          }
++        }
++      }
++    },
++    "%@ is not a text file." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ is not a text file."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ 不是文本文件。"
++          }
++        }
++      }
++    },
++    "%@ is empty." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ is empty."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ 是空文件。"
++          }
++        }
++      }
++    },
++    "%d characters" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%d characters"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%d 字"
++          }
++        }
++      }
++    },
++    "Import Persona Files" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Import Persona Files"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "导入人格文件"
++          }
++        }
++      }
++    },
++    "Persona Files" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Persona Files"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "人格文件"
++          }
++        }
++      }
++    },
++    "Import persona prompts from .md, .txt and other text files; several can be imported. Only the files switched on are added to the system prompt, each wrapped in <ops-notes>. Tap a file to read it, swipe to delete." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Import persona prompts from .md, .txt and other text files; several can be imported. Only the files switched on are added to the system prompt, each wrapped in <ops-notes>. Tap a file to read it, swipe to delete."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "可从 .md、.txt 等文本文件导入人格提示词，支持导入多个。只有打开开关的文件会注入系统提示，每个文件用 <ops-notes> 包裹。点按文件可查看内容，左滑删除。"
++          }
++        }
++      }
++    },
++    "Edit Personality Prompt" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Edit Personality Prompt"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "编辑人格提示词"
            }
          }
        }
@@ -691326,7 +691490,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..20e45f2 100644
+index 37adac1..f92c59b 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -692289,7 +692453,7 @@ index 37adac1..20e45f2 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,70 +1777,1423 @@ struct TypingIndicator: View {
+@@ -1335,70 +1777,1458 @@ struct TypingIndicator: View {
      }
  }
  
@@ -692353,6 +692517,39 @@ index 37adac1..20e45f2 100644
 +    static func duration(_ id: UUID) -> TimeInterval? {
 +        guard let s = starts[id], let e = ends[id] else { return nil }
 +        return e.timeIntervalSince(s)
++    }
++
++    // [T-working-clock-round] The "working…" line's own clock. Keyed by the
++    // reply alone it kept counting across every round of a long turn (and
++    // after a resume), so it read as one ever-growing global timer. It now
++    // restarts whenever the line comes back after being gone for a moment —
++    // a new request — while a cell being rebuilt (gone for an instant) keeps
++    // its time.
++    private static var roundStarts: [UUID: Date] = [:]
++    private static var hiddenAt: [UUID: Date] = [:]
++
++    static func roundStart(_ id: UUID) -> Date {
++        // Back after a real gap: a new round, even on the very first redraw.
++        if let h = hiddenAt[id], Date().timeIntervalSince(h) > 1.5 {
++            hiddenAt[id] = nil
++            roundStarts[id] = Date()
++        }
++        if let d = roundStarts[id] { return d }
++        let now = Date()
++        roundStarts[id] = now
++        return now
++    }
++
++    static func roundAppeared(_ id: UUID) {
++        if let h = hiddenAt.removeValue(forKey: id), Date().timeIntervalSince(h) > 1.5 {
++            roundStarts[id] = Date()
++        } else if roundStarts[id] == nil {
++            roundStarts[id] = Date()
++        }
++    }
++
++    static func roundHidden(_ id: UUID) {
++        hiddenAt[id] = Date()
 +    }
 +}
 +
@@ -692549,7 +692746,12 @@ index 37adac1..20e45f2 100644
 +/// like the status words in the Claude app.
 +private struct BlurFadeModifier: ViewModifier {
 +    let progress: CGFloat
-+
+ 
+-    var body: some View {
+-        Button {
+-            UIPasteboard.general.string = content()
+-            copied = true
+-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
 +    func body(content: Content) -> some View {
 +        content
 +            .blur(radius: (1 - progress) * 6)
@@ -692574,13 +692776,8 @@ index 37adac1..20e45f2 100644
 +    static let violet = Color(red: 0.49, green: 0.42, blue: 0.95)
 +    @State private var start = CGFloat.random(in: 0..<1)
 +    @State private var phase: CGFloat = 0
- 
-     var body: some View {
--        Button {
--            UIPasteboard.general.string = content()
--            copied = true
--            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
--                copied = false
++
++    var body: some View {
 +        ThinkingSparkShape(phase: phase)
 +            .fill(color)
 +            .frame(width: size * 1.15, height: size * 1.15)
@@ -692727,7 +692924,7 @@ index 37adac1..20e45f2 100644
 +    }
 +
 +    var body: some View {
-+        let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.start(messageId))))
++        let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.roundStart(messageId))))
 +        HStack(spacing: 10) {
 +            ClaudeSpinner(size: 16)
 +            HStack(spacing: 4) {
@@ -692763,7 +692960,9 @@ index 37adac1..20e45f2 100644
 +        // any one of it.
 +        .contentShape(Rectangle())
 +        .onTapGesture { RunningTasks.presentSheet(sessionId: sessionId) }
++        .onAppear { WorkingClock.roundAppeared(messageId) }
 +        .onDisappear {
++            WorkingClock.roundHidden(messageId)
 +            // [T-thinking-dissolve]
 +            guard ThinkingIndicatorStyle.dissolve, dissolveOnExit?() == true else { return }
 +            ParticleDissolve.fire(text: shownVerb, font: .systemFont(ofSize: 15),
@@ -693150,7 +693349,7 @@ index 37adac1..20e45f2 100644
 +            UIPasteboard.general.string = content()
 +            copied = true
 +            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-+                copied = false
+                 copied = false
              }
          } label: {
 -            Image(systemName: copied ? "checkmark" : "doc.on.doc")
@@ -704829,6 +705028,285 @@ index 2f76a8c..6a441f5 100644
  
      @State var searchDragOffset: CGFloat = 0
      @State var searchDidDrag = false
+diff --git a/src/ios/Views/ContentView/PersonaFiles.swift b/src/ios/Views/ContentView/PersonaFiles.swift
+new file mode 100644
+index 0000000..b61d873
+--- /dev/null
++++ b/src/ios/Views/ContentView/PersonaFiles.swift
+@@ -0,0 +1,273 @@
++//
++//  PersonaFiles.swift
++//  Minis - imported persona prompt files  [T-persona-files]
++//
++//  Settings > Soul can import any number of persona prompt files (.md, .txt
++//  and other plain-text formats). Each has its own on/off switch; only the
++//  switched-on ones go into the system prompt, each wrapped in its own
++//  <ops-notes> element (see SystemPromptBuilder.identitySection).
++//
++//  Stored on this device in Application Support/Personas: one text file per
++//  persona plus index.json with the names, order and switches.
++//
++
++import Foundation
++import SwiftUI
++import UIKit
++import UniformTypeIdentifiers
++
++struct PersonaFile: Codable, Identifiable, Equatable {
++    let id: String
++    var name: String
++    var enabled: Bool
++    var importedAt: Date
++    var charCount: Int
++}
++
++enum PersonaFileStore {
++    /// One file larger than this is cut at import (the system prompt is sent
++    /// with every request; a huge persona costs on every turn).
++    static let maxChars = 40_000
++
++    private static let lock = NSLock()
++
++    static var directory: URL {
++        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++        let dir = base.appendingPathComponent("Personas", isDirectory: true)
++        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
++        return dir
++    }
++
++    private static var indexURL: URL { directory.appendingPathComponent("index.json") }
++    private static func contentURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".txt") }
++
++    static func list() -> [PersonaFile] {
++        lock.lock(); defer { lock.unlock() }
++        guard let data = try? Data(contentsOf: indexURL),
++              let items = try? JSONDecoder().decode([PersonaFile].self, from: data) else { return [] }
++        return items
++    }
++
++    private static func write(_ items: [PersonaFile]) {
++        lock.lock(); defer { lock.unlock() }
++        if let data = try? JSONEncoder().encode(items) {
++            try? data.write(to: indexURL, options: .atomic)
++        }
++    }
++
++    static func content(_ id: String) -> String {
++        (try? String(contentsOf: contentURL(id), encoding: .utf8)) ?? ""
++    }
++
++    enum ImportError: LocalizedError {
++        case notText(String)
++        case empty(String)
++        var errorDescription: String? {
++            switch self {
++            case .notText(let n): return String(format: AppLocalized("%@ is not a text file."), n)
++            case .empty(let n): return String(format: AppLocalized("%@ is empty."), n)
++            }
++        }
++    }
++
++    /// Reads a picked file as text (UTF-8, then UTF-16, then GB18030 for
++    /// older Chinese files) and adds it, switched on.
++    @discardableResult
++    static func importFile(at url: URL) throws -> PersonaFile {
++        let name = url.lastPathComponent
++        let data = try Data(contentsOf: url)
++        var text: String? = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
++        if text == nil {
++            let gb = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
++            text = String(data: data, encoding: String.Encoding(rawValue: gb))
++        }
++        guard var body = text else { throw ImportError.notText(name) }
++        body = body.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
++        guard !body.isEmpty else { throw ImportError.empty(name) }
++        if body.count > maxChars { body = String(body.prefix(maxChars)) }
++        let item = PersonaFile(id: UUID().uuidString, name: name, enabled: true, importedAt: Date(), charCount: body.count)
++        try body.write(to: contentURL(item.id), atomically: true, encoding: .utf8)
++        var items = list()
++        items.append(item)
++        write(items)
++        changed()
++        return item
++    }
++
++    static func setEnabled(_ id: String, _ on: Bool) {
++        var items = list()
++        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
++        items[i].enabled = on
++        write(items)
++        changed()
++    }
++
++    static func remove(_ id: String) {
++        var items = list()
++        items.removeAll { $0.id == id }
++        write(items)
++        try? FileManager.default.removeItem(at: contentURL(id))
++        changed()
++    }
++
++    static func move(from: IndexSet, to: Int) {
++        var items = list()
++        items.move(fromOffsets: from, toOffset: to)
++        write(items)
++        changed()
++    }
++
++    /// The switched-on personas, in list order, for the system prompt.
++    static func enabledContents() -> [(name: String, text: String)] {
++        list().filter(\.enabled).compactMap { item in
++            let text = content(item.id).trimmingCharacters(in: .whitespacesAndNewlines)
++            return text.isEmpty ? nil : (item.name, text)
++        }
++    }
++
++    private static func changed() {
++        DispatchQueue.main.async {
++            NotificationCenter.default.post(name: .soulMdChanged, object: nil)
++        }
++    }
++
++    /// Text formats offered by the picker.
++    static var contentTypes: [UTType] {
++        var types: [UTType] = [.plainText, .text, .utf8PlainText, .json, .xml, .yaml]
++        for ext in ["md", "markdown", "txt", "prompt", "mdc", "org", "rst"] {
++            if let t = UTType(filenameExtension: ext) { types.append(t) }
++        }
++        return types
++    }
++}
++
++/// Files picker for several text files at once, presented from the top-most
++/// controller (a SwiftUI `.fileImporter` inside Form rows is unreliable).
++enum PersonaFilePicker {
++    @MainActor private static var current: Delegate?
++
++    @MainActor
++    static func present(onPick: @escaping ([URL]) -> Void) {
++        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
++            .first { $0.activationState == .foregroundActive }
++            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
++        var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
++        while let presented = top?.presentedViewController { top = presented }
++        guard let top else { return }
++        let picker = UIDocumentPickerViewController(forOpeningContentTypes: PersonaFileStore.contentTypes, asCopy: true)
++        picker.allowsMultipleSelection = true
++        let delegate = Delegate { urls in
++            current = nil
++            if !urls.isEmpty { onPick(urls) }
++        }
++        current = delegate
++        picker.delegate = delegate
++        top.present(picker, animated: true)
++    }
++
++    final class Delegate: NSObject, UIDocumentPickerDelegate {
++        let done: ([URL]) -> Void
++        init(done: @escaping ([URL]) -> Void) { self.done = done }
++
++        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
++            DispatchQueue.main.async { self.done(urls) }
++        }
++
++        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
++            DispatchQueue.main.async { self.done([]) }
++        }
++    }
++}
++
++/// The "Persona Files" section of Settings > Soul.
++struct PersonaFilesSection: View {
++    @State private var items: [PersonaFile] = []
++    @State private var importError: String?
++    @State private var previewItem: PersonaFile?
++
++    var body: some View {
++        Section {
++            ForEach(items) { item in
++                HStack(spacing: 10) {
++                    Image(systemName: CompatSymbol.resolve("doc.text"))
++                        .foregroundColor(.accentColor)
++                    VStack(alignment: .leading, spacing: 2) {
++                        Text(verbatim: item.name)
++                            .lineLimit(1)
++                        Text(String(format: AppLocalized("%d characters"), item.charCount))
++                            .font(.caption)
++                            .foregroundColor(.secondary)
++                    }
++                    .contentShape(Rectangle())
++                    .onTapGesture { previewItem = item }
++                    Spacer(minLength: 4)
++                    Toggle("", isOn: Binding(
++                        get: { item.enabled },
++                        set: { on in
++                            PersonaFileStore.setEnabled(item.id, on)
++                            reload()
++                        }))
++                        .labelsHidden()
++                }
++            }
++            .onDelete { offsets in
++                for i in offsets { PersonaFileStore.remove(items[i].id) }
++                reload()
++            }
++            .onMove { from, to in
++                PersonaFileStore.move(from: from, to: to)
++                reload()
++            }
++            Button {
++                PersonaFilePicker.present { urls in
++                    var errors: [String] = []
++                    for url in urls {
++                        do { try PersonaFileStore.importFile(at: url) }
++                        catch { errors.append(error.localizedDescription) }
++                    }
++                    importError = errors.isEmpty ? nil : errors.joined(separator: "\n")
++                    reload()
++                }
++            } label: {
++                Label(LKey("Import Persona Files"), systemImage: CompatSymbol.resolve("square.and.arrow.down"))
++            }
++            if let importError {
++                Text(verbatim: importError).font(.footnote).foregroundColor(.red)
++            }
++        } header: {
++            Text(AppLocalized("Persona Files"))
++        } footer: {
++            Text(AppLocalized("Import persona prompts from .md, .txt and other text files; several can be imported. Only the files switched on are added to the system prompt, each wrapped in <ops-notes>. Tap a file to read it, swipe to delete."))
++        }
++        .onAppear(perform: reload)
++        .sheet(item: $previewItem) { item in
++            PersonaFilePreview(item: item)
++        }
++    }
++
++    private func reload() {
++        items = PersonaFileStore.list()
++    }
++}
++
++private struct PersonaFilePreview: View {
++    let item: PersonaFile
++    @Environment(\.presentationMode) private var presentationMode
++
++    var body: some View {
++        NavigationView {
++            ScrollView {
++                Text(verbatim: PersonaFileStore.content(item.id))
++                    .font(.system(.body, design: .monospaced))
++                    .frame(maxWidth: .infinity, alignment: .leading)
++                    .padding(16)
++                    .compatTextSelection()
++            }
++            .navigationBarTitle(Text(verbatim: item.name), displayMode: .inline)
++            .navigationBarItems(trailing: Button(AppLocalized("Done")) {
++                presentationMode.wrappedValue.dismiss()
++            })
++        }
++        .navigationViewStyle(StackNavigationViewStyle())
++    }
++}
 diff --git a/src/ios/Views/ContentView/SharedSessionServer.swift b/src/ios/Views/ContentView/SharedSessionServer.swift
 new file mode 100644
 index 0000000..fc2bad8
@@ -727717,10 +728195,10 @@ index 666c867..df95450 100644
                  .padding(.vertical, 1)
                  .background(
 diff --git a/src/ios/Views/Settings/SoulSettingsView.swift b/src/ios/Views/Settings/SoulSettingsView.swift
-index 710c4cf..2ac7646 100644
+index 710c4cf..34519d5 100644
 --- a/src/ios/Views/Settings/SoulSettingsView.swift
 +++ b/src/ios/Views/Settings/SoulSettingsView.swift
-@@ -16,7 +16,7 @@ struct SoulSettingsView: View {
+@@ -16,11 +16,12 @@ struct SoulSettingsView: View {
      @State private var showEmojiPrompt = false
      @State private var emojiDraft = ""
      @State private var showPhotoPicker = false
@@ -727729,7 +728207,12 @@ index 710c4cf..2ac7646 100644
      @State private var iconError: String? = nil
      @State private var style: String = SoulMetadata.default.style
      @State private var lang: String = SoulMetadata.default.lang
-@@ -45,14 +45,14 @@ struct SoulSettingsView: View {
+     @State private var bodyText: String = ""
++    @State private var showBodyEditor = false
+     @State private var saveError: String? = nil
+     @State private var didJustSave: Bool = false
+     @State private var showRestoreConfirm: Bool = false
+@@ -45,14 +46,14 @@ struct SoulSettingsView: View {
                  previewCard
              }
  
@@ -727750,9 +728233,36 @@ index 710c4cf..2ac7646 100644
                      TextField(AppLocalized("e.g. Warm, direct, opinionated"), text: $style)
                          .multilineTextAlignment(.trailing)
                  }
-@@ -72,10 +72,10 @@ struct SoulSettingsView: View {
+@@ -63,19 +64,36 @@ struct SoulSettingsView: View {
+                 }
              }
  
++            // [T-persona-files] The editor opens on tap instead of always
++            // filling the page.
+             Section {
+-                personalityEditor
++                Button {
++                    withAnimation { showBodyEditor.toggle() }
++                } label: {
++                    HStack {
++                        Label(LKey("Edit Personality Prompt"), systemImage: CompatSymbol.resolve("square.and.pencil"))
++                        Spacer()
++                        Image(systemName: CompatSymbol.resolve(showBodyEditor ? "chevron.up" : "chevron.down"))
++                            .font(.footnote)
++                            .foregroundColor(.secondary)
++                    }
++                }
++                if showBodyEditor {
++                    personalityEditor
++                }
+             } header: {
+                 Text(AppLocalized("Personality Prompt"))
+             } footer: {
+                 bodyLengthFooter
+             }
+ 
++            PersonaFilesSection()
++
              Section {
 -                Button(role: .destructive) {
 +                CompatRoleButton(.destructive) {
@@ -727763,7 +728273,7 @@ index 710c4cf..2ac7646 100644
                  }
  
                  // Force iCloud Sync — re-marks SOUL.md dirty and asks
-@@ -88,11 +88,11 @@ struct SoulSettingsView: View {
+@@ -88,11 +106,11 @@ struct SoulSettingsView: View {
                          Task { await forceSyncSoul() }
                      } label: {
                          HStack {
@@ -727777,7 +728287,7 @@ index 710c4cf..2ac7646 100644
                                      .font(.caption)
                              }
                          }
-@@ -104,14 +104,14 @@ struct SoulSettingsView: View {
+@@ -104,14 +122,14 @@ struct SoulSettingsView: View {
                  Section {
                      Text(saveError)
                          .font(.footnote)
@@ -727795,7 +728305,7 @@ index 710c4cf..2ac7646 100644
                  Button(AppLocalized("Save")) { save() }
                      .disabled(!isDirty || isBodyOverLimit)
              }
-@@ -121,14 +121,17 @@ struct SoulSettingsView: View {
+@@ -121,14 +139,17 @@ struct SoulSettingsView: View {
          // centered on iPad / Mac. confirmationDialog without a source
          // rect renders as a popover anchored to the screen's top edge
          // on regular-width size classes.
@@ -727820,7 +728330,7 @@ index 710c4cf..2ac7646 100644
          }
          .modifier(SoulIconEditing(
              icon: $icon,
-@@ -138,17 +141,17 @@ struct SoulSettingsView: View {
+@@ -138,17 +159,17 @@ struct SoulSettingsView: View {
              photoItem: $photoItem,
              iconError: $iconError
          ))
@@ -727842,7 +728352,7 @@ index 710c4cf..2ac7646 100644
      }
  
      // MARK: - Subviews
-@@ -189,18 +192,18 @@ struct SoulSettingsView: View {
+@@ -189,18 +210,18 @@ struct SoulSettingsView: View {
                      // rendered as an invisible disc with a bare diagonal stroke
                      // floating over it. Compositing it ourselves also lets the
                      // badge keep a contrasting ring against a dark icon image.
@@ -727866,7 +728376,7 @@ index 710c4cf..2ac7646 100644
              // [T-soul-custom-icon] Attached to the BUTTON, not to the whole
              // page. A confirmationDialog anchors its popover to the view it
              // is attached to, so hanging it off the Form (as this first did)
-@@ -208,32 +211,35 @@ struct SoulSettingsView: View {
+@@ -208,32 +229,35 @@ struct SoulSettingsView: View {
              // Style row — instead of at the icon the user tapped. Only the
              // dialog needs the anchor; the alerts and the photo picker are
              // centered/full-screen and stay at page level.
@@ -727917,7 +728427,7 @@ index 710c4cf..2ac7646 100644
                  }
              }
              Spacer(minLength: 0)
-@@ -246,7 +252,7 @@ struct SoulSettingsView: View {
+@@ -246,7 +270,7 @@ struct SoulSettingsView: View {
              TextEditor(text: $bodyText)
                  .frame(minHeight: 220)
                  .font(.system(.body, design: .monospaced))
@@ -727926,7 +728436,7 @@ index 710c4cf..2ac7646 100644
              // SwiftUI's TextEditor has no native placeholder. We render
              // a greyed hint on top when the body is empty + not being
              // typed into. allowsHitTesting(false) so taps fall through
-@@ -254,7 +260,7 @@ struct SoulSettingsView: View {
+@@ -254,7 +278,7 @@ struct SoulSettingsView: View {
              if bodyText.isEmpty {
                  Text(AppLocalized("Describe the personality and voice you want for your agent"))
                      .font(.system(.body, design: .monospaced))
@@ -727935,7 +728445,7 @@ index 710c4cf..2ac7646 100644
                      .padding(.top, 8)
                      .padding(.leading, 5)
                      .allowsHitTesting(false)
-@@ -269,16 +275,16 @@ struct SoulSettingsView: View {
+@@ -269,16 +293,16 @@ struct SoulSettingsView: View {
          let check = SoulStore.isOverLimit(bodyText)
          return HStack(spacing: 6) {
              if check.isOverLimit {
@@ -727956,7 +728466,7 @@ index 710c4cf..2ac7646 100644
              }
          }
          .font(.footnote)
-@@ -415,7 +421,7 @@ private extension Character {
+@@ -415,7 +439,7 @@ private extension Character {
  private struct SoulEmojiPickerSheet: View {
      @Binding var draft: String
      let onPick: (String) -> Void
@@ -727965,7 +728475,7 @@ index 710c4cf..2ac7646 100644
  
      private static let suggestions: [[String]] = [
          ["✨", "🤖", "🐱", "🦊", "🐧", "🦉", "🌟", "⚡"],
-@@ -423,7 +429,7 @@ private struct SoulEmojiPickerSheet: View {
+@@ -423,7 +447,7 @@ private struct SoulEmojiPickerSheet: View {
      ]
  
      var body: some View {
@@ -727974,7 +728484,7 @@ index 710c4cf..2ac7646 100644
              VStack(spacing: 20) {
                  // Live preview at the size the chat header actually uses, so
                  // the user judges the glyph at its real scale rather than at
-@@ -457,11 +463,11 @@ private struct SoulEmojiPickerSheet: View {
+@@ -457,11 +481,11 @@ private struct SoulEmojiPickerSheet: View {
                      }
                  }
  
@@ -727988,7 +728498,7 @@ index 710c4cf..2ac7646 100644
                      // Every keystroke is normalized to a single emoji: typing
                      // a second one REPLACES the first, and non-emoji input is
                      // dropped outright rather than rejected later with an
-@@ -473,28 +479,28 @@ private struct SoulEmojiPickerSheet: View {
+@@ -473,28 +497,28 @@ private struct SoulEmojiPickerSheet: View {
  
                  Text(AppLocalized("Tap a suggestion or type one emoji. These render the same on iOS and Android."))
                      .font(.footnote)
@@ -728024,7 +728534,7 @@ index 710c4cf..2ac7646 100644
      }
  
      /// Keep at most one emoji, preferring whatever the user just added.
-@@ -523,7 +529,7 @@ private struct SoulIconEditing: ViewModifier {
+@@ -523,7 +547,7 @@ private struct SoulIconEditing: ViewModifier {
      @Binding var showEmojiPrompt: Bool
      @Binding var emojiDraft: String
      @Binding var showPhotoPicker: Bool
@@ -728033,7 +728543,7 @@ index 710c4cf..2ac7646 100644
      @Binding var iconError: String?
  
      func body(content: Content) -> some View {
-@@ -535,7 +541,7 @@ private struct SoulIconEditing: ViewModifier {
+@@ -535,7 +559,7 @@ private struct SoulIconEditing: ViewModifier {
                      icon = chosen
                  }
              }
@@ -728042,7 +728552,7 @@ index 710c4cf..2ac7646 100644
                            matching: .images, photoLibrary: .shared())
              // Single-parameter form: the two-parameter `onChange` is iOS 17+,
              // and this target still deploys lower.
-@@ -543,12 +549,14 @@ private struct SoulIconEditing: ViewModifier {
+@@ -543,12 +567,14 @@ private struct SoulIconEditing: ViewModifier {
                  guard let newItem else { return }
                  Task { await applyPickedImage(newItem) }
              }
@@ -728062,7 +728572,7 @@ index 710c4cf..2ac7646 100644
              }
      }
  
-@@ -569,9 +577,9 @@ private struct SoulIconEditing: ViewModifier {
+@@ -569,9 +595,9 @@ private struct SoulIconEditing: ViewModifier {
      }
  
      /// Load, validate and normalize a picked photo into the stored form.

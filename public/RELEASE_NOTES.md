@@ -19,6 +19,8 @@
 - 新增「与电脑共享会话」（设置 → iCloud 同步）：同一 Wi-Fi 下用电脑浏览器打开地址，即可查看并继续手机上的对话，两边共用同一个会话 / New "Share Sessions with a Computer" (Settings → iCloud Sync): open the address in a computer's browser on the same Wi-Fi to read and continue your phone's conversations in the same session
 - 输入框上方的工具状态条长按可关闭；外观 → 工具状态条新增「显示工具状态条」开关 / Long-press the tool status bar to close it; new "Show Status Bar" switch in Appearance
 - 外观新增：加高输入框、工具调用时保持思考中显示、状态文字逐字浮现（保留原翻牌动画）、思考结束粒子消散效果 / New in Appearance: taller input box, keep the working indicator during tool calls, letter-by-letter status text (on top of the flip animation), and a particle dissolve when thinking ends
+- 灵魂 → 人格：可导入多个 .md / .txt 等文本人格文件，每个文件有开关，只注入打开的；人格提示词编辑框改为点按展开；注入内容用 <ops-notes> 包裹 / Soul → Personality: import several persona files (.md, .txt and other text), each with its own switch — only those switched on are used; the prompt editor opens on tap; injected text is wrapped in <ops-notes>
+- 「思考中」计时改为每一轮重新计时，不再整轮累加 / The working timer now restarts for each round instead of adding up across the whole turn
 - 修复 iOS 15 / 16 上灵动岛小组件启动崩溃 / Fixed the Live Activity widget crashing at launch on iOS 15 / 16
 
 ## 上一版 / Previous build (51)
