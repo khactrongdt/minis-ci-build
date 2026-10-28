@@ -8,6 +8,7 @@
 
 ## 更新内容 / What's new
 
+- 一轮里连续写入/编辑多个文件时合并为一行「已写入 N 个文件 · 已编辑 N 个文件」,点开可逐个查看;单个文件仍单独显示 / Consecutive file writes/edits in one turn fold into a single "Wrote N files · Edited N files" row (tap to see each); a single file still shows on its own
 - 新增 Artifacts：侧边栏设置按钮旁的新按钮，集中查看 AI 写出的网页、文档、代码和图片，带预览、筛选、搜索、置顶和分享，网页可直接运行 / New Artifacts page (button beside Settings in the sidebar): every page, document, code file and image the agent wrote, with previews, filters, search, pinning and sharing; web pages run live
 - 可用工具新增「自动压缩上下文」：上下文用到设定比例（60%–90%）时自动压缩较早的消息，AI 无缝继续工作 / New "Auto-Compact Context" option in Tools: when the context reaches the chosen share (60–90%), earlier messages are summarized automatically and the agent keeps working
 - 压缩对话时显示 Claude 风格的「正在自动压缩对话…」动画和用时 / While compacting, a Claude-style "Compacting conversation…" animation with elapsed time is shown
