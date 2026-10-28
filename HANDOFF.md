@@ -206,6 +206,7 @@
 - 状态词不再在 60 秒后锁成「仍在处理」，整轮轮换。WaveInText 默认全显示（revealed=Int.max），onAppear 才从 0 开始动画，防止 onAppear 不触发时文字不可见。
 - 隐藏思考：`HiddenThinkingGate.isOpen` 恒 false，思考样式「不显示」时不再出现紫色替身。
 - Claude 风格下未折叠的 shell/读取/浏览器/读图/记忆调用改用 `ClaudeSingleToolRow`（复用 ToolGroupSingleCall），不再回退成 ToolCapsuleView。
+- Artifacts 显式标记（参照 Claude artifacts_info：>15 行、自包含、用户会修改/复用、拿不准就不建、一次任务通常一个）：file_write/file_edit 新增可选参数 `artifact`；`recordArtifact` 只在 artifact=true 或该路径已在 ArtifactStore 中时记录；系统提示加「Artifacts」一条。原文件名启发式过滤保留作第二道。
 - ClaudeTodoRow 在条目变化时发 `.minisAttachmentSizeChanged` 让列表重测高度（之前重叠需手动刷新）。
 
 ## 公开发布（第 43 次起）

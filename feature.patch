@@ -300313,7 +300313,7 @@ index 4f6a4cf..1baa11d 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
-index e34f703..314ab12 100644
+index e34f703..734713a 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 @@ -422,6 +422,69 @@ extension AIChatViewModel {
@@ -300582,7 +300582,7 @@ index e34f703..314ab12 100644
          default:
              toolOutput = "Error: Unknown tool '\(tu.name)'"
              toolSuccess = false
-@@ -1441,3 +1580,250 @@ enum BatchToolOrder {
+@@ -1441,3 +1580,257 @@ enum BatchToolOrder {
      }
  }
  // END BatchToolOrder
@@ -300666,8 +300666,15 @@ index e34f703..314ab12 100644
 +        guard let data = argsJson.data(using: .utf8),
 +              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
 +              let path = dict["path"] as? String, !path.isEmpty,
-+              !path.hasPrefix("/var/minis/skills/"), !path.hasPrefix("/var/minis/memory/"),
-+              let url = await resolvePathForDirectRead(path) else { return }
++              !path.hasPrefix("/var/minis/skills/"), !path.hasPrefix("/var/minis/memory/") else { return }
++        // [T-artifacts-explicit] Only what the model marked as a deliverable
++        // (`artifact: true`), or a file it marked before (edits keep it fresh).
++        // Recording every write put tests and helper scripts next to the main
++        // file; Claude creates artifacts the same opt-in way.
++        let flag = dict["artifact"]
++        let marked = (flag as? Bool) ?? ((flag as? String).map { $0.lowercased() == "true" } ?? false)
++        let known = await MainActor.run { ArtifactStore.shared.records.contains { $0.linuxPath == path } }
++        guard marked || known, let url = await resolvePathForDirectRead(path) else { return }
 +        let sid = sessionId
 +        await MainActor.run {
 +            ArtifactStore.shared.record(linuxPath: path, hostURL: url, sessionId: sid)
@@ -304516,7 +304523,7 @@ index b857b62..f6ed12a 100644
          // so lift a temporary mute rather than dropping the request on the
          // floor. Ordered before the `canSpeakNow` guard, which folds in
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..7d81fc9 100644
+index c52db07..e4652bf 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -304581,7 +304588,7 @@ index c52db07..7d81fc9 100644
          // [T-soul-md] Layer 1 is rendered by SystemPromptBuilder, which
          // owns the "You are <name>, a capable AI assistant running on an
          // iOS device ..." identity sentence (parametric on SOUL.md's
-@@ -74,12 +103,20 @@ extension AIChatViewModel {
+@@ -74,12 +103,22 @@ extension AIChatViewModel {
              // Minis has no in-app scheduler (see 'Scheduled tasks'), so the only
              // truthful alternatives are poll-now or tell-the-user-nothing-runs.
              + "Execution discipline for long-running or dispatched work: make tool calls immediately instead of describing intentions, and keep working until the task is complete. "
@@ -304593,6 +304600,8 @@ index c52db07..7d81fc9 100644
              + "- file_read: Read file contents (faster than cat).\n"
              + "- file_write: Create new files or overwrite existing files (faster than echo/tee).\n"
              + "- file_edit: Edit existing files with exact string replacement (old_string → new_string). Preferred over file_write for modifications — always file_read first.\n"
++            // [T-artifacts-explicit]
++            + "- Artifacts: the user's Artifacts page lists only files you mark with `artifact: true` in file_write / file_edit. Mark the substantial, self-contained deliverable the user will open or reuse (a page, document, app, main program); never tests, scratch or helper scripts, build/config files or logs. If unsure, do not mark. Usually one artifact per task.\n"
 +            // [T-search-files]
 +            + "- search_files: Native regex search across a directory tree; use it instead of grep/rg in the shell to find code or text.\n"
 +            // [T-todo-plan]
@@ -304603,7 +304612,7 @@ index c52db07..7d81fc9 100644
              // [T-tools-master-switch] Settings › Tools off ⇒ neither bullet:
              // the tool is not in the schema, so the prompt must not claim it.
              + (!Self.toolEnabled(.browser) ? "" :
-@@ -90,22 +127,24 @@ extension AIChatViewModel {
+@@ -90,22 +129,24 @@ extension AIChatViewModel {
              // a capability the prompt does not describe honestly gets misused).
              + ((isHelper || !Self.toolEnabled(.agents)) ? "" :
                 "- subagent_task: Delegate a self-contained task to a sub agent that runs its own tool loop in an isolated hidden session, and inspect or stop the ones you started. Full contract in the tool schema. Two things it does not say: the `<agent_callback>` result and progress messages are written by the system, not typed by the user; and while a sub agent runs the user sees it in the tool bar and can watch or stop it.\n")
@@ -304636,7 +304645,7 @@ index c52db07..7d81fc9 100644
              + "  /var/minis/offloads/    — Auto-saved large outputs. Read with file_read.\n"
              + "  /var/minis/browser/     — Browser screenshots and extracts.\n"
              + "  /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.\n"
-@@ -155,6 +194,22 @@ extension AIChatViewModel {
+@@ -155,6 +196,22 @@ extension AIChatViewModel {
              + "When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: "
              + "`python3 -m http.server 8765 > /dev/null 2>&1 &`. "
              + "Without redirection the server dies silently after the command finishes.\n"
@@ -304659,7 +304668,7 @@ index c52db07..7d81fc9 100644
              // [T-prompt-file-search-rg] One bullet for finding files and searching
              // their contents. Measured on an iPhone 11 (2026-09-25, 32 MB Python
              // stdlib tree): busybox `grep -r` took 85-174 s per search, `rg` 1.5-2.9 s.
-@@ -178,6 +233,7 @@ extension AIChatViewModel {
+@@ -178,6 +235,7 @@ extension AIChatViewModel {
              + "Tone and style:\n"
              + "- Reply in the language that best matches the user's input. Only switch languages when the user explicitly asks.\n"
              + "- Be concise. Prefer action over explanation — when the user asks for something that can be done via shell, do it directly.\n\n"
@@ -304667,7 +304676,7 @@ index c52db07..7d81fc9 100644
              + "Native Apple framework commands (available to run via shell_execute):\n"
              + "CLI tools at /usr/local/bin with the apple- prefix give you access to iOS frameworks (alarm, bluetooth, calendar, clipboard, device, healthkit, homekit, location, maps, media, nfc, nlp, notification, open, photos, player, reminders, speak, speech, vision, weather). "
              + "All output JSON (--compact to minify, -q for data-only). Run any tool with --help for full usage. "
-@@ -198,7 +254,6 @@ extension AIChatViewModel {
+@@ -198,7 +256,6 @@ extension AIChatViewModel {
              + "minis-model-use: Invoke other LLM models pre-configured by the user. "
              + "This is a single, tool-less request to one specific model. "
              + (Self.toolEnabled(.agents) && !isHelper ? "For delegating a whole task that needs tools and multiple rounds, use the subagent_task tool instead. " : "")
@@ -304675,7 +304684,7 @@ index c52db07..7d81fc9 100644
              + "Run `minis-model-use list` via shell_execute to see them (includes each model's modality capabilities like image_output, audio_output, etc.), "
              + "`search <query>` to filter by name/provider. "
              + "`run --model <id_or_name>` sends an OpenAI Chat Completions request; pass input via --input <json_file> or stdin, "
-@@ -228,6 +283,7 @@ extension AIChatViewModel {
+@@ -228,6 +285,7 @@ extension AIChatViewModel {
              + "Only use this for genuinely interactive sessions — for everything else, use shell_execute. "
              + "Examples: [Open Terminal](minis://open_terminal), [Login to SSH](minis://open_terminal?init_command=ssh%20user%40host).\n\n"
              + "minis-config: read or change Minis settings programmatically. Run `minis-config --help` to see subcommands and `minis-config topic-help <topic>` for details on a specific area. For array-valued fields (e.g. `models`, `groups`, `envvars`, `defaults.agentLoopEntries`) the `get` subcommand accepts `--filter <keywords>` (whitespace-AND, case-insensitive substring match against each element's JSON) and `--page <N> --page-size <N>` (default 20, max 100) — use these instead of dumping the full list when you only need a subset, and check the response's `pagination` / `agent_hint` fields for the next-page command. Every write triggers a confirmation sheet in-app and is logged to a revertable audit (1000-entry rolling log). After a successful change the response includes a `user_message` field — relay it (or paraphrase) so the user knows how to review or revert via Logs → Config Changes. If the call returns `permission_denied`, the user has disabled minis-config in Settings → Permissions; relay that message and don't retry. You CAN add a provider (`add providers` with providerType + label, optional customBaseURL/appendV1Suffix/imageEndpointMode) and write its API key — set `providers.<id>.apiKey` (or include `apiKey` in the add payload) with either a literal key or a `$$ENV_VAR` reference resolved from the user's environment variables. Secrets are write-only: `get` never echoes an API key, and reading `providers.<id>.apiKey` / `.oauthToken` still returns permission_denied. Do not try to read API keys/OAuth tokens, or to set OAuth tokens (minted by the in-app login), permission levels, or environment-variable values — those stay locked.\n\n"
@@ -304683,7 +304692,7 @@ index c52db07..7d81fc9 100644
              + "Environment variables:\n"
              + "- Shell environment variables may contain sensitive API keys, tokens, or passwords. "
              + "NEVER echo, print, cat, or otherwise output their values to stdout/stderr. "
-@@ -247,6 +303,10 @@ extension AIChatViewModel {
+@@ -247,6 +305,10 @@ extension AIChatViewModel {
              + "- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.\n"
              + "- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.\n"
              + "- Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.\n"
@@ -304694,7 +304703,7 @@ index c52db07..7d81fc9 100644
              + "- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.\n"
              + "- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.\n"
              + "- What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.\n"
-@@ -257,6 +317,149 @@ extension AIChatViewModel {
+@@ -257,6 +319,149 @@ extension AIChatViewModel {
              + "(Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"
      }
  
@@ -304844,7 +304853,7 @@ index c52db07..7d81fc9 100644
      /// [T-memory-toggle-gates-injection-and-tools-ios]
      /// One-paragraph addendum that tells the model the current memory
      /// gate state. Appended to baseSystemPrompt at every assemble site.
-@@ -283,3 +486,118 @@ extension AIChatViewModel {
+@@ -283,3 +488,118 @@ extension AIChatViewModel {
          }
      }
  }
@@ -305003,7 +305012,7 @@ index 4332962..d0221ee 100644
          let locale = Locale(identifier: preferred)
          let localizedName = locale.localizedString(forIdentifier: preferred)
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift b/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
-index d0a9d11..79a5b52 100644
+index d0a9d11..e1b1a63 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ToolDefinitions.swift
 @@ -27,7 +27,12 @@ extension AIChatViewModel {
@@ -305035,7 +305044,33 @@ index d0a9d11..79a5b52 100644
              ),
              AgentToolDefinition(
                  name: "file_read",
-@@ -253,6 +260,72 @@ extension AIChatViewModel {
+@@ -82,9 +89,11 @@ extension AIChatViewModel {
+                     "content": AgentToolParam(type: .string, description: "The text content to write to the file. For large content prefer several appending calls over one huge one — see the tool description."),
+                     "append": AgentToolParam(type: .boolean, description: "If true, append to existing file instead of overwriting (default: false)"),
+                     "create_dirs": AgentToolParam(type: .boolean, description: "If true, create parent directories if they don't exist (default: false)"),
++                    // [T-artifacts-explicit] Like Claude: the model decides what is an artifact.
++                    "artifact": AgentToolParam(type: .boolean, description: "Set true only when this file IS the deliverable the user asked for and will open, reuse or keep (the web page, document, report, app or main program) — substantial (roughly 15+ lines) and self-contained. Leave it unset for tests, scratch / debug / helper scripts, build and config files, logs and temporary copies. When unsure, leave it unset. Usually at most one artifact per task; later edits to it keep it an artifact automatically."),
+                 ],
+                 required: ["tool_title", "path", "content"],
+-                propertyOrdering: ["tool_title", "path", "content", "append", "create_dirs"]
++                propertyOrdering: ["tool_title", "path", "content", "append", "create_dirs", "artifact"]
+             ),
+             AgentToolDefinition(
+                 name: "file_edit",
+@@ -95,9 +104,11 @@ extension AIChatViewModel {
+                     "old_string": AgentToolParam(type: .string, description: "The exact text to find in the file. Must match precisely including whitespace and indentation. Must be unique in the file unless replace_all is true."),
+                     "new_string": AgentToolParam(type: .string, description: "The replacement text. Use empty string to delete old_string."),
+                     "replace_all": AgentToolParam(type: .boolean, description: "If true, replace ALL occurrences of old_string (default: false)"),
++                    // [T-artifacts-explicit] Like Claude: the model decides what is an artifact.
++                    "artifact": AgentToolParam(type: .boolean, description: "Set true only when this file IS the deliverable the user asked for and will open, reuse or keep (the web page, document, report, app or main program) — substantial (roughly 15+ lines) and self-contained. Leave it unset for tests, scratch / debug / helper scripts, build and config files, logs and temporary copies. When unsure, leave it unset. Usually at most one artifact per task; later edits to it keep it an artifact automatically."),
+                 ],
+                 required: ["tool_title", "path", "old_string", "new_string"],
+-                propertyOrdering: ["tool_title", "path", "old_string", "new_string", "replace_all"]
++                propertyOrdering: ["tool_title", "path", "old_string", "new_string", "replace_all", "artifact"]
+             ),
+             AgentToolDefinition(
+                 name: "browser_use",
+@@ -253,6 +264,72 @@ extension AIChatViewModel {
              tools.append(Self.userAskToolDefinition)
          }
  
@@ -305108,7 +305143,7 @@ index d0a9d11..79a5b52 100644
          return tools
      }
  
-@@ -295,3 +368,103 @@ extension AIChatViewModel {
+@@ -295,3 +372,103 @@ extension AIChatViewModel {
          return lines.joined(separator: "\n") + "\n"
      }
  }

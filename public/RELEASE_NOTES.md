@@ -12,6 +12,7 @@
 - 深度思考样式为「不显示」时不再出现深度思考动画，整段思考都显示「思考中」/ With thinking set to "Not Shown" the deep-thinking animation no longer appears; the working line covers the whole reasoning
 - Claude 风格下未折叠的工具调用不再显示成 App 原样式 / In the Claude style, tool calls that are not folded no longer fall back to the classic look
 - 修复任务清单与下方内容重叠（需手动刷新才恢复）/ Fixed the task list overlapping the rows below until a manual refresh
+- Artifacts 改为和 Claude 一样由 AI 主动标记：只有 AI 标为「成果文件」的网页、文档、程序才会收录，测试、辅助脚本等不再混入 / Artifacts now work like Claude's: only files the agent marks as the deliverable (page, document, app, main program) are listed; tests and helper scripts stay out
 - 修复开启「工具调用时保持思考中显示」后，AI 开始输出正文时思考中动画不消失、要等输出完才消失 / Fixed the working indicator (with "Keep Indicator During Tool Calls" on) staying up while the reply was being written; it now disappears as soon as the text starts
 - iCloud 同步状态页在没有 iCloud 权限的安装方式下显示「不可用」，不再显示「开启 / 正在启动…」/ The iCloud Sync status page now says "Unavailable" on installs without iCloud permission instead of "On / Starting…"
 - 修复打开 iCloud 同步页、点按状态或打开 iCloud 同步开关时闪退（开关打开后每次启动都闪退）：巨魔 / 自签安装没有 iCloud 权限，现在会提示不可用并禁用开关 / Fixed crashes when opening the iCloud Sync page, tapping its status or turning sync on (and at every launch once it was on): TrollStore and sideloaded installs have no iCloud permission; the page now says so and the switch is disabled
