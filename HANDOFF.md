@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.8.0，第 54 次编译）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 55 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 55）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 56）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -189,6 +189,12 @@
 - 用户要求 iOS 14 保留无调试器 JIT：又拆回两个巨魔包。`Minis-TrollStore.tipa`（iOS 15+，无 dynamic-codesigning，含 FileProvider）；`Minis-iOS14-TrollStore.tipa`（CI 复制后用 PlistBuddy 给权限加 dynamic-codesigning 再 ldid 重签主程序，删 FileProvider，widget 保留）。
 - iOS 15/16 的 JIT：巨魔「JIT 启动」/ App 内「Enable with TrollStore」（apple-magnifier://enable-jit）让进程 CS_DEBUGGED，之后自映射可执行内存可用。`+[ISHKernel jitSelfMapAvailable]` 改为：结果为否且进程变为 debugged 时重测一次（原来 dispatch_once 永久缓存）。
 - 第 53 次的 widget 修复（部署 14.0、弱链、16.2 以下 exit）保留，它修的是扩展自身的 dyld 崩溃日志。
+
+## 第 55 次编译包含
+- 第 54 次后用户反馈 iOS 15/16 巨魔版仍秒退无日志；另一份 1.8.0 崩溃（iOS 27，非巨魔）在 CloudKit：打开设置 → iCloud 页 / 点状态 / 开 iCloud 开关即崩，开关开着则每次启动崩（Exception 6/Signal 5，栈 CloudKit ← Minis ← SwiftUI）。
+- `CloudKitAvailability`（CloudSyncEngine.swift 顶部）：读自身签名的 `com.apple.developer.icloud-container-identifiers` 是否含 iCloud.com.openminis.app。CloudSyncEngine.start/deleteAllCloudData/discoverDeviceZones、SyncV2Bootstrap.startIfEnabled、MigrationEngine 的 count/purge/delete/listAllZones 均先检查；iCloud 设置页无权限时显示说明并禁用开关。
+- 巨魔权限新增 `com.apple.private.security.storage.AppDataContainers`（TrollStore README：no-sandbox + platform-application 访问自身数据容器可能需要）。这是 iOS 15/16 秒退的最新怀疑点，尚未验证。若仍崩，下一步：出最小权限测试包（只留 no-sandbox + get-task-allow），再逐个加回 platform-application / persona-mgmt / increased-memory-limit / cs.* 定位。
+- 收到的 AgentWidgetExtension-2026-08-28 日志是 1.13(19) 的旧日志，与本版无关。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。

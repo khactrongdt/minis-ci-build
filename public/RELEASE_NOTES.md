@@ -8,6 +8,8 @@
 
 ## 更新内容 / What's new
 
+- 修复打开 iCloud 同步页、点按状态或打开 iCloud 同步开关时闪退（开关打开后每次启动都闪退）：巨魔 / 自签安装没有 iCloud 权限，现在会提示不可用并禁用开关 / Fixed crashes when opening the iCloud Sync page, tapping its status or turning sync on (and at every launch once it was on): TrollStore and sideloaded installs have no iCloud permission; the page now says so and the switch is disabled
+- 巨魔版补充 AppDataContainers 权限，修复 iOS 15 / 16 启动即退出的可能原因 / TrollStore build: added the AppDataContainers entitlement, the likely cause of the instant exit on iOS 15 / 16
 - 修复 iOS 15 / 16 上巨魔版一打开就闪退（无崩溃日志）：iOS 15 起 A12 及更新机型禁止 dynamic-codesigning 权限，iOS 15+ 安装包已去掉它。iOS 15 / 16 请用巨魔的「JIT 启动」（或 App 内「用 TrollStore 开启」）获得 JIT；iOS 14 继续用单独的 iOS 14 安装包，保留无调试器 JIT / Fixed the TrollStore build closing instantly (no crash log) on iOS 15 / 16: iOS 15+ bans the dynamic-codesigning entitlement on A12 and later, so the iOS 15+ package no longer carries it. On iOS 15 / 16 get JIT with TrollStore's "Open with JIT" (or "Enable with TrollStore" in the app); iOS 14 keeps its own package with JIT without a debugger
 - 用巨魔开启 JIT 后无需重启 App 即可识别（之前若先打开过设置页，会一直显示不可用）/ JIT enabled through TrollStore is now picked up without restarting the app (it used to stay "unavailable" if Settings had been opened first)
 - 灵动岛小组件扩展在 iOS 16.2 以下不再因缺少系统库（ActivityKit、AppIntents）崩溃，会直接安静退出 / The Live Activity widget extension no longer crashes on missing system libraries (ActivityKit, AppIntents) below iOS 16.2; it exits quietly there

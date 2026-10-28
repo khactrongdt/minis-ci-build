@@ -310606,6 +310606,127 @@ index 0788f67..8f34a04 100644
              let aIdx = preferredCodes.firstIndex(of: aCode) ?? Int.max
              let bIdx = preferredCodes.firstIndex(of: bCode) ?? Int.max
              if aIdx != bIdx { return aIdx < bIdx }
+diff --git a/src/ios/Agent/Sync/CloudSyncEngine.swift b/src/ios/Agent/Sync/CloudSyncEngine.swift
+index 33981f5..62fa36d 100644
+--- a/src/ios/Agent/Sync/CloudSyncEngine.swift
++++ b/src/ios/Agent/Sync/CloudSyncEngine.swift
+@@ -178,6 +178,31 @@ final class SyncLogStore: ObservableObject {
+     }
+ }
+ 
++/// [T-cloudkit-entitlement-guard] Whether this install may use CloudKit.
++///
++/// `CKContainer(identifier:)` traps (EXC_BREAKPOINT inside CloudKit) when the
++/// signature carries no iCloud container entitlement — every TrollStore and
++/// sideloaded install. Field crash 2026-10-28 (1.8.0, iOS 27): opening the
++/// iCloud page / turning the switch on crashed, and with the switch on the
++/// app crashed at every launch. Every CloudKit entry point asks this first.
++enum CloudKitAvailability {
++    static let containerIdentifier = "iCloud.com.openminis.app"
++
++    static let isAvailable: Bool = {
++        let ents = SigningEntitlements.current
++        if let ids = ents["com.apple.developer.icloud-container-identifiers"] as? [String] {
++            return ids.contains(containerIdentifier)
++        }
++        return false
++    }()
++
++    struct UnavailableError: LocalizedError {
++        var errorDescription: String? {
++            AppLocalized("iCloud is not available in this install (its signature has no iCloud permission).")
++        }
++    }
++}
++
+ /// Thread-safe container for pre-built CKRecords, shared between MainActor and nonisolated delegate callbacks.
+ @available(iOS 17.0, *)
+ final class PendingRecordChanges: @unchecked Sendable {
+@@ -540,7 +565,7 @@ final class CloudSyncEngine: ObservableObject {
+     }
+ 
+     func start() async {
+-        guard isEnabled else {
++        guard isEnabled, CloudKitAvailability.isAvailable else {
+             syncStatus = .disabled
+             return
+         }
+@@ -934,6 +959,7 @@ final class CloudSyncEngine: ObservableObject {
+     ///
+     /// Guarded by two UI confirmations — see CloudSyncSettingsView.
+     func deleteAllCloudData() async throws {
++        guard CloudKitAvailability.isAvailable else { throw CloudKitAvailability.UnavailableError() }
+         logger.warning("[CloudSync] Delete iCloud Data: STARTING destructive wipe")
+         syncStatus = .syncing
+         // [T-icloud-zone-delete-resurrect] This flow ends by re-uploading into
+@@ -1696,6 +1722,7 @@ final class CloudSyncEngine: ObservableObject {
+     /// Subscribe to remote device zones so CKSyncEngine fetches their changes.
+     /// Called outside delegate callbacks (e.g. from start or on foreground).
+     func discoverDeviceZones() async {
++        guard CloudKitAvailability.isAvailable else { return }
+         do {
+             // Run the network call off MainActor to avoid resume-hop CPU spike.
+             let ownZoneName = DeviceIdentity.zoneName
+diff --git a/src/ios/Agent/Sync/V2/MigrationEngine.swift b/src/ios/Agent/Sync/V2/MigrationEngine.swift
+index d135513..9afe5c2 100644
+--- a/src/ios/Agent/Sync/V2/MigrationEngine.swift
++++ b/src/ios/Agent/Sync/V2/MigrationEngine.swift
+@@ -899,6 +899,7 @@ final class MigrationEngine {
+     /// permanent failure. [T-ios-icloud-v1v2-migration-fails]
+     @available(iOS 17.0, *)
+     private static func countCloudSessionsV2() async -> Int? {
++        guard CloudKitAvailability.isAvailable else { return nil }
+         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
+         let zoneID = CKRecordZone.ID(zoneName: ICloudSharedZoneTransport.sharedZoneName)
+         let query = CKQuery(recordType: "SessionV2", predicate: NSPredicate(value: true))
+@@ -1168,6 +1169,7 @@ enum V1FetcherShim {
+     /// stay on the server. Returns 0 if the zone is gone.
+     @available(iOS 17.0, *)
+     static func countOwnZone() async throws -> Int {
++        guard CloudKitAvailability.isAvailable else { throw CloudKitAvailability.UnavailableError() }
+         let myDeviceId = DeviceIdentity.deviceId
+         let zoneID = CKRecordZone.ID(zoneName: "device-\(myDeviceId)")
+         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
+@@ -1272,6 +1274,7 @@ enum V1FetcherShim {
+     ///
+     /// Returns normally only when the zone is verified absent.
+     static func purgeZone(zoneName: String) async throws {
++        guard CloudKitAvailability.isAvailable else { throw CloudKitAvailability.UnavailableError() }
+         guard #available(iOS 17.0, *) else { return }
+         // Quiesce the owner BEFORE deleting, so no pending `saveZone` is
+         // sitting in an engine's queue waiting to land after our delete.
+@@ -1368,6 +1371,7 @@ enum V1FetcherShim {
+     }
+ 
+     static func deleteOwnZone(zoneName: String) async throws {
++        guard CloudKitAvailability.isAvailable else { throw CloudKitAvailability.UnavailableError() }
+         if #available(iOS 17.0, *) {
+             let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
+             let zoneID = CKRecordZone.ID(zoneName: zoneName)
+@@ -1396,6 +1400,7 @@ enum V1FetcherShim {
+     /// the "iCloud Zones" inventory + per-zone delete control.
+     @available(iOS 17.0, *)
+     static func listAllZones() async throws -> [ZoneInfo] {
++        guard CloudKitAvailability.isAvailable else { throw CloudKitAvailability.UnavailableError() }
+         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
+         let zones = try await container.privateCloudDatabase.allRecordZones()
+         let myDeviceId = DeviceIdentity.deviceId
+diff --git a/src/ios/Agent/Sync/V2/SyncV2Bootstrap.swift b/src/ios/Agent/Sync/V2/SyncV2Bootstrap.swift
+index 54d5f2d..15407e1 100644
+--- a/src/ios/Agent/Sync/V2/SyncV2Bootstrap.swift
++++ b/src/ios/Agent/Sync/V2/SyncV2Bootstrap.swift
+@@ -137,6 +137,11 @@ enum SyncV2Bootstrap {
+     /// Idempotent — running twice is harmless.
+     @MainActor
+     static func startIfEnabled() async {
++        // [T-cloudkit-entitlement-guard]
++        guard CloudKitAvailability.isAvailable else {
++            logger.warning("[SyncCore] v2 not started — no iCloud entitlement in this install")
++            return
++        }
+         guard isEnabled else {
+             logger.debug("[SyncCore] v2 disabled (flag off) — staying on v1")
+             return
 diff --git a/src/ios/AgentWidget/AgentLiveActivityWidget.swift b/src/ios/AgentWidget/AgentLiveActivityWidget.swift
 index b202689..1ea096c 100644
 --- a/src/ios/AgentWidget/AgentLiveActivityWidget.swift
@@ -311436,7 +311557,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..264954c 100644
+index 5a418c6..d95d451 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -317556,7 +317677,7 @@ index 5a418c6..264954c 100644
            }
          }
        }
-@@ -4520,278135 +5181,294067 @@
+@@ -4520,278135 +5181,294084 @@
          }
        }
      },
@@ -670161,15 +670282,32 @@ index 5a418c6..264954c 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "还有 %d 个…"
++          }
++        }
++      }
++    },
++    "iCloud is not available in this install (its signature has no iCloud permission)." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "iCloud is not available in this install (its signature has no iCloud permission)."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "当前安装方式不支持 iCloud（签名中没有 iCloud 权限）。"
            }
          }
        }
 diff --git a/src/ios/Minis-TrollStore.entitlements b/src/ios/Minis-TrollStore.entitlements
 new file mode 100644
-index 0000000..892388a
+index 0000000..7a67e04
 --- /dev/null
 +++ b/src/ios/Minis-TrollStore.entitlements
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,67 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 +<plist version="1.0">
@@ -670212,6 +670350,12 @@ index 0000000..892388a
 +	<key>platform-application</key>
 +	<true/>
 +	<key>com.apple.private.security.no-sandbox</key>
++	<true/>
++	<!-- TrollStore README: with no-sandbox AND platform-application the app
++	     may need this to reach its own data container (platform-application
++	     tightens parts of the sandbox). Suspected cause of the iOS 15/16
++	     instant exit with no crash log (iOS 14 and sideloaded builds run). -->
++	<key>com.apple.private.security.storage.AppDataContainers</key>
 +	<true/>
 +	<key>com.apple.security.cs.allow-jit</key>
 +	<true/>
@@ -723474,7 +723618,7 @@ index 1e8d0f5..530f240 100644
      }
  }
 diff --git a/src/ios/Views/Settings/CloudSyncSettingsView.swift b/src/ios/Views/Settings/CloudSyncSettingsView.swift
-index 709c8c8..094fc3a 100644
+index 709c8c8..77d1157 100644
 --- a/src/ios/Views/Settings/CloudSyncSettingsView.swift
 +++ b/src/ios/Views/Settings/CloudSyncSettingsView.swift
 @@ -24,44 +24,57 @@ struct CloudSyncSettingsView: View {
@@ -723554,12 +723698,20 @@ index 709c8c8..094fc3a 100644
          }
      }
  
-@@ -69,20 +82,20 @@ struct CloudSyncSettingsView: View {
+@@ -69,20 +82,28 @@ struct CloudSyncSettingsView: View {
  
      private var syncToggleSection: some View {
          Section {
 -            Toggle("Enable iCloud Sync", isOn: $engine.isEnabled)
++            // [T-cloudkit-entitlement-guard] No iCloud permission in this
++            // signature (TrollStore / sideload): CloudKit would trap.
++            if !CloudKitAvailability.isAvailable {
++                Text(AppLocalized("iCloud is not available in this install (its signature has no iCloud permission)."))
++                    .font(.footnote)
++                    .foregroundColor(.secondary)
++            }
 +            Toggle(AppLocalized("Enable iCloud Sync"), isOn: $engine.isEnabled)
++                .disabled(!CloudKitAvailability.isAvailable)
  
              HStack {
 -                Text("Status")
@@ -723579,7 +723731,7 @@ index 709c8c8..094fc3a 100644
                  }
              }
          }
-@@ -93,33 +106,33 @@ struct CloudSyncSettingsView: View {
+@@ -93,33 +114,33 @@ struct CloudSyncSettingsView: View {
          switch engine.syncStatus {
          case .idle:
              HStack(spacing: 4) {
@@ -723624,7 +723776,7 @@ index 709c8c8..094fc3a 100644
              .font(.caption)
          }
      }
-@@ -129,79 +142,79 @@ struct CloudSyncSettingsView: View {
+@@ -129,79 +150,79 @@ struct CloudSyncSettingsView: View {
      private var uploadSection: some View {
          Section {
              HStack {
@@ -723728,7 +723880,7 @@ index 709c8c8..094fc3a 100644
          }
      }
  
-@@ -211,11 +224,11 @@ struct CloudSyncSettingsView: View {
+@@ -211,11 +232,11 @@ struct CloudSyncSettingsView: View {
      private var syncedDevicesSection: some View {
          if devices.isEmpty {
              Section {
@@ -723743,7 +723895,7 @@ index 709c8c8..094fc3a 100644
              }
          } else {
              ForEach(devices) { device in
-@@ -227,28 +240,29 @@ struct CloudSyncSettingsView: View {
+@@ -227,28 +248,29 @@ struct CloudSyncSettingsView: View {
      // MARK: - Advanced
  
      private var advancedSection: some View {
@@ -723781,7 +723933,7 @@ index 709c8c8..094fc3a 100644
              }
          }
      }
-@@ -262,20 +276,20 @@ struct CloudSyncSettingsView: View {
+@@ -262,20 +284,20 @@ struct CloudSyncSettingsView: View {
              } label: {
                  HStack {
                      settingsIcon("trash", color: .red)
@@ -723807,7 +723959,7 @@ index 709c8c8..094fc3a 100644
          }
      }
  
-@@ -302,11 +316,10 @@ struct CloudSyncSettingsView: View {
+@@ -302,11 +324,10 @@ struct CloudSyncSettingsView: View {
      // MARK: - Helpers
  
      private func settingsIcon(_ systemName: String, color: Color) -> some View {
@@ -723823,7 +723975,7 @@ index 709c8c8..094fc3a 100644
      }
  
      private func formatSize(_ bytes: Int64) -> String {
-@@ -358,8 +371,8 @@ private struct DeviceSyncSection: View {
+@@ -358,8 +379,8 @@ private struct DeviceSyncSection: View {
      private static let allContentTypes: [ContentTypeInfo] = [
          ContentTypeInfo(type: "Sessions", label: "Sessions & Files", icon: "bubble.left.and.bubble.right", color: .blue),
          ContentTypeInfo(type: "Skills", label: "Skills", icon: "puzzlepiece.extension", color: .orange),
@@ -723834,7 +723986,7 @@ index 709c8c8..094fc3a 100644
      ]
  
      private var availableTypes: [ContentTypeInfo] {
-@@ -390,11 +403,10 @@ private struct DeviceSyncSection: View {
+@@ -390,11 +411,10 @@ private struct DeviceSyncSection: View {
      }
  
      private func settingsIcon(_ systemName: String, color: Color) -> some View {
@@ -723850,7 +724002,7 @@ index 709c8c8..094fc3a 100644
      }
  
      var body: some View {
-@@ -405,16 +417,16 @@ private struct DeviceSyncSection: View {
+@@ -405,16 +425,16 @@ private struct DeviceSyncSection: View {
                  set: { engine.setDeviceSyncEnabled(device.id, enabled: $0) }
              )) {
                  HStack {
@@ -723871,7 +724023,7 @@ index 709c8c8..094fc3a 100644
                          }
                      }
                  }
-@@ -454,8 +466,8 @@ struct RemoteDeviceSessionsView: View {
+@@ -454,8 +474,8 @@ struct RemoteDeviceSessionsView: View {
      var body: some View {
          List {
              if sessions.isEmpty {
@@ -723882,7 +724034,7 @@ index 709c8c8..094fc3a 100644
              } else {
                  ForEach(sessions) { session in
                      HStack {
-@@ -465,15 +477,15 @@ struct RemoteDeviceSessionsView: View {
+@@ -465,15 +485,15 @@ struct RemoteDeviceSessionsView: View {
                              HStack(spacing: 8) {
                                  Text(session.modelId)
                                      .font(.caption2)
@@ -723901,7 +724053,7 @@ index 709c8c8..094fc3a 100644
                                      .lineLimit(2)
                              }
                          }
-@@ -482,38 +494,40 @@ struct RemoteDeviceSessionsView: View {
+@@ -482,38 +502,40 @@ struct RemoteDeviceSessionsView: View {
  
                          if forkingId == session.id {
                              ProgressView()
@@ -723952,7 +724104,7 @@ index 709c8c8..094fc3a 100644
              }
          }
      }
-@@ -544,8 +558,8 @@ struct RemoteSkillsListView: View {
+@@ -544,8 +566,8 @@ struct RemoteSkillsListView: View {
      var body: some View {
          List {
              if skills.isEmpty {
@@ -723963,7 +724115,7 @@ index 709c8c8..094fc3a 100644
              } else {
                  ForEach(skills) { skill in
                      HStack {
-@@ -555,19 +569,19 @@ struct RemoteSkillsListView: View {
+@@ -555,19 +577,19 @@ struct RemoteSkillsListView: View {
                              if !skill.description.isEmpty {
                                  Text(skill.description)
                                      .font(.caption)
@@ -723987,7 +724139,7 @@ index 709c8c8..094fc3a 100644
                          } else {
                              Button {
                                  Task {
-@@ -575,16 +589,17 @@ struct RemoteSkillsListView: View {
+@@ -575,16 +597,17 @@ struct RemoteSkillsListView: View {
                                      if ok { copiedIds.insert(skill.id) }
                                  }
                              } label: {
@@ -724008,7 +724160,7 @@ index 709c8c8..094fc3a 100644
          .navigationTitle("Skills from \(deviceName)")
          .navigationBarTitleDisplayMode(.inline)
          .onAppear {
-@@ -605,8 +620,8 @@ struct RemoteMemoriesListView: View {
+@@ -605,8 +628,8 @@ struct RemoteMemoriesListView: View {
      var body: some View {
          List {
              if memories.isEmpty {
@@ -724019,7 +724171,7 @@ index 709c8c8..094fc3a 100644
              } else {
                  ForEach(memories) { memory in
                      HStack {
-@@ -615,18 +630,18 @@ struct RemoteMemoriesListView: View {
+@@ -615,18 +638,18 @@ struct RemoteMemoriesListView: View {
                                  .font(.headline)
                              Text(memory.content.prefix(100))
                                  .font(.caption)
@@ -724042,7 +724194,7 @@ index 709c8c8..094fc3a 100644
                          } else {
                              Button {
                                  Task {
-@@ -634,16 +649,17 @@ struct RemoteMemoriesListView: View {
+@@ -634,16 +657,17 @@ struct RemoteMemoriesListView: View {
                                      if ok { copiedIds.insert(memory.id) }
                                  }
                              } label: {
@@ -724063,7 +724215,7 @@ index 709c8c8..094fc3a 100644
          .navigationTitle("Memories from \(deviceName)")
          .navigationBarTitleDisplayMode(.inline)
          .onAppear {
-@@ -662,13 +678,13 @@ struct SyncLogView: View {
+@@ -662,13 +686,13 @@ struct SyncLogView: View {
      var body: some View {
          List {
              Section {
@@ -724081,7 +724233,7 @@ index 709c8c8..094fc3a 100644
                      .font(.callout)
              } else {
                  ForEach(store.entries) { entry in
-@@ -680,36 +696,36 @@ struct SyncLogView: View {
+@@ -680,36 +704,36 @@ struct SyncLogView: View {
                              Spacer()
                              Text(entry.timestamp, format: .dateTime.hour().minute().second())
                                  .font(.caption2)
@@ -724125,7 +724277,7 @@ index 709c8c8..094fc3a 100644
                                  .lineLimit(2)
                          }
                      }
-@@ -717,10 +733,11 @@ struct SyncLogView: View {
+@@ -717,10 +741,11 @@ struct SyncLogView: View {
                  }
              }
          }
@@ -724139,7 +724291,7 @@ index 709c8c8..094fc3a 100644
                  Button {
                      let report = store.exportSanitizedReport()
                      let tempURL = FileManager.default.temporaryDirectory
-@@ -728,11 +745,11 @@ struct SyncLogView: View {
+@@ -728,11 +753,11 @@ struct SyncLogView: View {
                      try? report.write(to: tempURL, atomically: true, encoding: .utf8)
                      shareItem = ShareFileItem(url: tempURL)
                  } label: {
@@ -724153,7 +724305,7 @@ index 709c8c8..094fc3a 100644
                      store.clear()
                  }
                  .disabled(store.entries.isEmpty)
-@@ -747,17 +764,17 @@ struct SyncLogView: View {
+@@ -747,17 +772,17 @@ struct SyncLogView: View {
          Group {
              switch direction {
              case .sent:
