@@ -10,6 +10,7 @@
 
 - 可用工具新增「自动压缩上下文」：上下文用到设定比例（60%–90%）时自动压缩较早的消息，AI 无缝继续工作 / New "Auto-Compact Context" option in Tools: when the context reaches the chosen share (60–90%), earlier messages are summarized automatically and the agent keeps working
 - 压缩对话时显示 Claude 风格的「正在自动压缩对话…」动画和用时 / While compacting, a Claude-style "Compacting conversation…" animation with elapsed time is shown
+- 外观新增「输入栏样式」：选 Claude 后加号旁显示模型胶囊，点按可切换模型和思考强度，斜杠命令移到加号菜单 / New "Composer Style" in Appearance: Claude adds a model capsule beside + for switching models and thinking level, with / commands moved into the + menu
 - 修复：要求创建「后台任务」时 AI 会改为创建子代理；现在命令直接在后台运行，完成后自动唤醒 AI / Fixed: asking for a background task created a sub agent; the command now runs in the background and wakes the agent when it finishes
 - 思考中文字改细；思考暂停输出时显示「· 即将完成思考…」 / Lighter thinking text, with "· Almost done thinking…" when the reasoning pauses before the answer
 - 思考与处理中状态：数字翻滚、文字以模糊渐变出现和消失 / Thinking and working status: rolling numbers, with text blurring in and out
