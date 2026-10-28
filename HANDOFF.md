@@ -92,7 +92,11 @@
 4. Claude 风格的子代理：`ClaudeAgentRow`（两行：Agent 标题 / ⎿ 状态，保留停止按钮）、`ClaudeAgentControlRow`（单行），`AgentCallbackCellView` Claude 风格去卡片（高度不变 56）。
 5. 工具预览小窗被状态条盖住：FloatingToolBar 的 ZStack 里状态条 `.zIndex(0)`、缩略图 `.zIndex(1)`。
 - `TopSheetPresenter`（AssistantBlockView.swift）：从最上层控制器 present SwiftUI 视图，iOS 15+ 半屏/全屏；ThinkingSheetButton 也用它。
-- 重新生成 patch：最新提交 wip18，`git diff --binary HEAD~19 HEAD`。
+6. 灵动岛（AgentLiveActivityWidget.swift）：`IslandStyle` 渐变、`IslandBadge`、`IslandSymbol`（iOS 17 symbolEffect replace / 16 push 转场），状态文字/标题按 id push 转场，`.keylineTint`。Live Activity 不能循环动画，动效只在内容更新时。设置「完成时弹出灵动岛」（key `liveActivity.popOnFinish`，默认关）：完成时 `activity.update(content, alertConfiguration:)`。
+7. 恢复「从文件选择」没反应：`.fileImporter` 换成 `BackupFilePicker`（UIKit，asCopy，从最上层控制器 present，静态持有 delegate）。
+8. `ToolCallIcon`（symbol/verb/detail）：按命令程序名映射图标；折叠只有 1 个调用时 `ToolGroupSingleCall` 直接显示「图标 已运行 摘要」，点击直接开详情（presentToolGroupSheet 单调用快捷路径）。
+9. `ClaudeSpinner` 随机起点 + 随机动作顺序（`order`），`DeepThinkingSpinner` 随机起点。
+- 重新生成 patch：最新提交 wip19，`git diff --binary HEAD~20 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
