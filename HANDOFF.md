@@ -99,6 +99,12 @@
 10. 回复结束的复制/朗读按钮（`ReplyActionsRow`，BridgedAssistantFooterV3.swift）：Claude 工具调用风格、非活动、有文字的回复；复制=所有文字块，朗读=`bridge.onReadAloud`（readReplyFromStart）。needsFooter 与 FooterHeightShape 同步。
 - 重新生成 patch：最新提交 wip20，`git diff --binary HEAD~21 HEAD`。
 
+## 第 51 次编译包含
+1. 自动压缩百分比（可用工具 → 自动压缩上下文，key `agent.autoCompactPercent`，0=原样接近上限）：`ContextPolicy.applyAutoCompactPercent` 把 compactThreshold 降到 window×百分比（只对本来允许自动压缩的档位）。压缩本身是已有的 pre-send / in-loop 机制，压缩后无缝继续。
+2. 后台任务被做成子代理：shell_execute 新参数 `run_in_background`（`LongToolMode.explicitBackgroundThreshold` 2 秒宽限后走 moveToolToBackground），系统提示加「Background tasks」一条，明确不要用 subagent_task。
+3. 思考状态：`ClaudeThinkingHeader` 改 regular 字重；传入 block，思考 ≥3s 且 1.5s 内文本没增长时显示「· 即将完成思考…」（启发式：流在推理和正文切换前的停顿）。隐藏思考时页脚复用同一 header。
+- 重新生成 patch：最新提交 wip21，`git diff --binary HEAD~22 HEAD`。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
