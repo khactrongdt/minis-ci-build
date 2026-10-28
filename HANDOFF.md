@@ -110,7 +110,8 @@
 8. 压缩中提示：已有的 isCompactLoading systemInfo 行在思考中显示样式 = Claude 时改画 `ClaudeCompactingRow`（橙色三点 + 流光「正在自动压缩对话…」+ 用时）。
 9. 输入栏模型胶囊（外观 → 输入栏样式：经典/Claude，key `composer.style`）：Claude 时 + 旁为 `modelCapsuleButton`（模型名 + 思考强度），点开 `ComposerModelSheet`（SessionModelPicker.swift 末尾：模型分组列表带勾选、思考强度行、更多模型→SessionModelPicker）；「/」移进 + 菜单（「斜杠命令」）。绑定逻辑抽成 `SessionModelBinder`，完整选择器也用它。
 10. Artifacts（Views/ContentView/ArtifactsGallery.swift，ContentView 目录是同步文件夹，新文件自动进 target）：`ArtifactStore`（Application Support/artifacts.json，最多 1000 条；file_write/file_edit 成功后 `recordArtifact` 记录 linux 路径 + 相对 home 的主机路径 + 会话，排除 skills/memory）；侧边栏齿轮旁 `square.on.square` 按钮 → ToolSheet `.artifacts` → `ArtifactsGalleryView`（卡片缩略图：图片降采样、HTML 离屏 WKWebView 快照、文本前 1200 字节；筛选全部/已置顶 + 类型；底部搜索；长按置顶/打开会话/分享/移除；详情 HTML 用 WKWebView、其余 QuickLook）。只记录本版本之后写出的文件。
-- 重新生成 patch：最新提交 wip26，`git diff --binary HEAD~27 HEAD`。
+- 编译修复：`LongToolMode.explicitBackgroundThreshold` 参数要写全 `AIChatViewModel.StreamResult.ToolEntry`（StreamResult 是嵌套类型）。
+- 重新生成 patch：最新提交 wip27，`git diff --binary HEAD~28 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。

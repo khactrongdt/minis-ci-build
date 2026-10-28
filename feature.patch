@@ -300241,7 +300241,7 @@ index 4f6a4cf..1baa11d 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
-index e34f703..13bdfbc 100644
+index e34f703..ba0b7d3 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 @@ -422,6 +422,69 @@ extension AIChatViewModel {
@@ -300543,7 +300543,7 @@ index e34f703..13bdfbc 100644
 +    /// nil when this call should simply be awaited.
 +    /// [T-explicit-background-shell] 2s when a shell call sets
 +    /// `run_in_background: true`, whatever the long-tool setting.
-+    static func explicitBackgroundThreshold(for tu: StreamResult.ToolEntry) -> Double? {
++    static func explicitBackgroundThreshold(for tu: AIChatViewModel.StreamResult.ToolEntry) -> Double? {
 +        guard tu.name == "shell_execute" else { return nil }
 +        let flag = tu.args["run_in_background"]
 +        let on = (flag as? Bool) ?? ((flag as? String).map { $0.lowercased() == "true" } ?? false)
