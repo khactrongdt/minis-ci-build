@@ -310913,7 +310913,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..ee4555a 100644
+index 5a418c6..e239cb7 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -317033,7 +317033,7 @@ index 5a418c6..ee4555a 100644
            }
          }
        }
-@@ -4520,278139 +5181,293136 @@
+@@ -4520,278139 +5181,293187 @@
          }
        }
      },
@@ -639931,9 +639931,7 @@ index 5a418c6..ee4555a 100644
              "state" : "translated",
 -            "value" : "Bez ograniczeń"
 +            "value" : "即将完成思考…"
-           }
--        },
--        "pt-BR" : {
++          }
 +        }
 +      }
 +    },
@@ -639941,21 +639939,18 @@ index 5a418c6..ee4555a 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Sem limite"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Auto-Compact Context"
            }
          },
--        "ro" : {
+-        "pt-BR" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nelimitat"
+-            "value" : "Sem limite"
 +            "value" : "自动压缩上下文"
-           }
--        },
--        "ru" : {
++          }
 +        }
 +      }
 +    },
@@ -639963,21 +639958,18 @@ index 5a418c6..ee4555a 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Без ограничений"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Near Full"
            }
          },
--        "th" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ไม่จำกัด"
+-            "value" : "Nelimitat"
 +            "value" : "接近上限时"
-           }
--        },
--        "tr" : {
++          }
 +        }
 +      }
 +    },
@@ -639985,17 +639977,73 @@ index 5a418c6..ee4555a 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "When the conversation fills this share of the model's context, earlier messages are summarized automatically and the agent carries on with its work. Near Full (the default) compacts when about 20K tokens are left. Models under 64K never compact automatically."
+           }
+         },
+-        "ru" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Без ограничений"
++            "value" : "对话占用模型上下文达到这个比例时，较早的消息会自动压缩成摘要，AI 随后无缝继续工作。「接近上限时」（默认）在剩余约 2 万 token 时压缩。小于 64K 的模型不会自动压缩。"
++          }
++        }
++      }
++    },
++    "Settings Icons" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Settings Icons"
+           }
+         },
+-        "th" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "ไม่จำกัด"
++            "value" : "设置图标"
++          }
++        }
++      }
++    },
++    "Colored" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Colored"
+           }
+         },
+-        "tr" : {
++        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Sınırsız"
-+            "value" : "When the conversation fills this share of the model's context, earlier messages are summarized automatically and the agent carries on with its work. Near Full (the default) compacts when about 20K tokens are left. Models under 64K never compact automatically."
++            "value" : "彩色"
++          }
++        }
++      }
++    },
++    "Plain shows the settings icons as simple line glyphs without the colored circles." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Plain shows the settings icons as simple line glyphs without the colored circles."
            }
          },
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "无限制"
-+            "value" : "对话占用模型上下文达到这个比例时，较早的消息会自动压缩成摘要，AI 随后无缝继续工作。「接近上限时」（默认）在剩余约 2 万 token 时压缩。小于 64K 的模型不会自动压缩。"
++            "value" : "「简洁」把设置页图标改为不带彩色圆底的线条图标。"
 +          }
 +        }
 +      }
@@ -642029,75 +642077,68 @@ index 5a418c6..ee4555a 100644
 -      "extractionState" : "stale",
 +    "Voucher" : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
++      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Aktualisieren"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Voucher"
-           }
-         },
--        "en" : {
++          }
++        },
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Update"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "代金券"
-           }
-         },
--        "es" : {
++          }
++        },
 +        "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Actualizar"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "代金券"
-           }
--        },
--        "fil" : {
++          }
 +        }
 +      }
 +    },
 +    "Wait for Result" : {
-+      "localizations" : {
-+        "de" : {
+       "localizations" : {
+         "de" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "I-update"
+-            "value" : "Aktualisieren"
 +            "value" : "Auf Ergebnis warten"
            }
          },
--        "fr" : {
-+        "en" : {
+         "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Mettre à jour"
+-            "value" : "Update"
 +            "value" : "Wait for Result"
            }
          },
--        "hr" : {
-+        "es" : {
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Actualizar"
++            "value" : "Esperar el resultado"
+           }
+         },
+         "fil" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "I-update"
++            "value" : "Hintayin ang Resulta"
+           }
+         },
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Mettre à jour"
++            "value" : "Attendre le résultat"
+           }
+         },
+         "hr" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Ažuriraj"
-+            "value" : "Esperar el resultado"
-+          }
-+        },
-+        "fil" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Hintayin ang Resulta"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Attendre le résultat"
-+          }
-+        },
-+        "hr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
 +            "value" : "Čekaj rezultat"
            }
          },
@@ -645041,25 +645082,27 @@ index 5a418c6..ee4555a 100644
              "state" : "translated",
 -            "value" : "Konfigurierte Gruppe verwenden, sonst Offline-System"
 +            "value" : "Folgt eine Antwort auf 3 oder mehr Tool-Aufrufe hintereinander, werden diese als eine Zeile angezeigt. Tippe darauf, um jeden Aufruf zu sehen."
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "When a reply follows 3 or more tool calls in a row, they are shown as one line. Tap it to see each call."
            }
          },
-         "es" : {
+-        "es" : {
++        "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Usar el grupo configurado; si no, el sistema sin conexión"
-+            "value" : "Cuando una respuesta sigue a 3 o más llamadas a herramientas seguidas, se muestran en una sola línea. Tócala para ver cada llamada."
++            "value" : "When a reply follows 3 or more tool calls in a row, they are shown as one line. Tap it to see each call."
            }
          },
-         "fil" : {
+-        "fil" : {
++        "es" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Gamitin ang naka-configure na group, kung wala ay offline System"
++            "value" : "Cuando una respuesta sigue a 3 o más llamadas a herramientas seguidas, se muestran en una sola línea. Tócala para ver cada llamada."
++          }
++        },
++        "fil" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Kapag may sagot pagkatapos ng 3 o higit pang magkakasunod na tool call, ipinapakita ang mga ito bilang isang linya. I-tap ito para makita ang bawat call."
            }
          },
@@ -651231,6 +651274,36 @@ index 5a418c6..ee4555a 100644
            }
 -        },
 -        "fr" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Volume"
+-          }
+-        },
+-        "hr" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Glasnoća"
+-          }
+-        },
+-        "id" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Volume"
+-          }
+-        },
+-        "ja" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "音量"
+-          }
+-        },
+-        "ko" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "음량"
+-          }
+-        },
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -651244,15 +651317,15 @@ index 5a418c6..ee4555a 100644
 +            "value" : "Your GitHub token is stored in the iOS Keychain on this device and is sent only to GitHub. Minis Pro does not collect it and does not route it through any server of ours. A backup you export yourself can include it."
            }
          },
--        "hr" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Glasnoća"
+-            "value" : "Głośność"
 +            "value" : "你的 GitHub 令牌保存在本机的 iOS 钥匙串中，且仅发送给 GitHub。Minis Pro 不会收集它，也不会经由我们的任何服务器中转。你自行导出的备份可能包含它。"
            }
          },
--        "id" : {
+-        "pt-BR" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
@@ -651260,7 +651333,7 @@ index 5a418c6..ee4555a 100644
 +            "value" : "你的 GitHub 權杖儲存在本機的 iOS 鑰匙圈中，且僅傳送給 GitHub。Minis Pro 不會收集它，也不會經由我們的任何伺服器中轉。你自行匯出的備份可能包含它。"
            }
 -        },
--        "ja" : {
+-        "ro" : {
 +        }
 +      }
 +    },
@@ -651270,52 +651343,22 @@ index 5a418c6..ee4555a 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "音量"
+-            "value" : "Volum"
 +            "value" : "Your access token is held in the iOS Keychain on this device and is transmitted only to the provider. Minis Pro does not collect it and does not route it through any server operated by us. A backup you export yourself may contain it."
            }
          },
--        "ko" : {
+-        "ru" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "음량"
+-            "value" : "Громкость"
 +            "value" : "您的访问令牌保存在本机 iOS 钥匙串中，且仅发送至服务方。Minis Pro 不会收集该令牌，也不会经由我方运营的任何服务器中转。您自行导出的备份可能包含该令牌。"
            }
          },
--        "ms" : {
+-        "th" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Volume"
--          }
--        },
--        "pl" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Głośność"
--          }
--        },
--        "pt-BR" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Volume"
--          }
--        },
--        "ro" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Volum"
--          }
--        },
--        "ru" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Громкость"
--          }
--        },
--        "th" : {
--          "stringUnit" : {
--            "state" : "translated",
 -            "value" : "ระดับเสียง"
 +            "value" : "您的存取權杖保存在本機 iOS 鑰匙圈中，且僅傳送至服務方。Minis Pro 不會收集該權杖，亦不會經由我方營運的任何伺服器中轉。您自行匯出的備份可能包含該權杖。"
            }
@@ -654368,28 +654411,22 @@ index 5a418c6..ee4555a 100644
 -    "When off, the iSH shell and AI tools cannot create, edit, or delete files in this mount." : {
 +    "every turn" : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
++      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Wenn deaktiviert, können die iSH-Shell und KI-Tools keine Dateien in diesem Mount erstellen, bearbeiten oder löschen."
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "every turn"
-           }
-         },
--        "en" : {
++          }
++        },
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "When off, the iSH shell and AI tools cannot create, edit, or delete files in this mount."
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "每轮"
-           }
-         },
--        "es" : {
++          }
++        },
 +        "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Si está desactivado, el shell de iSH y las herramientas de IA no pueden crear, editar ni eliminar archivos en este montaje."
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "每輪"
 +          }
 +        }
@@ -654397,22 +654434,25 @@ index 5a418c6..ee4555a 100644
 +    },
 +    "extra_body toggle" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Wenn deaktiviert, können die iSH-Shell und KI-Tools keine Dateien in diesem Mount erstellen, bearbeiten oder löschen."
 +            "value" : "extra_body-Schalter"
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "When off, the iSH shell and AI tools cannot create, edit, or delete files in this mount."
 +            "value" : "extra_body toggle"
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Si está desactivado, el shell de iSH y las herramientas de IA no pueden crear, editar ni eliminar archivos en este montaje."
 +            "value" : "interruptor extra_body"
            }
          },
@@ -657174,33 +657214,22 @@ index 5a418c6..ee4555a 100644
 -      "extractionState" : "stale",
 +    "json.loads and json.dumps in Python scripts and python3 -c one-liners." : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Sehr hoch"
--          }
--        },
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "XHigh"
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "json.loads and json.dumps in Python scripts and python3 -c one-liners."
-           }
-         },
--        "es" : {
++          }
++        },
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "XHigh"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Python 脚本和 python3 -c 单行命令中的 json.loads 与 json.dumps。"
-           }
-         },
--        "fil" : {
++          }
++        },
 +        "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Napakataas"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Python 指令碼和 python3 -c 單行命令中的 json.loads 與 json.dumps。"
 +          }
 +        }
@@ -657208,28 +657237,32 @@ index 5a418c6..ee4555a 100644
 +    },
 +    "just now" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Sehr hoch"
 +            "value" : "gerade eben"
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "XHigh"
 +            "value" : "just now"
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "XHigh"
 +            "value" : "ahora mismo"
-+          }
-+        },
-+        "fil" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "fil" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Napakataas"
 +            "value" : "ngayon lang"
            }
          },
@@ -660919,14 +660952,14 @@ index 5a418c6..ee4555a 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "kullanılamıyor"
-           }
-         },
++          }
++        },
 +        "zh-Hans" : {
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "不可用"
-+          }
-+        },
+           }
+         },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -689438,7 +689471,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..6ab5a9e 100644
+index 37adac1..116ad13 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -690225,13 +690258,13 @@ index 37adac1..6ab5a9e 100644
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
 -                            .foregroundStyle(.blue.opacity(0.6))
 +                            .foregroundColor(ThinkingPlainStyle.accent.opacity(0.6))
-                     }
--                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
++                    }
 +                    if ThinkingExpandStyle.current == .inline {
 +                        ThinkingExpandButton(block: block)
 +                    } else {
 +                        ThinkingSheetButton(text: { fullThinkingText })
-+                    }
+                     }
+-                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
 +                    Image(systemName: CompatSymbol.resolve(isExpanded.wrappedValue ? "chevron.up" : "chevron.down"))
                          .font(.system(size: 11, weight: .medium))
 -                        .foregroundStyle(.blue.opacity(0.5))
@@ -690358,7 +690391,7 @@ index 37adac1..6ab5a9e 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1737,371 @@ struct TypingIndicator: View {
+@@ -1335,6 +1737,416 @@ struct TypingIndicator: View {
      }
  }
  
@@ -690516,6 +690549,25 @@ index 37adac1..6ab5a9e 100644
 +    }
 +}
 +
++/// [T-claude-status-motion] Appear / disappear by sharpening out of a blur,
++/// like the status words in the Claude app.
++private struct BlurFadeModifier: ViewModifier {
++    let progress: CGFloat
++
++    func body(content: Content) -> some View {
++        content
++            .blur(radius: (1 - progress) * 6)
++            .opacity(Double(progress))
++            .scaleEffect(0.94 + 0.06 * progress, anchor: .leading)
++    }
++}
++
++extension AnyTransition {
++    static var blurFade: AnyTransition {
++        .modifier(active: BlurFadeModifier(progress: 0), identity: BlurFadeModifier(progress: 1))
++    }
++}
++
 +/// [T-deep-thinking-indicator] The model-is-reasoning animation: a violet
 +/// four-point spark that turns and twinkles, with two small glints blinking
 +/// beside it. Deliberately unlike `ClaudeSpinner` (orange dots = the turn is
@@ -690630,26 +690682,38 @@ index 37adac1..6ab5a9e 100644
 +        HStack(spacing: 10) {
 +            ClaudeSpinner(size: 16)
 +            HStack(spacing: 4) {
-+                ClaudeShimmerText(text: (elapsed >= 60 ? AppLocalized("verb.stillWorking") : Self.verbs[verbIndex % Self.verbs.count]) + "…")
++                // [T-claude-status-motion] A new verb blurs in over the old
++                // one; the seconds roll like Claude's counter.
++                let verb = (elapsed >= 60 ? AppLocalized("verb.stillWorking") : Self.verbs[verbIndex % Self.verbs.count]) + "…"
++                ClaudeShimmerText(text: verb)
++                    .id(verb)
++                    .transition(.blurFade)
 +                if elapsed >= 3 {
 +                    Text(verbatim: "· \(ToolGroupRowView.durationText(TimeInterval(elapsed)))")
 +                        .foregroundColor(ChatColors.tertiaryText)
++                        .compat14ContentTransition(.numericText())
++                        .transition(.blurFade)
 +                }
 +                if runningTasks > 0 {
 +                    Text(verbatim: "·")
 +                        .foregroundColor(ChatColors.tertiaryText)
 +                    Text(AppLocalized("\(runningTasks) running tasks"))
 +                        .foregroundColor(.blue)
++                        .compat14ContentTransition(.numericText())
++                        .transition(.blurFade)
 +                }
 +            }
 +            .lineLimit(1)
 +        }
 +        .font(.system(size: 15, weight: .regular))
 +        .onReceive(tick) { date in
-+            now = date
-+            // A new verb every few seconds, like the Claude app.
-+            if Int(date.timeIntervalSince1970) % 4 == 0 {
-+                verbIndex = (verbIndex + 1) % Self.verbs.count
++            // Explicit: the list cell disables implicit animations.
++            withAnimation(.easeInOut(duration: 0.35)) {
++                now = date
++                // A new verb every few seconds, like the Claude app.
++                if Int(date.timeIntervalSince1970) % 4 == 0 {
++                    verbIndex = (verbIndex + 1) % Self.verbs.count
++                }
 +            }
 +        }
 +    }
@@ -690665,6 +690729,9 @@ index 37adac1..6ab5a9e 100644
 +    /// Length of the reasoning text at the last tick, and when it last grew.
 +    @State private var lastLength = 0
 +    @State private var lastGrowth = Date()
++    /// [T-claude-status-motion] Follows `isStreaming` inside an explicit
++    /// animation, so "Thinking…" blurs into "Thought for Ns".
++    @State private var shownStreaming: Bool? = nil
 +    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 +
 +    /// [T-thinking-almost-done] "· Almost done thinking…" (Claude's wording):
@@ -690683,29 +690750,37 @@ index 37adac1..6ab5a9e 100644
 +    }
 +
 +    var body: some View {
++        let streaming = shownStreaming ?? isStreaming
 +        HStack(spacing: 6) {
-+            if isStreaming {
++            if streaming {
 +                // [T-deep-thinking-indicator] The model's reasoning has its own
 +                // look (violet twinkling spark), distinct from the orange
 +                // "working" dots of the turn footer.
 +                DeepThinkingSpinner(size: 14)
++                    .transition(.blurFade)
 +                let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.start(blockId))))
 +                ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…", color: DeepThinkingSpinner.violet)
++                    .transition(.blurFade)
 +                if elapsed >= 1 {
 +                    Text(verbatim: "\(elapsed)s")
 +                        .foregroundColor(DeepThinkingSpinner.violet)
++                        .compat14ContentTransition(.numericText())
++                        .transition(.blurFade)
 +                }
 +                if isAlmostDone {
 +                    Text(verbatim: "· " + AppLocalized("Almost done thinking…"))
 +                        .foregroundColor(ChatColors.secondaryText)
-+                        .transition(.opacity)
++                        .transition(.blurFade)
 +                }
 +            } else if let d = WorkingClock.duration(blockId) {
 +                Text(AppLocalized("Thought for \(max(1, Int(d.rounded())))s"))
 +                    .foregroundColor(ChatColors.secondaryText)
++                    .compat14ContentTransition(.numericText())
++                    .transition(.blurFade)
 +            } else {
 +                Text(AppLocalized("Thought"))
 +                    .foregroundColor(ChatColors.secondaryText)
++                    .transition(.blurFade)
 +            }
 +        }
 +        // [T-thinking-almost-done] Lighter, like Claude's status line.
@@ -690714,15 +690789,18 @@ index 37adac1..6ab5a9e 100644
 +        .onAppear { if isStreaming { _ = WorkingClock.start(blockId) } }
 +        .onChange(of: isStreaming) { streaming in
 +            if streaming { _ = WorkingClock.start(blockId) } else { WorkingClock.end(blockId) }
++            withAnimation(.easeInOut(duration: 0.4)) { shownStreaming = streaming }
 +        }
 +        .onReceive(tick) { date in
 +            guard isStreaming else { return }
 +            let length = currentLength
-+            if length != lastLength {
-+                lastLength = length
-+                lastGrowth = date
++            withAnimation(.easeInOut(duration: 0.35)) {
++                if length != lastLength {
++                    lastLength = length
++                    lastGrowth = date
++                }
++                now = date
 +            }
-+            now = date
 +        }
 +    }
 +}
@@ -690730,7 +690808,7 @@ index 37adac1..6ab5a9e 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +2110,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +2155,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -690739,7 +690817,7 @@ index 37adac1..6ab5a9e 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +2119,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +2164,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -690748,7 +690826,7 @@ index 37adac1..6ab5a9e 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +2134,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +2179,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -690764,7 +690842,7 @@ index 37adac1..6ab5a9e 100644
                  }
              }
          }
-@@ -1381,6 +2147,192 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +2192,192 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -690957,7 +691035,7 @@ index 37adac1..6ab5a9e 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +2346,325 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2391,325 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -716037,7 +716115,7 @@ index 2987a30..46130be 100644
                      .disabled(isAuthenticating)
                  }
 diff --git a/src/ios/Views/Settings/AppearanceSettingsView.swift b/src/ios/Views/Settings/AppearanceSettingsView.swift
-index 632ef69..eb54884 100644
+index 632ef69..3c5a77c 100644
 --- a/src/ios/Views/Settings/AppearanceSettingsView.swift
 +++ b/src/ios/Views/Settings/AppearanceSettingsView.swift
 @@ -84,7 +84,7 @@ private struct FontScaleRow: View {
@@ -716058,7 +716136,7 @@ index 632ef69..eb54884 100644
                  }
                  .buttonStyle(.plain)
              }
-@@ -221,6 +221,17 @@ struct AppearanceSettingsView: View {
+@@ -221,6 +221,18 @@ struct AppearanceSettingsView: View {
      @AppStorage("chat.autoExpandThinking") private var autoExpandThinking: Bool = true
      /// [T-fold-consecutive-tools] Mirrors `ToolFoldPlanner.settingsKey`.
      @AppStorage("chat.foldConsecutiveTools") private var foldConsecutiveTools: Bool = false
@@ -716073,10 +716151,11 @@ index 632ef69..eb54884 100644
 +    @AppStorage(ThinkingExpandStyle.key) private var thinkingExpandStyle: String = ThinkingExpandStyle.sheet.rawValue
 +    @AppStorage(ThinkingPlainStyle.key) private var thinkingPlainStyle: String = ThinkingPlainStyle.current.rawValue
 +    @AppStorage(SmoothTextDrip.key) private var smoothStreaming = false
++    @AppStorage(SettingsIconStyle.key) private var settingsIconStyle: String = SettingsIconStyle.colored.rawValue
      @ObservedObject private var fontSettings = FontSettings.shared
  
      private let iconOptions: [AppIconOption] = [
-@@ -349,6 +360,18 @@ struct AppearanceSettingsView: View {
+@@ -349,6 +361,18 @@ struct AppearanceSettingsView: View {
                  Text("Ask for confirmation when you tap the stop button while a task is running, so an accidental tap does not end a long run. Off by default. You can also long-press the stop button to switch.")
              }
  
@@ -716095,7 +716174,7 @@ index 632ef69..eb54884 100644
              Section {
                  Toggle(AppLocalized("Tool Preview Window"), isOn: $toolPreviewEnabled)
              } header: {
-@@ -363,24 +386,73 @@ struct AppearanceSettingsView: View {
+@@ -363,24 +387,83 @@ struct AppearanceSettingsView: View {
              // always work either way.
              Section {
                  Toggle(AppLocalized("Expand Thinking While Streaming"), isOn: $autoExpandThinking)
@@ -716122,6 +716201,16 @@ index 632ef69..eb54884 100644
                  Text("When on, a new thinking block expands automatically while the model is reasoning and collapses when it finishes. When off, thinking blocks stay collapsed — tap one to read it.")
 +                    + Text(verbatim: " ")
 +                    + Text("Thinking Style: Plain removes the blue box; Not Shown hides thinking in the chat.")
++            }
++
++            // [T-settings-plain-icons]
++            Section {
++                Picker(AppLocalized("Settings Icons"), selection: $settingsIconStyle) {
++                    Text(AppLocalized("Colored")).tag(SettingsIconStyle.colored.rawValue)
++                    Text(AppLocalized("Plain")).tag(SettingsIconStyle.plain.rawValue)
++                }
++            } footer: {
++                Text("Plain shows the settings icons as simple line glyphs without the colored circles.")
              }
  
              // [T-fold-consecutive-tools] Fold a run of 3+ tool calls that a
@@ -716175,7 +716264,7 @@ index 632ef69..eb54884 100644
              }
  
              Section {
-@@ -400,7 +472,7 @@ struct AppearanceSettingsView: View {
+@@ -400,7 +483,7 @@ struct AppearanceSettingsView: View {
                      Button("Reset to Defaults") {
                          fontSettings.resetToDefaults()
                      }
@@ -716184,7 +716273,7 @@ index 632ef69..eb54884 100644
                      .frame(maxWidth: .infinity, alignment: .center)
                  }
              } header: {
-@@ -439,15 +511,15 @@ struct AppearanceSettingsView: View {
+@@ -439,15 +522,15 @@ struct AppearanceSettingsView: View {
                                      // Wrap in LocalizedStringKey so the catalog lookup kicks
                                      // in — Text(String) would render them verbatim.
                                      Text(LocalizedStringKey(option.title))
@@ -716204,7 +716293,7 @@ index 632ef69..eb54884 100644
                                          .font(.title3)
                                  }
                              }
-@@ -489,18 +561,17 @@ struct AppearanceSettingsView: View {
+@@ -489,18 +572,17 @@ struct AppearanceSettingsView: View {
                              if !lang.flag.isEmpty {
                                  Text(lang.flag).font(.title2)
                              } else {
@@ -716228,7 +716317,7 @@ index 632ef69..eb54884 100644
                              }
                          }
                      }
-@@ -512,6 +583,7 @@ struct AppearanceSettingsView: View {
+@@ -512,6 +594,7 @@ struct AppearanceSettingsView: View {
              }
  
          }
@@ -716236,7 +716325,7 @@ index 632ef69..eb54884 100644
          .navigationTitle("Appearance")
          .navigationBarTitleDisplayMode(.inline)
          .background(InteractivePopGestureDisabler())
-@@ -559,3 +631,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
+@@ -559,3 +642,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
          }
      }
  }
@@ -722618,7 +722707,7 @@ index c71e7c6..8b2f6ad 100644
  
      /// Whether this failure was a TLS trust problem rather than a wrong
 diff --git a/src/ios/Views/Settings/SettingsSheet.swift b/src/ios/Views/Settings/SettingsSheet.swift
-index 247e7f9..6a12e8a 100644
+index 247e7f9..841d9e0 100644
 --- a/src/ios/Views/Settings/SettingsSheet.swift
 +++ b/src/ios/Views/Settings/SettingsSheet.swift
 @@ -23,6 +23,8 @@ private enum SettingsDestination: Hashable {
@@ -723070,7 +723159,7 @@ index 247e7f9..6a12e8a 100644
                  applyPendingDeepLink()
                  // Legacy flags — kept so older call sites keep working.
                  if deepLink.showEnvironmentVariables {
-@@ -464,14 +119,487 @@ struct SettingsSheet: View {
+@@ -464,14 +119,411 @@ struct SettingsSheet: View {
                      }
                  }
              }
@@ -723159,9 +723248,9 @@ index 247e7f9..6a12e8a 100644
 +                }
 +            } label: {
 +                if #available(iOS 26, *) {
-+                    Label("Manage Providers", systemImage: CompatSymbol.resolve("key.circle.fill"))
++                    Label { Text("Manage Providers") } icon: { SettingsRowIcon(symbol: "key.circle.fill", classic: true) }
 +                } else {
-+                    Label("Manage Providers", systemImage: CompatSymbol.resolve("lock.circle.fill"))
++                    Label { Text("Manage Providers") } icon: { SettingsRowIcon(symbol: "lock.circle.fill", classic: true) }
 +                }
 +            }
 +
@@ -723170,7 +723259,7 @@ index 247e7f9..6a12e8a 100644
 +                    ModelGroupsView()
 +                }
 +            } label: {
-+                Label("Model Groups", systemImage: CompatSymbol.resolve("gearshape.circle.fill"))
++                Label { Text("Model Groups") } icon: { SettingsRowIcon(symbol: "gearshape.circle.fill", classic: true) }
 +            }
 +
 +            NavigationLink {
@@ -723178,7 +723267,7 @@ index 247e7f9..6a12e8a 100644
 +                    UsageStatsView()
 +                }
 +            } label: {
-+                Label("Token Usage", systemImage: CompatSymbol.resolve("chart.line.uptrend.xyaxis.circle.fill"))
++                Label { Text("Token Usage") } icon: { SettingsRowIcon(symbol: "chart.line.uptrend.xyaxis.circle.fill", classic: true) }
 +            }
 +        } header: {
 +            Text("LLM Providers")
@@ -723200,11 +723289,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Appearance")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("paintbrush.fill"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                    SettingsRowIcon(symbol: "paintbrush.fill", size: 10.5, color: Color(UIColor.systemIndigo))
 +                }
 +            }
 +        }
@@ -723224,11 +723309,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text(AppLocalized("Agent Tools"))
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("wrench.and.screwdriver.fill"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                    SettingsRowIcon(symbol: "wrench.and.screwdriver.fill", size: 10.5, color: Color(UIColor.systemIndigo))
 +                }
 +            }
 +            // [T-sub-agents-v1] Directly under Agent Tools: the two pages
@@ -723248,11 +723329,7 @@ index 247e7f9..6a12e8a 100644
 +                    // meant for a caller that already draws the disc — the
 +                    // wider person.2.wave.2 reached the edge of the 21pt
 +                    // circle at this section's icon size.
-+                    Image(systemName: CompatSymbol.resolve(HelperAccent.glyph))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(HelperAccent.color, in: Circle())
++                    SettingsRowIcon(symbol: HelperAccent.glyph, size: 10.5, color: HelperAccent.color)
 +                }
 +            }
 +            NavigationLink {
@@ -723263,11 +723340,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Skills")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("puzzlepiece.extension"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.blue, in: Circle())
++                    SettingsRowIcon(symbol: "puzzlepiece.extension", size: 10.5, color: .blue)
 +                }
 +            }
 +            NavigationLink {
@@ -723278,11 +723351,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Soul")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("sparkles"))
-+                        .font(.system(size: 11))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.pink, in: Circle())
++                    SettingsRowIcon(symbol: "sparkles", size: 11, color: .pink)
 +                }
 +            }
 +            NavigationLink {
@@ -723293,11 +723362,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Memory")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("brain.head.profile"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.purple, in: Circle())
++                    SettingsRowIcon(symbol: "brain.head.profile", size: 10.5, color: .purple)
 +                }
 +            }
 +            NavigationLink {
@@ -723308,11 +723373,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("MCP Integrations")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("square.stack.3d.up"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                    SettingsRowIcon(symbol: "square.stack.3d.up", size: 10.5, color: Color(UIColor.systemTeal))
 +                }
 +            }
 +            NavigationLink {
@@ -723323,11 +723384,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Environment Variables")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("terminal"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.green, in: Circle())
++                    SettingsRowIcon(symbol: "terminal", size: 10.5, color: .green)
 +                }
 +            }
 +        }
@@ -723346,11 +723403,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Storage")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("archivebox"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.blue, in: Circle())
++                    SettingsRowIcon(symbol: "archivebox", size: 10.5, color: .blue)
 +                }
 +            }
 +            NavigationLink {
@@ -723361,11 +723414,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Shared Folders")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("folder.fill.badge.person.crop"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.green, in: Circle())
++                    SettingsRowIcon(symbol: "folder.fill.badge.person.crop", size: 10.5, color: .green)
 +                }
 +            }
 +            NavigationLink {
@@ -723376,11 +723425,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Mount External Folders")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("externaldrive.badge.plus"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.orange, in: Circle())
++                    SettingsRowIcon(symbol: "externaldrive.badge.plus", size: 10.5, color: .orange)
 +                }
 +            }
 +            if #available(iOS 17.0, *) {
@@ -723394,11 +723439,7 @@ index 247e7f9..6a12e8a 100644
 +                    Label {
 +                        Text("iCloud Sync")
 +                    } icon: {
-+                        Image(systemName: CompatSymbol.resolve("icloud"))
-+                            .font(.system(size: 10.5))
-+                            .foregroundColor(.white)
-+                            .frame(width: 25, height: 25)
-+                            .compatBackground(Color.compatCyan, in: Circle())
++                        SettingsRowIcon(symbol: "icloud", size: 10.5, color: Color.compatCyan)
 +                    }
 +                }
 +            }
@@ -723415,11 +723456,7 @@ index 247e7f9..6a12e8a 100644
 +                } icon: {
 +                    // arrow.triangle.2.circlepath reads as a round trip
 +                    // rather than a one-way export.
-+                    Image(systemName: CompatSymbol.resolve("arrow.triangle.2.circlepath"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                    SettingsRowIcon(symbol: "arrow.triangle.2.circlepath", size: 10.5, color: Color(UIColor.systemIndigo))
 +                }
 +            }
 +        }
@@ -723438,11 +723475,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Permissions")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("lock.shield"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.red, in: Circle())
++                    SettingsRowIcon(symbol: "lock.shield", size: 10.5, color: .red)
 +                }
 +            }
 +            if BiometricAuth.isAvailable {
@@ -723456,11 +723489,7 @@ index 247e7f9..6a12e8a 100644
 +                    } icon: {
 +                        // Match SF Symbol to the device's actual sensor — Touch ID
 +                        // devices showed a Face ID glyph here before.
-+                        Image(systemName: CompatSymbol.resolve(BiometricAuth.biometryIconName))
-+                            .font(.system(size: 11))
-+                            .foregroundColor(.white)
-+                            .frame(width: 25, height: 25)
-+                            .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                        SettingsRowIcon(symbol: BiometricAuth.biometryIconName, size: 11, color: Color(UIColor.systemTeal))
 +                    }
 +                }
 +            }
@@ -723480,11 +723509,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Logs")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("doc.text"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(.gray, in: Circle())
++                    SettingsRowIcon(symbol: "doc.text", size: 10.5, color: .gray)
 +                }
 +            }
 +        }
@@ -723503,22 +723528,14 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("About Minis")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("info"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                    SettingsRowIcon(symbol: "info", size: 10.5, color: Color(UIColor.systemIndigo))
 +                }
 +            }
 +            Link(destination: URL(string: "https://openminis.github.io/privacy-policy.html")!) {
 +                Label {
 +                    Text("Privacy Policy")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("hand.raised"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemTeal), in: Circle())
++                    SettingsRowIcon(symbol: "hand.raised", size: 10.5, color: Color(UIColor.systemTeal))
 +                }
 +            }
 +            Button {
@@ -723527,11 +723544,7 @@ index 247e7f9..6a12e8a 100644
 +                Label {
 +                    Text("Feedback")
 +                } icon: {
-+                    Image(systemName: CompatSymbol.resolve("bubble.left.and.bubble.right.fill"))
-+                        .font(.system(size: 10.5))
-+                        .foregroundColor(.white)
-+                        .frame(width: 25, height: 25)
-+                        .compatBackground(Color(UIColor.systemIndigo), in: Circle())
++                    SettingsRowIcon(symbol: "bubble.left.and.bubble.right.fill", size: 10.5, color: Color(UIColor.systemIndigo))
 +                }
 +            }
 +            .foregroundColor(.primary)
@@ -723560,7 +723573,7 @@ index 247e7f9..6a12e8a 100644
      /// Translate `DeepLinkCoordinator.pendingSettingsTarget` into a
      /// NavigationStack push and clear the pending value. Called from
      /// `onAppear` (cold-start deep link) and `onChange` (deep link
-@@ -485,7 +613,7 @@ struct SettingsSheet: View {
+@@ -485,7 +537,7 @@ struct SettingsSheet: View {
          // Reset path so deep links are predictable: a deep link always
          // lands on the requested destination as the only stack entry,
          // not on top of whatever the user was browsing earlier.
@@ -723569,7 +723582,7 @@ index 247e7f9..6a12e8a 100644
          switch target {
          case .home:
              break // already at Settings root
-@@ -507,6 +635,8 @@ struct SettingsSheet: View {
+@@ -507,6 +559,8 @@ struct SettingsSheet: View {
              navPath.append(SettingsDestination.soul)
          case .tools:
              navPath.append(SettingsDestination.tools)
@@ -723578,7 +723591,7 @@ index 247e7f9..6a12e8a 100644
          case .memory:
              navPath.append(SettingsDestination.memory)
          case .storage:
-@@ -638,6 +768,25 @@ struct SettingsSheet: View {
+@@ -638,6 +692,71 @@ struct SettingsSheet: View {
      }
  }
  
@@ -723604,6 +723617,52 @@ index 247e7f9..6a12e8a 100644
  #Preview {
      ContentView()
  }
++
++// MARK: - Settings row icons [T-settings-plain-icons]
++
++/// Appearance → Settings Icons: Colored (the original white glyph on a
++/// colored disc) or Plain (a bare line glyph, like Claude's settings).
++enum SettingsIconStyle: String {
++    case colored
++    case plain
++    static let key = "settings.iconStyle"
++}
++
++struct SettingsRowIcon: View {
++    let symbol: String
++    var size: CGFloat = 10.5
++    var color: Color = .blue
++    /// The row used a plain `Label(systemImage:)` originally: keep that look
++    /// in the Colored style.
++    var classic: Bool = false
++    @AppStorage(SettingsIconStyle.key) private var style: String = SettingsIconStyle.colored.rawValue
++
++    /// "key.circle.fill" → "key": the outline glyph without its disc
++    /// (whole name components only, so "circlepath" survives).
++    private var plainSymbol: String {
++        let parts = symbol.split(separator: ".").filter { $0 != "circle" && $0 != "fill" }
++        let name = parts.joined(separator: ".")
++        if name == "info" { return "info.circle" }
++        return name.isEmpty ? symbol : name
++    }
++
++    var body: some View {
++        if style == SettingsIconStyle.plain.rawValue {
++            Image(systemName: CompatSymbol.resolve(plainSymbol))
++                .font(.system(size: 17, weight: .regular))
++                .foregroundColor(.primary)
++                .frame(width: 25, height: 25)
++        } else if classic {
++            Image(systemName: CompatSymbol.resolve(symbol))
++        } else {
++            Image(systemName: CompatSymbol.resolve(symbol))
++                .font(.system(size: size))
++                .foregroundColor(.white)
++                .frame(width: 25, height: 25)
++                .compatBackground(color, in: Circle())
++        }
++    }
++}
 diff --git a/src/ios/Views/Settings/SharedFoldersSettingsView.swift b/src/ios/Views/Settings/SharedFoldersSettingsView.swift
 index 666c867..df95450 100644
 --- a/src/ios/Views/Settings/SharedFoldersSettingsView.swift

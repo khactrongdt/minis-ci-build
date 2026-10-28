@@ -103,7 +103,9 @@
 1. 自动压缩百分比（可用工具 → 自动压缩上下文，key `agent.autoCompactPercent`，0=原样接近上限）：`ContextPolicy.applyAutoCompactPercent` 把 compactThreshold 降到 window×百分比（只对本来允许自动压缩的档位）。压缩本身是已有的 pre-send / in-loop 机制，压缩后无缝继续。
 2. 后台任务被做成子代理：shell_execute 新参数 `run_in_background`（`LongToolMode.explicitBackgroundThreshold` 2 秒宽限后走 moveToolToBackground），系统提示加「Background tasks」一条，明确不要用 subagent_task。
 3. 思考状态：`ClaudeThinkingHeader` 改 regular 字重；传入 block，思考 ≥3s 且 1.5s 内文本没增长时显示「· 即将完成思考…」（启发式：流在推理和正文切换前的停顿）。隐藏思考时页脚复用同一 header。
-- 重新生成 patch：最新提交 wip21，`git diff --binary HEAD~22 HEAD`。
+4. 状态动效：`AnyTransition.blurFade`（模糊+透明+微缩），数字 `.compat14ContentTransition(.numericText())`；ClaudeWorkingIndicator / ClaudeThinkingHeader 的 tick 和动词切换包在 withAnimation 里（单元格禁用了隐式动画），header 用 `shownStreaming` 让「思考中」模糊过渡到「已思考 N 秒」。
+5. 设置图标样式（外观 → 设置图标：彩色/简洁，key `settings.iconStyle`）：SettingsSheet 里 19 个图标链和 3 个 Label 换成 `SettingsRowIcon`；简洁 = 去掉 circle/fill 组件的线条图标、primary 色、无底。
+- 重新生成 patch：最新提交 wip22，`git diff --binary HEAD~23 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
