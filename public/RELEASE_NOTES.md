@@ -8,6 +8,7 @@
 
 ## 更新内容 / What's new
 
+- 新增 Artifacts：侧边栏设置按钮旁的新按钮，集中查看 AI 写出的网页、文档、代码和图片，带预览、筛选、搜索、置顶和分享，网页可直接运行 / New Artifacts page (button beside Settings in the sidebar): every page, document, code file and image the agent wrote, with previews, filters, search, pinning and sharing; web pages run live
 - 可用工具新增「自动压缩上下文」：上下文用到设定比例（60%–90%）时自动压缩较早的消息，AI 无缝继续工作 / New "Auto-Compact Context" option in Tools: when the context reaches the chosen share (60–90%), earlier messages are summarized automatically and the agent keeps working
 - 压缩对话时显示 Claude 风格的「正在自动压缩对话…」动画和用时 / While compacting, a Claude-style "Compacting conversation…" animation with elapsed time is shown
 - 外观新增「输入栏样式」：选 Claude 后加号旁显示模型胶囊，点按可切换模型和思考强度，斜杠命令移到加号菜单 / New "Composer Style" in Appearance: Claude adds a model capsule beside + for switching models and thinking level, with / commands moved into the + menu
