@@ -46,6 +46,10 @@
 
 6. 思考中显示样式（外观 → 工具调用 → 思考中显示样式，key `chat.thinkingIndicatorStyle`，minis/claude）：`ClaudeWorkingIndicator`（页脚，替换 TypingIndicator：`ClaudeSpinner` 三点动画、轮换英文状态词、本轮用时、运行中的 delegate 块数「N 个正在运行的任务」、超 60s 显示 Still working）；深度思考块标题 `ClaudeThinkingHeader`（Thinking… Ns / 已思考 N 秒）。计时 `WorkingClock` 只在内存。
 
+## 第 45 次编译包含
+- 用户要求：所有界面改动都在外观页提供新旧切换，默认原样式。新增 key：`chat.toolDetailStyle`（minis/claude，ToolDetailStyle）、`chat.computerViewStyle`（classic/cards，ComputerViewStyle，ToolLiveSheet 里新旧代码分支并存）、`chat.thinkingExpandStyle`（sheet/inline，ThinkingExpandStyle，原弹窗恢复为 ThinkingSheetButton）。
+- 思考中状态词用 `verb.*` 本地化键（「Thinking」「Reasoning」已被别处占用）。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
