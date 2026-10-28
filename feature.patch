@@ -306579,7 +306579,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..fa36989 100644
+index b24b606..358fbe8 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -24,6 +24,12 @@ struct BridgedAssistantFooterV3: View {
@@ -306595,7 +306595,7 @@ index b24b606..fa36989 100644
      @ObservedObject private var retryLog = RetryLogStore.shared
      @State private var showRetryLog = false
      /// [T-in-chat-search] Highlights for the error line; "Search in Chat".
-@@ -33,10 +39,40 @@ struct BridgedAssistantFooterV3: View {
+@@ -33,10 +39,45 @@ struct BridgedAssistantFooterV3: View {
  
      /// [T-ios-typing-indicator-scope] Single source of truth on `ChatMessage`
      /// — see `shouldShowTypingIndicator` for the per-round semantics.
@@ -306628,6 +306628,11 @@ index b24b606..fa36989 100644
 +            && ThinkingIndicatorStyle.current == .claude
 +    }
 +
++    /// [T-reply-actions] Copy / read aloud under a finished reply.
++    private var showsReplyActions: Bool {
++        FooterExtras.showsReplyActions(message: message, isActive: bridge.isActiveMessage)
++    }
++
 +    /// [T-turn-diff]
 +    private var showsTurnDiff: Bool {
 +        TurnDiff.showsSummary(message, isActive: bridge.isActiveMessage)
@@ -306636,15 +306641,15 @@ index b24b606..fa36989 100644
      /// True when any of the footer's conditional sections will actually
      /// render. When false the footer should collapse to zero height so it
      /// doesn't insert a phantom 4pt gap between the last assistant block
-@@ -47,6 +83,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -47,6 +88,7 @@ struct BridgedAssistantFooterV3: View {
          let showResume = bridge.canResume && message.error == nil
          let showUsageRow = bridge.showUsage
          return showTyping || showError || showResume || showUsageRow
-+            || showsHiddenThinking || showsBackgroundTasks || showsTurnDiff
++            || showsHiddenThinking || showsBackgroundTasks || showsTurnDiff || showsReplyActions
      }
  
      var body: some View {
-@@ -62,7 +99,38 @@ struct BridgedAssistantFooterV3: View {
+@@ -62,7 +104,44 @@ struct BridgedAssistantFooterV3: View {
                      if retryLog.isRetrying(key: retryLogKey) {
                          RetryMarkerButton { showRetryLog = true }
                      }
@@ -306674,6 +306679,12 @@ index b24b606..fa36989 100644
 +                    .padding(.vertical, 4)
 +            }
 +
++            // [T-reply-actions] Claude style: copy and read-aloud icons at the
++            // end of a finished reply.
++            if showsReplyActions {
++                ReplyActionsRow(text: FooterExtras.replyText(message), onReadAloud: bridge.onReadAloud)
++            }
++
 +            // [T-background-tasks-line]
 +            if showsBackgroundTasks {
 +                HStack(spacing: 8) {
@@ -306684,7 +306695,7 @@ index b24b606..fa36989 100644
                  }
              }
  
-@@ -98,7 +166,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -98,7 +177,7 @@ struct BridgedAssistantFooterV3: View {
                      if bridge.showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
                              .font(.system(size: 10, design: .monospaced))
@@ -306693,7 +306704,7 @@ index b24b606..fa36989 100644
                              .opacity(bridge.usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -112,10 +180,19 @@ struct BridgedAssistantFooterV3: View {
+@@ -112,10 +191,19 @@ struct BridgedAssistantFooterV3: View {
          .environment(\.chatSearchDimmed, message.isCompactedHistory)
          .opacity(message.isCompactedHistory ? 0.5 : 1.0)
          .accessibilityIdentifier("assistantFooter")
@@ -306714,7 +306725,7 @@ index b24b606..fa36989 100644
              Color.clear.frame(width: 0, height: 0)
                  // [T-retry-log-sheet] The retry details, on the same zero-size view.
                  .sheet(isPresented: $showRetryLog) {
-@@ -128,7 +205,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -128,7 +216,7 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -306723,7 +306734,7 @@ index b24b606..fa36989 100644
                      }
                      Button {
                          let text = message.blocks
-@@ -136,13 +213,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -136,13 +224,13 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -306739,7 +306750,7 @@ index b24b606..fa36989 100644
                          }
                          // Greyed out while streaming so it can't clash with the
                          // live streaming TTS of the same reply.
-@@ -152,7 +229,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -152,7 +240,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onShareMessages()
                          } label: {
@@ -306748,7 +306759,7 @@ index b24b606..fa36989 100644
                          }
                      }
                      // [T-in-chat-search]
-@@ -160,7 +237,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -160,7 +248,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              open(nil)
                          } label: {
@@ -306757,7 +306768,7 @@ index b24b606..fa36989 100644
                          }
                      }
                      if let onForceSync = bridge.onForceSync {
-@@ -168,25 +245,21 @@ struct BridgedAssistantFooterV3: View {
+@@ -168,25 +256,21 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onForceSync()
                          } label: {
@@ -306789,7 +306800,7 @@ index b24b606..fa36989 100644
      }
  
      // MARK: - Footer sub-views
-@@ -195,32 +268,32 @@ struct BridgedAssistantFooterV3: View {
+@@ -195,32 +279,32 @@ struct BridgedAssistantFooterV3: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -306829,7 +306840,7 @@ index b24b606..fa36989 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15)).clipShape(Capsule())
                  }
-@@ -233,17 +306,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -233,17 +317,17 @@ struct BridgedAssistantFooterV3: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -306851,7 +306862,7 @@ index b24b606..fa36989 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(Color.orange).clipShape(Capsule())
                  }
-@@ -269,10 +342,10 @@ struct BridgedAssistantFooterV3: View {
+@@ -269,10 +353,10 @@ struct BridgedAssistantFooterV3: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -306864,18 +306875,70 @@ index b24b606..fa36989 100644
          .padding(.horizontal, 8).padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6)).clipShape(Capsule())
          .transition(.opacity.combined(with: .scale(scale: 0.8)))
-@@ -291,3 +364,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -291,3 +375,65 @@ struct BridgedAssistantFooterV3: View {
          c >= 1000 ? (c >= 10000 ? "\(c/1000)k" : String(format: "%.1fk", Double(c)/1000)) : "\(c)"
      }
  }
 +
 +/// [T-thinking-plain] Footer predicates shared by the view and its height shape.
 +enum FooterExtras {
++    /// [T-reply-actions] Claude tool-call style, the reply is done and has text.
++    static func showsReplyActions(message: ChatMessage, isActive: Bool) -> Bool {
++        ToolCallStyle.current == .claude && !isActive && message.role == .assistant
++            && message.blocks.contains { block in
++                if case .text = block.kind { return block.content.contains { !$0.isWhitespace } }
++                return false
++            }
++    }
++
++    /// The reply's text blocks, as the long-press "Copy All" copies them.
++    static func replyText(_ message: ChatMessage) -> String {
++        message.blocks
++            .filter { if case .text = $0.kind { return true }; return false }
++            .map(\.content).joined(separator: "\n\n")
++    }
++
 +    static func showsHiddenThinking(message: ChatMessage, bridge: CellStateBridgeV2) -> Bool {
 +        guard ThinkingPlainStyle.hidesThinking, bridge.isActiveMessage,
 +              let last = message.blocks.last else { return false }
 +        if case .thinking = last.kind { return true }
 +        return false
++    }
++}
++
++/// [T-reply-actions] Copy (two squares, a check for a moment after copying)
++/// and read aloud (play), like the icons under a Claude reply.
++struct ReplyActionsRow: View {
++    let text: String
++    let onReadAloud: (() -> Void)?
++    @State private var copied = false
++
++    var body: some View {
++        HStack(spacing: 20) {
++            Button {
++                UIPasteboard.general.string = text
++                copied = true
++                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
++            } label: {
++                Image(systemName: CompatSymbol.resolve(copied ? "checkmark" : "square.on.square"))
++                    .font(.system(size: 17))
++                    .frame(width: 28, height: 28)
++                    .contentShape(Rectangle())
++            }
++            .accessibilityLabel(AppLocalized("Copy All"))
++            if let onReadAloud {
++                Button(action: onReadAloud) {
++                    Image(systemName: CompatSymbol.resolve("play"))
++                        .font(.system(size: 17))
++                        .frame(width: 28, height: 28)
++                        .contentShape(Rectangle())
++                }
++                .accessibilityLabel(AppLocalized("Read from Start"))
++            }
++        }
++        .buttonStyle(.plain)
++        .foregroundColor(ChatColors.secondaryText)
++        .padding(.vertical, 2)
 +    }
 +}
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantHeaderV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantHeaderV3.swift
@@ -306995,25 +307058,27 @@ index 9e7bc94..402b256 100644
  
                      // Why the cell-side clear is needed at all: `SelfSizingCell`
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
-index 6e21b0e..f53646e 100644
+index 6e21b0e..a7a1988 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
-@@ -191,6 +191,9 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -191,6 +191,10 @@ extension CollectionViewMessageListV3.Coordinator {
              // turn (each tool round: waiting -> producing -> waiting), and the
              // footer's height must follow every one of those edges.
              let showsTypingIndicator: Bool
 +            // [T-thinking-plain] / [T-turn-diff] Rows the footer adds on its own.
 +            let showsHiddenThinking: Bool
 +            let showsTurnDiff: Bool
++            let showsReplyActions: Bool
  
              init(bridge: CellStateBridgeV2, message: ChatMessage) {
                  isActiveMessage = bridge.isActiveMessage
-@@ -201,6 +204,8 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -201,6 +205,9 @@ extension CollectionViewMessageListV3.Coordinator {
                  hasRetryRow = bridge.autoRetryAttempt != 0
                  showsTypingIndicator = bridge.isActiveMessage
                      && message.shouldShowTypingIndicator
 +                showsHiddenThinking = FooterExtras.showsHiddenThinking(message: message, bridge: bridge)
 +                showsTurnDiff = TurnDiff.showsSummary(message, isActive: bridge.isActiveMessage)
++                showsReplyActions = FooterExtras.showsReplyActions(message: message, isActive: bridge.isActiveMessage)
              }
          }
  
@@ -307126,7 +307191,7 @@ index b08dc75..c9258d2 100644
                  }
              }
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
-index 27fcb29..6b3b075 100644
+index 27fcb29..41bfde3 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 @@ -68,7 +68,7 @@ extension CollectionViewMessageListV3.Coordinator {
@@ -307206,17 +307271,19 @@ index 27fcb29..6b3b075 100644
                          newItems.append(.assistantBlock(message.id, blocks[bi].id))
                          bi += 1
                      }
-@@ -443,6 +464,9 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -443,6 +464,11 @@ extension CollectionViewMessageListV3.Coordinator {
                      let needsFooter = isLastAssistant
                          || message.error != nil
                          || (cellBridges[message.id]?.showUsage == true)
 +                        // [T-turn-diff] Every finished reply that changed files
 +                        // ends with its diff summary (Claude tool-call style).
 +                        || (ToolCallStyle.current == .claude && TurnDiff.hasChanges(message.blocks))
++                        // [T-reply-actions] …and with its copy / read-aloud icons.
++                        || FooterExtras.showsReplyActions(message: message, isActive: false)
                      if needsFooter {
                          newItems.append(.assistantFooter(message.id))
                      }
-@@ -556,7 +580,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -556,7 +582,7 @@ extension CollectionViewMessageListV3.Coordinator {
                          var snap = ds.snapshot()
                          let footerItem = MessageListItem.assistantFooter(mid)
                          guard snap.itemIdentifiers.contains(footerItem) else { return }
@@ -307225,7 +307292,7 @@ index 27fcb29..6b3b075 100644
                          ds.apply(snap, animatingDifferences: false)
                          AppLogger(category: "BottomGapDiag").info(
                              "[BottomGapDiag][footer-reconfig] msg=\(mid.uuidString.prefix(8)) "
-@@ -1007,7 +1031,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1007,7 +1033,7 @@ extension CollectionViewMessageListV3.Coordinator {
                  // so a plain reconfigure is enough — no height invalidation.
                  if !changedToolGroupItems.isEmpty, let ds = dataSource {
                      var snap = ds.snapshot()
@@ -307234,7 +307301,7 @@ index 27fcb29..6b3b075 100644
                      changedToolGroupItems = []
                      ds.apply(snap, animatingDifferences: false)
                  }
-@@ -1098,7 +1122,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1098,7 +1124,7 @@ extension CollectionViewMessageListV3.Coordinator {
              snapshot.appendItems(newItems, toSection: .main)
              // [T-fold-tool-notes] Rows kept across this apply whose run changed.
              let regroupedRows = changedToolGroupItems.filter { oldSet.contains($0) && snapshot.indexOfItem($0) != nil }

@@ -96,7 +96,8 @@
 7. 恢复「从文件选择」没反应：`.fileImporter` 换成 `BackupFilePicker`（UIKit，asCopy，从最上层控制器 present，静态持有 delegate）。
 8. `ToolCallIcon`（symbol/verb/detail）：按命令程序名映射图标；折叠只有 1 个调用时 `ToolGroupSingleCall` 直接显示「图标 已运行 摘要」，点击直接开详情（presentToolGroupSheet 单调用快捷路径）。
 9. `ClaudeSpinner` 随机起点 + 随机动作顺序（`order`），`DeepThinkingSpinner` 随机起点。
-- 重新生成 patch：最新提交 wip19，`git diff --binary HEAD~20 HEAD`。
+10. 回复结束的复制/朗读按钮（`ReplyActionsRow`，BridgedAssistantFooterV3.swift）：Claude 工具调用风格、非活动、有文字的回复；复制=所有文字块，朗读=`bridge.onReadAloud`（readReplyFromStart）。needsFooter 与 FooterHeightShape 同步。
+- 重新生成 patch：最新提交 wip20，`git diff --binary HEAD~21 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。

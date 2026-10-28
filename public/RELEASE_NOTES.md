@@ -18,3 +18,4 @@
 - 已运行命令列表的图标按命令类型区分（git、包管理、网络、文件、搜索等） / Command icons in the tool list now reflect what each command does (git, package managers, network, files, search …)
 - Claude 风格下只有一个调用时直接显示该调用，如「>_ 已运行 xxx」，点开即为详情 / In the Claude style a single call shows as itself, like ">_ Ran xxx", and opens straight to its detail
 - 思考中三点动画每次随机起点、随机动作顺序 / The thinking dots now start at a random point with a random move order each time
+- Claude 风格下，每条回复结束显示复制和朗读按钮 / In the Claude style, each finished reply ends with copy and read-aloud buttons
