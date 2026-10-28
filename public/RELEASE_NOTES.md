@@ -8,7 +8,7 @@
 
 ## 更新内容 / What's new
 
-- 外观 → 深度思考新增「简洁思考样式」开关：去掉深度思考的蓝色框，改为灰色简洁样式 / Appearance → Deep Thinking: new "Plain Thinking Style" switch removes the blue box around thinking blocks
-- Claude 工具详情页默认半屏打开，向上拖动可全屏（iOS 16 及以上） / The Claude tool detail now opens at half height; drag up for full screen (iOS 16+)
-- Claude 思考中动画更灵动：三个点波浪式跳动，状态词带流光效果 / Livelier Claude thinking animation: the three dots bounce in a wave and the status word shimmers
-- 朗读悬浮球跟随键盘升降不再延迟 / The read-aloud button now follows the keyboard without lag
+- 外观新增「流式输出」：选「逐字平滑」后回复几个字几个字地流畅出现，不再一下一大截 / New "Streaming Output" option in Appearance: "Smooth" reveals replies a few characters at a time instead of in chunks
+- 外观 → 深度思考样式：经典 / 简洁 / 不显示，「不显示」在对话中隐藏思考内容 / Appearance → Thinking Style: Classic, Plain, or Not Shown (hides thinking in the chat)
+- 修复：完整展开的深度思考点「收起」后内容没有收起 / Fixed: "Collapse" on fully expanded thinking left the text open
+- Claude 思考中动画全新设计：三个点环绕旋转、聚散、起伏并依次放大 / Redesigned Claude thinking animation: the three dots orbit, gather and spread, bob and pulse in turn

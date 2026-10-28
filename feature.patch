@@ -303915,6 +303915,191 @@ index fb7010e..c5971d0 100644
          return AnthropicAgentProvider(provider: LLMProviderFactory.makeAnthropicProvider(instance: instance, model: entry.model))
      }
  
+diff --git a/src/ios/Agent/Chat/AIChatViewModel+SSEStream.swift b/src/ios/Agent/Chat/AIChatViewModel+SSEStream.swift
+index c13ef7a..21e0152 100644
+--- a/src/ios/Agent/Chat/AIChatViewModel+SSEStream.swift
++++ b/src/ios/Agent/Chat/AIChatViewModel+SSEStream.swift
+@@ -344,6 +344,45 @@ extension AIChatViewModel {
+         units.append(s)
+     }
+ 
++    /// [T-smooth-streaming] Reveals `drip`'s target text in the text block a
++    /// few characters per tick, faster the further it lags (and faster still
++    /// once the stream finished). Never shortens the block: a final flush
++    /// that already wrote more text wins.
++    nonisolated func startTextDrip(_ drip: SmoothTextDrip, msgIdx: Int, blockIdx: Int) -> Task<Void, Never> {
++        Task { [weak self] in
++            var shown = 0
++            while !Task.isCancelled {
++                try? await Task.compat14Sleep(milliseconds: SmoothTextDrip.tickMillis)
++                let (target, finished, cancelled) = drip.read()
++                if cancelled { return }
++                let backlog = target.count - shown
++                if backlog <= 0 {
++                    if finished { return }
++                    continue
++                }
++                var step = max(1, Int((Double(backlog) * SmoothTextDrip.catchUp).rounded(.up)))
++                if finished { step = max(step, (backlog + 7) / 8) }
++                shown = min(target.count, shown + step)
++                let snapshot = String(target.prefix(shown))
++                guard let self else { return }
++                let parsed = MarkdownContent(prepareMarkdownForRender(snapshot))
++                await MainActor.run {
++                    guard !drip.read().cancelled,
++                          msgIdx < self.messages.count, blockIdx < self.messages[msgIdx].blocks.count,
++                          self.messages[msgIdx].blocks[blockIdx].content.count < snapshot.count else { return }
++                    self.setStreamingTextBlockContent(
++                        msgIdx: msgIdx,
++                        blockIdx: blockIdx,
++                        text: snapshot,
++                        parsedMarkdown: parsed,
++                        cacheAttributedString: false,
++                        requestScroll: true
++                    )
++                }
++            }
++        }
++    }
++
+     /// Process SSE stream events on a background thread, dispatching batched UI updates to MainActor.
+     /// This keeps CFNetwork HTTP/2 HPACK decoding and JSON parsing off the main thread.
+     nonisolated func processStreamEvents(
+@@ -360,6 +399,10 @@ extension AIChatViewModel {
+         // Throttle timestamps (local to this stream processing call)
+         var lastTextDeltaFlush: Date = .distantPast
+         var lastTextDeltaFlushedLength: Int = 0
++        // [T-smooth-streaming] Character-paced reveal of the current text block.
++        var textDrip: SmoothTextDrip? = nil
++        var textDripTask: Task<Void, Never>? = nil
++        var textDripBlockIdx: Int? = nil
+         var lastThinkingDeltaFlush: Date = .distantPast
+         var lastFileWriteStreamUpdate: Date = .distantPast
+         var lastToolInputStreamUpdate: Date = .distantPast
+@@ -572,6 +615,12 @@ extension AIChatViewModel {
+                         lastFileWriteStreamUpdate = .distantPast
+                     }
+                     lastToolInputStreamUpdate = .distantPast
++                    // [T-smooth-streaming] The final flush below shows the whole
++                    // text; stop the paced reveal first.
++                    textDrip?.cancel()
++                    textDrip = nil
++                    textDripTask = nil
++                    textDripBlockIdx = nil
+                     // Step 1: Flush any throttled text to the preceding text block.
+                     // This is the FINAL flush before a tool block — must bypass
+                     // streamingUIUpdatesSuspended to prevent "swallowed text" when
+@@ -712,7 +761,29 @@ extension AIChatViewModel {
+                     //     Pure time throttle (300-500ms) is the only safe pacing here.
+                     let newlineFlush = len < 5000 && text.contains("\n") && unflushed >= 50
+ 
+-                    if elapsed >= throttle || newlineFlush {
++                    // [T-smooth-streaming] Appearance → Streaming Output →
++                    // Smooth: short replies are revealed a few characters at a
++                    // time by a paced task instead of in throttled batches.
++                    // Past maxLength the batch throttle takes over again (each
++                    // reveal step re-parses the whole markdown).
++                    if SmoothTextDrip.isOn, len <= SmoothTextDrip.maxLength {
++                        if textDrip == nil || textDripBlockIdx != blockIdx {
++                            textDrip?.cancel()
++                            let drip = SmoothTextDrip()
++                            textDrip = drip
++                            textDripBlockIdx = blockIdx
++                            textDripTask = startTextDrip(drip, msgIdx: msgIdx, blockIdx: blockIdx)
++                        }
++                        textDrip?.update(result.assistantText)
++                    } else if let drip = textDrip {
++                        drip.cancel()
++                        textDrip = nil
++                        textDripTask = nil
++                        textDripBlockIdx = nil
++                        lastTextDeltaFlush = .distantPast
++                    }
++
++                    if textDrip == nil, elapsed >= throttle || newlineFlush {
+                         lastTextDeltaFlush = now
+                         lastTextDeltaFlushedLength = len
+                         let snapshot = result.assistantText
+@@ -1000,6 +1071,10 @@ extension AIChatViewModel {
+                 }
+ 
+                 // Reset text block tracking for potential next text block after tool use
++                textDrip?.cancel()
++                textDrip = nil
++                textDripTask = nil
++                textDripBlockIdx = nil
+                 currentTextBlockIdx = nil
+                 result.assistantText = ""
+                 result.spokenTextOffset = 0
+@@ -1115,6 +1190,7 @@ extension AIChatViewModel {
+         // the caller never receives a half-parsed StreamResult.
+         try Task.checkCancellation()
+         } catch is CancellationError {
++            textDrip?.cancel()
+             // Flush any throttled text to the block before propagating cancellation,
+             // so handleUserCancelledCleanup sees the full streamed content.
+             if let blockIdx = currentTextBlockIdx, !result.assistantText.isEmpty {
+@@ -1135,6 +1211,17 @@ extension AIChatViewModel {
+             result.isStreamInterrupted = true
+             _streamError = error
+         }
++        // [T-smooth-streaming] Clean end: let the paced reveal catch up (it
++        // speeds up once finished, well under a second) so the tail does not
++        // pop in all at once; on an error just stop it.
++        if let drip = textDrip {
++            if _streamError != nil {
++                drip.cancel()
++            } else {
++                drip.finish()
++                await textDripTask?.value
++            }
++        }
+         if let err = _streamError { throw err }
+         // Stream ended cleanly. First drain any un-extracted tail past
+         // spokenTextOffset: the streaming look-ahead in extractSentencesStatic
+@@ -1493,3 +1580,42 @@ extension AIChatViewModel {
+     }
+ 
+ }
++
++// MARK: - Smooth streaming [T-smooth-streaming]
++
++/// Shared state between the stream loop (which sets the text received so far)
++/// and the paced reveal task (`startTextDrip`). Settings → Appearance →
++/// Streaming Output: Batched (original, default) or Smooth.
++final class SmoothTextDrip: @unchecked Sendable {
++    static let key = "chat.smoothStreaming"
++    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
++    /// Above this many characters each reveal step's full markdown re-parse
++    /// costs too much; the batch throttle takes over.
++    static let maxLength = 3000
++    static let tickMillis: Double = 45
++    /// Share of the not-yet-shown text revealed per tick: a burst drains in
++    /// roughly half a second, a trickle comes out a character at a time.
++    static let catchUp: Double = 0.16
++
++    private let lock = NSLock()
++    private var target = ""
++    private var finished = false
++    private var cancelled = false
++
++    func update(_ text: String) {
++        lock.lock(); target = text; lock.unlock()
++    }
++
++    func finish() {
++        lock.lock(); finished = true; lock.unlock()
++    }
++
++    func cancel() {
++        lock.lock(); cancelled = true; lock.unlock()
++    }
++
++    func read() -> (target: String, finished: Bool, cancelled: Bool) {
++        lock.lock(); defer { lock.unlock() }
++        return (target, finished, cancelled)
++    }
++}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Send.swift b/src/ios/Agent/Chat/AIChatViewModel+Send.swift
 index 5adf33d..a2bb10e 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Send.swift
@@ -306790,7 +306975,7 @@ index b08dc75..c9258d2 100644
                  }
              }
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
-index 27fcb29..832cb7d 100644
+index 27fcb29..93a496d 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+Snapshot.swift
 @@ -68,7 +68,7 @@ extension CollectionViewMessageListV3.Coordinator {
@@ -306836,7 +307021,41 @@ index 27fcb29..832cb7d 100644
              if toolGroupToggleSub == nil {
                  toolGroupToggleSub = NotificationCenter.default.publisher(for: .toolGroupToggled)
                      .receive(on: DispatchQueue.main)
-@@ -556,7 +565,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -410,13 +419,21 @@ extension CollectionViewMessageListV3.Coordinator {
+                     var nextRun = 0
+                     var bi = 0
+                     let blocks = message.blocks
++                    // [T-thinking-plain] Appearance → Thinking Blocks → Hidden:
++                    // thinking blocks get no row (left out, not drawn empty).
++                    let hideThinking = ThinkingPlainStyle.hidesThinking
++                    let thinkingIds: Set<UUID> = hideThinking
++                        ? Set(blocks.filter { if case .thinking = $0.kind { return true }; return false }.map(\.id))
++                        : []
+                     while bi < blocks.count {
+                         if nextRun < runs.count, runs[nextRun].firstBlockId == blocks[bi].id {
+                             let run = runs[nextRun]
+                             nextRun += 1
+                             newItems.append(.toolGroup(message.id, run.firstBlockId))
+                             if expandedToolGroups.contains(run.key) {
+-                                newItems.append(contentsOf: run.memberIds.map { .assistantBlock(message.id, $0) })
++                                newItems.append(contentsOf: run.memberIds
++                                    .filter { !thinkingIds.contains($0) }
++                                    .map { .assistantBlock(message.id, $0) })
+                             }
+                             bi += run.memberIds.count
+                             continue
+@@ -429,6 +446,10 @@ extension CollectionViewMessageListV3.Coordinator {
+                             bi += 1
+                             continue
+                         }
++                        if thinkingIds.contains(blocks[bi].id) {
++                            bi += 1
++                            continue
++                        }
+                         newItems.append(.assistantBlock(message.id, blocks[bi].id))
+                         bi += 1
+                     }
+@@ -556,7 +577,7 @@ extension CollectionViewMessageListV3.Coordinator {
                          var snap = ds.snapshot()
                          let footerItem = MessageListItem.assistantFooter(mid)
                          guard snap.itemIdentifiers.contains(footerItem) else { return }
@@ -306845,7 +307064,7 @@ index 27fcb29..832cb7d 100644
                          ds.apply(snap, animatingDifferences: false)
                          AppLogger(category: "BottomGapDiag").info(
                              "[BottomGapDiag][footer-reconfig] msg=\(mid.uuidString.prefix(8)) "
-@@ -1007,7 +1016,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1007,7 +1028,7 @@ extension CollectionViewMessageListV3.Coordinator {
                  // so a plain reconfigure is enough — no height invalidation.
                  if !changedToolGroupItems.isEmpty, let ds = dataSource {
                      var snap = ds.snapshot()
@@ -306854,7 +307073,7 @@ index 27fcb29..832cb7d 100644
                      changedToolGroupItems = []
                      ds.apply(snap, animatingDifferences: false)
                  }
-@@ -1098,7 +1107,7 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -1098,7 +1119,7 @@ extension CollectionViewMessageListV3.Coordinator {
              snapshot.appendItems(newItems, toSection: .main)
              // [T-fold-tool-notes] Rows kept across this apply whose run changed.
              let regroupedRows = changedToolGroupItems.filter { oldSet.contains($0) && snapshot.indexOfItem($0) != nil }
@@ -310240,7 +310459,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..23769a4 100644
+index 5a418c6..62bbf33 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316360,7 +316579,7 @@ index 5a418c6..23769a4 100644
            }
          }
        }
-@@ -4520,278139 +5181,292932 @@
+@@ -4520,278139 +5181,293034 @@
          }
        }
      },
@@ -638721,37 +638940,33 @@ index 5a418c6..23769a4 100644
 +            "value" : "Reasoning"
            }
          },
--        "en" : {
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Unknown"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "推理中"
-           }
--        },
--        "es" : {
++          }
 +        }
 +      }
 +    },
 +    "verb.musing" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
+         "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Desconocido"
+-            "value" : "Unknown"
 +            "value" : "Musing"
            }
          },
--        "fil" : {
+-        "es" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Hindi alam"
+-            "value" : "Desconocido"
 +            "value" : "沉思中"
            }
 -        },
--        "fr" : {
+-        "fil" : {
 +        }
 +      }
 +    },
@@ -638761,19 +638976,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Inconnu"
+-            "value" : "Hindi alam"
 +            "value" : "Brewing"
            }
          },
--        "hr" : {
+-        "fr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nepoznato"
+-            "value" : "Inconnu"
 +            "value" : "酝酿中"
            }
 -        },
--        "id" : {
+-        "hr" : {
 +        }
 +      }
 +    },
@@ -638783,19 +638998,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tidak diketahui"
+-            "value" : "Nepoznato"
 +            "value" : "Mulling"
            }
          },
--        "ja" : {
+-        "id" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "不明"
+-            "value" : "Tidak diketahui"
 +            "value" : "推敲中"
            }
 -        },
--        "ko" : {
+-        "ja" : {
 +        }
 +      }
 +    },
@@ -638805,19 +639020,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없음"
+-            "value" : "不明"
 +            "value" : "Percolating"
            }
          },
--        "ms" : {
+-        "ko" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tidak diketahui"
+-            "value" : "알 수 없음"
 +            "value" : "构思中"
            }
 -        },
--        "pl" : {
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -638827,19 +639042,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznane"
+-            "value" : "Tidak diketahui"
 +            "value" : "Still working"
            }
          },
--        "pt-BR" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Desconhecido"
+-            "value" : "Nieznane"
 +            "value" : "仍在处理"
            }
 -        },
--        "ro" : {
+-        "pt-BR" : {
 +        }
 +      }
 +    },
@@ -638849,19 +639064,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Necunoscut"
+-            "value" : "Desconhecido"
 +            "value" : "Long-Running Tools"
            }
          },
--        "ru" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестно"
+-            "value" : "Necunoscut"
 +            "value" : "耗时工具"
            }
 -        },
--        "th" : {
+-        "ru" : {
 +        }
 +      }
 +    },
@@ -638871,19 +639086,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ไม่ทราบ"
+-            "value" : "Неизвестно"
 +            "value" : "Run in Background"
            }
          },
--        "tr" : {
+-        "th" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Bilinmiyor"
+-            "value" : "ไม่ทราบ"
 +            "value" : "转入后台"
            }
 -        },
--        "zh-Hans" : {
+-        "tr" : {
 +        }
 +      }
 +    },
@@ -638893,8 +639108,26 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "未知"
+-            "value" : "Bilinmiyor"
 +            "value" : "Move to Background After"
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "未知"
++            "value" : "转入后台时间"
++          }
++        }
++      }
++    },
++    "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own."
            }
          },
 -        "zh-Hant" : {
@@ -638902,14 +639135,14 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "未知"
-+            "value" : "转入后台时间"
++            "value" : "命令运行超过这个时间后会转入后台继续运行，本轮回复先结束；命令完成后输出会自动发给 AI，AI 接着工作。"
            }
          }
        }
      },
 -    "Unknown error" : {
 -      "extractionState" : "stale",
-+    "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own." : {
++    "The reply waits until every command has finished." : {
 +      "extractionState" : "manual",
        "localizations" : {
 -        "de" : {
@@ -638917,62 +639150,36 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Unbekannter Fehler"
-+            "value" : "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own."
-           }
-         },
--        "en" : {
-+        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Unknown error"
-+            "value" : "命令运行超过这个时间后会转入后台继续运行，本轮回复先结束；命令完成后输出会自动发给 AI，AI 接着工作。"
-           }
--        },
--        "es" : {
-+        }
-+      }
-+    },
-+    "The reply waits until every command has finished." : {
-+      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Error desconocido"
 +            "value" : "The reply waits until every command has finished."
            }
          },
--        "fil" : {
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Hindi alam na error"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "回复会一直等到所有命令运行完成。"
-           }
--        },
--        "fr" : {
++          }
 +        }
 +      }
 +    },
 +    "Read aloud is paused while the microphone is recording." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
+         "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Erreur inconnue"
+-            "value" : "Unknown error"
 +            "value" : "Read aloud is paused while the microphone is recording."
            }
          },
--        "hr" : {
+-        "es" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nepoznata pogreška"
+-            "value" : "Error desconocido"
 +            "value" : "麦克风正在录音，暂时无法朗读。"
            }
 -        },
--        "id" : {
+-        "fil" : {
 +        }
 +      }
 +    },
@@ -638982,19 +639189,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Kesalahan tidak diketahui"
+-            "value" : "Hindi alam na error"
 +            "value" : "Editing"
            }
          },
--        "ja" : {
+-        "fr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "不明なエラー"
+-            "value" : "Erreur inconnue"
 +            "value" : "正在编辑"
            }
 -        },
--        "ko" : {
+-        "hr" : {
 +        }
 +      }
 +    },
@@ -639004,19 +639211,19 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "알 수 없는 오류"
+-            "value" : "Nepoznata pogreška"
 +            "value" : "Loaded skill"
            }
          },
--        "ms" : {
+-        "id" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ralat tidak diketahui"
+-            "value" : "Kesalahan tidak diketahui"
 +            "value" : "已加载技能"
            }
 -        },
--        "pl" : {
+-        "ja" : {
 +        }
 +      }
 +    },
@@ -639026,8 +639233,65 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznany błąd"
+-            "value" : "不明なエラー"
 +            "value" : "Used MCP"
+           }
+         },
+-        "ko" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "알 수 없는 오류"
++            "value" : "已调用 MCP"
++          }
++        }
++      }
++    },
++    "Thinking Style" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Thinking Style"
+           }
+         },
+-        "ms" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Ralat tidak diketahui"
++            "value" : "深度思考样式"
++          }
++        }
++      }
++    },
++    "Plain" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Plain"
+           }
+         },
+-        "pl" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Nieznany błąd"
++            "value" : "简洁"
++          }
++        }
++      }
++    },
++    "Not Shown" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Not Shown"
            }
          },
 -        "pt-BR" : {
@@ -639035,21 +639299,37 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Erro desconhecido"
-+            "value" : "已调用 MCP"
-           }
--        },
--        "ro" : {
++            "value" : "不显示"
++          }
 +        }
 +      }
 +    },
-+    "Plain Thinking Style" : {
++    "Thinking Style: Plain removes the blue box; Not Shown hides thinking in the chat." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Thinking Style: Plain removes the blue box; Not Shown hides thinking in the chat."
+           }
+         },
+-        "ro" : {
++        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Eroare necunoscută"
-+            "value" : "Plain Thinking Style"
++            "value" : "深度思考样式：「简洁」去掉蓝色框，「不显示」在对话中隐藏思考内容。"
++          }
++        }
++      }
++    },
++    "Streaming Output" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Streaming Output"
            }
          },
 -        "ru" : {
@@ -639057,21 +639337,37 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Неизвестная ошибка"
-+            "value" : "简洁思考样式"
-           }
--        },
--        "th" : {
++            "value" : "流式输出"
++          }
 +        }
 +      }
 +    },
-+    "Plain Thinking Style removes the blue box around thinking blocks." : {
++    "Batched" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Batched"
+           }
+         },
+-        "th" : {
++        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "ข้อผิดพลาดที่ไม่ทราบ"
-+            "value" : "Plain Thinking Style removes the blue box around thinking blocks."
++            "value" : "分批（原样）"
++          }
++        }
++      }
++    },
++    "Smooth" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Smooth"
            }
          },
 -        "tr" : {
@@ -639079,10 +639375,26 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Bilinmeyen hata"
-+            "value" : "「简洁思考样式」会去掉深度思考的蓝色框。"
++            "value" : "逐字平滑"
++          }
++        }
++      }
++    },
++    "Smooth reveals a reply a few characters at a time instead of in chunks. Long replies (over 3000 characters) switch back to chunks to keep scrolling fast." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Smooth reveals a reply a few characters at a time instead of in chunks. Long replies (over 3000 characters) switch back to chunks to keep scrolling fast."
            }
--        },
--        "zh-Hans" : {
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "未知错误"
++            "value" : "「逐字平滑」让回复几个字几个字地流畅出现，而不是一下一大截。超过 3000 字的长回复会自动切回分批，保证滚动流畅。"
++          }
 +        }
 +      }
 +    },
@@ -639090,9 +639402,8 @@ index 5a418c6..23769a4 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "未知错误"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "View full thinking"
            }
          },
@@ -641397,9 +641708,10 @@ index 5a418c6..23769a4 100644
        }
      },
 -    "Update from File…" : {
+-      "localizations" : {
 +    "Wait indefinitely" : {
 +      "extractionState" : "manual",
-       "localizations" : {
++      "localizations" : {
          "de" : {
            "stringUnit" : {
              "state" : "translated",
@@ -641531,67 +641843,61 @@ index 5a418c6..23769a4 100644
 -    "Update from URL" : {
 +    "Waited %lld s" : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
++      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Von URL aktualisieren"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Waited %lld s"
-           }
-         },
--        "en" : {
++          }
++        },
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Update from URL"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "间隔 %lld 秒"
-           }
-         },
--        "es" : {
++          }
++        },
 +        "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Actualizar desde URL"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "間隔 %lld 秒"
-           }
--        },
--        "fil" : {
++          }
 +        }
 +      }
 +    },
 +    "Waiting" : {
-+      "localizations" : {
-+        "de" : {
+       "localizations" : {
+         "de" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "I-update mula sa URL"
+-            "value" : "Von URL aktualisieren"
 +            "value" : "Wartet"
            }
          },
--        "fr" : {
-+        "en" : {
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Update from URL"
++            "value" : "Waiting"
+           }
+         },
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Actualizar desde URL"
++            "value" : "Esperando"
+           }
+         },
+         "fil" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "I-update mula sa URL"
++            "value" : "Naghihintay"
+           }
+         },
+         "fr" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Mettre à jour depuis l'URL"
-+            "value" : "Waiting"
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Esperando"
-+          }
-+        },
-+        "fil" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Naghihintay"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
 +            "value" : "En attente"
            }
          },
@@ -642261,7 +642567,7 @@ index 5a418c6..23769a4 100644
      },
 -    "Upload verification failed: the server has %lld bytes but the backup is %lld bytes." : {
 +    "Waiting on sockets and pipes in Python: subprocess, selectors and asyncio." : {
-       "extractionState" : "manual",
++      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -642284,7 +642590,7 @@ index 5a418c6..23769a4 100644
 +      }
 +    },
 +    "Waiting — iCloud rate limit until %@" : {
-+      "extractionState" : "manual",
+       "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
@@ -647653,24 +647959,38 @@ index 5a418c6..23769a4 100644
 -    "Version %@" : {
 +    "Wrapped to the first result" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+-        "de" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Version %@"
+-          }
+-        },
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Version %@"
 +            "value" : "Wrapped to the first result"
-+          }
-+        },
+           }
+         },
+-        "es" : {
 +        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Versión %@"
 +            "value" : "已从头开始"
-+          }
-+        },
+           }
+         },
+-        "fil" : {
 +        "zh-Hant" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bersyon %@"
 +            "value" : "已從頭開始"
-+          }
+           }
+-        },
+-        "fr" : {
+-          "stringUnit" : {
 +        }
 +      }
 +    },
@@ -647679,7 +647999,8 @@ index 5a418c6..23769a4 100644
 +      "localizations" : {
 +        "en" : {
 +          "stringUnit" : {
-+            "state" : "translated",
+             "state" : "translated",
+-            "value" : "Version %@"
 +            "value" : "Wrapped to the last result"
 +          }
 +        },
@@ -647699,39 +648020,34 @@ index 5a418c6..23769a4 100644
 +    },
 +    "Writable" : {
 +      "extractionState" : "manual",
-       "localizations" : {
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Version %@"
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Beschreibbar"
-           }
-         },
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Version %@"
++          }
++        },
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Writable"
-           }
-         },
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Versión %@"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Con permiso de escritura"
-           }
-         },
-         "fil" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Bersyon %@"
++          }
++        },
++        "fil" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Masusulatan"
-           }
-         },
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Version %@"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Modifiable"
            }
          },
@@ -653784,34 +654100,57 @@ index 5a418c6..23769a4 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Kada je uključeno, novi blok razmišljanja automatski se proširuje dok model razmišlja i sklapa kada završi. Kada je isključeno, blokovi razmišljanja ostaju sklopljeni — dodirnite jedan da biste ga pročitali."
+-          }
+-        },
+-        "id" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Saat aktif, blok berpikir baru terbuka otomatis selama model bernalar dan menutup saat selesai. Saat nonaktif, blok berpikir tetap tertutup — ketuk salah satunya untuk membacanya."
 +            "value" : "iz zahtjeva"
            }
          },
--        "id" : {
-+        "ja" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Saat aktif, blok berpikir baru terbuka otomatis selama model bernalar dan menutup saat selesai. Saat nonaktif, blok berpikir tetap tertutup — ketuk salah satunya untuk membacanya."
-+            "value" : "リクエストより"
-           }
-         },
--        "ja" : {
-+        "zh-Hans" : {
+         "ja" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "オンにすると、モデルが推論している間、新しい思考ブロックが自動的に展開され、完了すると折りたたまれます。オフの場合、思考ブロックは折りたたまれたまま — タップすると読めます。"
+-          }
+-        },
+-        "ko" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "켜면 모델이 추론하는 동안 새 사고 블록이 자동으로 펼쳐지고 완료되면 접힙니다. 끄면 사고 블록이 접힌 상태로 유지되며, 탭하면 읽을 수 있습니다."
+-          }
+-        },
+-        "ms" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Apabila aktif, blok berfikir baharu terbuka automatik semasa model menaakul dan tertutup apabila selesai. Apabila dimatikan, blok berfikir kekal tertutup — ketik salah satu untuk membacanya."
+-          }
+-        },
+-        "pl" : {
+-          "stringUnit" : {
+-            "state" : "translated",
+-            "value" : "Gdy włączone, nowy blok myślenia rozwija się automatycznie w trakcie rozumowania modelu i zwija po zakończeniu. Gdy wyłączone, bloki myślenia pozostają zwinięte — dotknij, aby je przeczytać."
++            "value" : "リクエストより"
+           }
+         },
+-        "pt-BR" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Quando ligado, um novo bloco de raciocínio se expande sozinho enquanto o modelo raciocina e se recolhe ao terminar. Quando desligado, os blocos de raciocínio ficam recolhidos — toque para ler."
 +            "value" : "来自请求"
            }
          },
--        "ko" : {
+-        "ro" : {
 +        "zh-Hant" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "켜면 모델이 추론하는 동안 새 사고 블록이 자동으로 펼쳐지고 완료되면 접힙니다. 끄면 사고 블록이 접힌 상태로 유지되며, 탭하면 읽을 수 있습니다."
+-            "value" : "Când este activat, un bloc nou de gândire se extinde automat cât timp modelul raționează și se restrânge la final. Când este dezactivat, blocurile de gândire rămân restrânse — atinge-le pentru a le citi."
 +            "value" : "來自請求"
            }
 -        },
--        "ms" : {
+-        "ru" : {
 +        }
 +      }
 +    },
@@ -653821,30 +654160,6 @@ index 5a418c6..23769a4 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Apabila aktif, blok berfikir baharu terbuka automatik semasa model menaakul dan tertutup apabila selesai. Apabila dimatikan, blok berfikir kekal tertutup — ketik salah satu untuk membacanya."
--          }
--        },
--        "pl" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Gdy włączone, nowy blok myślenia rozwija się automatycznie w trakcie rozumowania modelu i zwija po zakończeniu. Gdy wyłączone, bloki myślenia pozostają zwinięte — dotknij, aby je przeczytać."
--          }
--        },
--        "pt-BR" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Quando ligado, um novo bloco de raciocínio se expande sozinho enquanto o modelo raciocina e se recolhe ao terminar. Quando desligado, os blocos de raciocínio ficam recolhidos — toque para ler."
--          }
--        },
--        "ro" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Când este activat, un bloc nou de gândire se extinde automat cât timp modelul raționează și se restrânge la final. Când este dezactivat, blocurile de gândire rămân restrânse — atinge-le pentru a le citi."
--          }
--        },
--        "ru" : {
--          "stringUnit" : {
--            "state" : "translated",
 -            "value" : "Если включено, новый блок размышлений автоматически разворачивается, пока модель рассуждает, и сворачивается по завершении. Если выключено, блоки размышлений остаются свёрнутыми — нажмите, чтобы прочитать."
 +            "value" : "from response"
            }
@@ -655835,25 +656150,22 @@ index 5a418c6..23769a4 100644
              "state" : "translated",
 -            "value" : "Çalışma alanı düzeni"
 +            "value" : "iOS yerleşik, çevrimdışı çalışır"
-           }
-         },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Minis 工作目录结构"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "iOS 内置，可离线使用"
-           }
-         },
-         "zh-Hant" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Minis 工作目錄結構"
++          }
++        },
++        "zh-Hant" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "iOS 內建，可離線使用"
-           }
-         }
-       }
-     },
--    "Writable" : {
++          }
++        }
++      }
++    },
 +    "iOS grants executable memory only to a debugger attached to this process. There is no switch that can bypass that; StikDebug (or a TrollStore install) is the step that does it." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -655878,22 +656190,25 @@ index 5a418c6..23769a4 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "iPad"
-+          }
-+        },
-+        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Minis 工作目录结构"
 +            "value" : "iPad"
-+          }
-+        },
-+        "zh-Hant" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           }
+         },
+         "zh-Hant" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Minis 工作目錄結構"
 +            "value" : "iPad"
-+          }
-+        }
-+      }
-+    },
+           }
+         }
+       }
+     },
+-    "Writable" : {
 +    "iPhone" : {
        "extractionState" : "manual",
 +      "localizations" : {
@@ -659939,8 +660254,8 @@ index 5a418c6..23769a4 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "niedostępne"
-           }
-         },
++          }
++        },
 +        "pt-BR" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659963,8 +660278,8 @@ index 5a418c6..23769a4 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "ไม่พร้อมใช้งาน"
-+          }
-+        },
+           }
+         },
 +        "tr" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -688479,7 +688794,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..2a2fa5b 100644
+index 37adac1..83c9360 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -689116,7 +689431,7 @@ index 37adac1..2a2fa5b 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -957,21 +1246,70 @@ struct ThinkingBlockView: View {
+@@ -957,21 +1246,76 @@ struct ThinkingBlockView: View {
          // as "tap an old thinking block, see the streaming block's content."
      }
  
@@ -689148,7 +689463,13 @@ index 37adac1..2a2fa5b 100644
 +                    Label(AppLocalized("Copy All"), systemImage: CompatSymbol.resolve("doc.on.doc"))
 +                }
 +                Button {
++                    // Close the whole block, like tapping its header. Clearing
++                    // only the full-text flag dropped back to the 300pt
++                    // expanded body, so "Collapse" removed just these buttons
++                    // and the text stayed open.
++                    block.thinkingUserToggled = true
 +                    block.isThinkingFullyExpanded = false
++                    block.isThinkingExpanded = false
 +                    NotificationCenter.default.post(name: .thinkingBlockToggled, object: block.id)
 +                } label: {
 +                    Label(AppLocalized("Collapse Thinking"), systemImage: CompatSymbol.resolve("chevron.up"))
@@ -689198,19 +689519,19 @@ index 37adac1..2a2fa5b 100644
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,15 +1326,20 @@ struct ThinkingBlockView: View {
+@@ -988,15 +1332,20 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
 -                            .foregroundStyle(.blue.opacity(0.6))
 +                            .foregroundColor(ThinkingPlainStyle.accent.opacity(0.6))
-                     }
--                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
++                    }
 +                    if ThinkingExpandStyle.current == .inline {
 +                        ThinkingExpandButton(block: block)
 +                    } else {
 +                        ThinkingSheetButton(text: { fullThinkingText })
-+                    }
+                     }
+-                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
 +                    Image(systemName: CompatSymbol.resolve(isExpanded.wrappedValue ? "chevron.up" : "chevron.down"))
                          .font(.system(size: 11, weight: .medium))
 -                        .foregroundStyle(.blue.opacity(0.5))
@@ -689224,7 +689545,7 @@ index 37adac1..2a2fa5b 100644
              .contentShape(Rectangle())
              .onTapGesture {
                  // Mark before flipping so any concurrent stream-end collapse
-@@ -1009,13 +1352,19 @@ struct ThinkingBlockView: View {
+@@ -1009,13 +1358,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
                      block.flushThinkingBuffer()
@@ -689246,7 +689567,7 @@ index 37adac1..2a2fa5b 100644
                  // [T-thinking-stream-window] While STREAMING, shrink the tail
                  // window 8000 → 2000: every flush re-lays-out the whole Text
                  // on the main thread, and an 8K plain-text relayout per flush
-@@ -1048,7 +1397,7 @@ struct ThinkingBlockView: View {
+@@ -1048,7 +1403,7 @@ struct ThinkingBlockView: View {
                              if isTruncated {
                                  Text("Showing last \(displayContent.count / 1000)K of \(total / 1000)K characters", comment: "Thinking window truncation hint")
                                      .font(.system(size: 11))
@@ -689255,7 +689576,7 @@ index 37adac1..2a2fa5b 100644
                                      .padding(.horizontal, 12)
                                      .padding(.bottom, 4)
                              }
-@@ -1059,13 +1408,13 @@ struct ThinkingBlockView: View {
+@@ -1059,13 +1414,13 @@ struct ThinkingBlockView: View {
                              // streaming finished.
                              let thinkingText = Text(displayContent)
                                  .font(.system(size: 13))
@@ -689271,7 +689592,7 @@ index 37adac1..2a2fa5b 100644
                                  }
                              }
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1151,7 +1500,7 @@ struct ThinkingBlockView: View {
+@@ -1151,7 +1506,7 @@ struct ThinkingBlockView: View {
          // tied to the expanded state itself (collapse instantly recovers), so
          // the monitor must also capture expanded-static interactions (list
          // scrolling, new messages arriving) to compare against collapsed.
@@ -689280,7 +689601,7 @@ index 37adac1..2a2fa5b 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1164,13 +1513,8 @@ struct ThinkingBlockView: View {
+@@ -1164,13 +1519,8 @@ struct ThinkingBlockView: View {
          .onDisappear {
              ThinkingHitchMonitor.shared.stop(owner: block.id)
          }
@@ -689296,7 +689617,7 @@ index 37adac1..2a2fa5b 100644
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1560,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1566,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -689308,7 +689629,7 @@ index 37adac1..2a2fa5b 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1647,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1653,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -689317,7 +689638,7 @@ index 37adac1..2a2fa5b 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1659,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1665,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -689337,7 +689658,7 @@ index 37adac1..2a2fa5b 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1684,210 @@ struct TypingIndicator: View {
+@@ -1335,6 +1690,219 @@ struct TypingIndicator: View {
      }
  }
  
@@ -689390,16 +689711,17 @@ index 37adac1..2a2fa5b 100644
 +    @State private var phase: CGFloat = 0
 +
 +    var body: some View {
-+        // [T-claude-spinner-wave] Three dots in a travelling wave: each one
-+        // hops, swells and settles a beat after the one before it, then the
-+        // row rests for half a cycle. The phase drives one animatable Shape,
-+        // so it runs at display rate on iOS 14 too (no TimelineView).
++        // [T-claude-spinner-wave] Three dots that orbit (speeding up and
++        // easing off through each turn), gather in and spread out, swell in
++        // turn and bob as a group. Everything is a whole-number multiple of
++        // one phase, so the loop is seamless; the phase drives one animatable
++        // Shape, so it runs at display rate on iOS 14 too (no TimelineView).
 +        SpinnerWaveShape(phase: phase)
 +            .fill(color)
-+            .frame(width: size * 1.35, height: size)
++            .frame(width: size * 1.15, height: size * 1.15)
 +            .onAppear {
 +                phase = 0
-+                withAnimation(.linear(duration: 1.05).repeatForever(autoreverses: false)) {
++                withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false)) {
 +                    phase = 1
 +                }
 +            }
@@ -689407,11 +689729,9 @@ index 37adac1..2a2fa5b 100644
 +    }
 +}
 +
-+/// Three dots; dot i is at wave position `phase - i * lag`. On the positive
-+/// half of the sine it lifts and grows (eased), on the negative half it rests.
++/// The three orbiting dots of `ClaudeSpinner` at loop position `phase` (0…1).
 +private struct SpinnerWaveShape: Shape {
 +    var phase: CGFloat
-+    static let lag: CGFloat = 0.14
 +
 +    var animatableData: CGFloat {
 +        get { phase }
@@ -689420,15 +689740,25 @@ index 37adac1..2a2fa5b 100644
 +
 +    func path(in rect: CGRect) -> Path {
 +        var path = Path()
-+        let dot = rect.height * 0.3
-+        let gap = (rect.width - dot * 3) / 2
++        let twoPi = 2 * CGFloat.pi
++        let side = min(rect.width, rect.height)
++        let dot = side * 0.26
++        // Orbit with an ease: fast through the middle of each turn, slow at its ends.
++        let angle = twoPi * phase - 0.55 * sin(twoPi * phase)
++        // Gather and spread twice per loop.
++        let spread = 0.5 + 0.5 * cos(2 * twoPi * phase)
++        let radius = (side - dot) / 2 * 0.82 * (0.42 + 0.58 * spread)
++        // The group rises and settles twice per loop.
++        let bob = side * 0.07 * sin(2 * twoPi * phase + .pi / 2)
++        let center = CGPoint(x: rect.midX, y: rect.midY - bob)
 +        for i in 0..<3 {
-+            let wave = max(0, sin(2 * .pi * (phase - CGFloat(i) * Self.lag)))
-+            let lift = wave * wave * (3 - 2 * wave)  // smoothstep: soft take-off and landing
-+            let d = dot * (0.78 + 0.4 * lift)
-+            let cx = dot / 2 + CGFloat(i) * (dot + gap)
-+            let cy = rect.midY + rect.height * 0.16 - rect.height * 0.34 * lift
-+            path.addEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
++            let offset = twoPi * CGFloat(i) / 3
++            let a = angle + offset - .pi / 2
++            // Each dot swells in turn, three beats per loop.
++            let pulse = 0.5 + 0.5 * sin(3 * twoPi * phase - offset)
++            let d = dot * (0.7 + 0.42 * pulse)
++            let c = CGPoint(x: center.x + cos(a) * radius, y: center.y + sin(a) * radius)
++            path.addEllipse(in: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
 +        }
 +        return path
 +    }
@@ -689548,7 +689878,7 @@ index 37adac1..2a2fa5b 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +1896,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +1911,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -689557,7 +689887,7 @@ index 37adac1..2a2fa5b 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +1905,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +1920,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -689566,7 +689896,7 @@ index 37adac1..2a2fa5b 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +1920,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +1935,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -689582,7 +689912,7 @@ index 37adac1..2a2fa5b 100644
                  }
              }
          }
-@@ -1381,6 +1933,133 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +1948,151 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -689601,7 +689931,11 @@ index 37adac1..2a2fa5b 100644
 +            block.flushThinkingBuffer()
 +            let full = !(block.isThinkingExpanded && block.isThinkingFullyExpanded)
 +            block.isThinkingFullyExpanded = full
-+            if !block.isThinkingExpanded {
++            if !full {
++                // Leaving the full text closes the block, same as "Collapse".
++                block.isThinkingExpanded = false
++                NotificationCenter.default.post(name: .thinkingBlockToggled, object: block.id)
++            } else if !block.isThinkingExpanded {
 +                // The expand observer posts the re-measure.
 +                block.isThinkingExpanded = true
 +            } else {
@@ -689641,12 +689975,26 @@ index 37adac1..2a2fa5b 100644
 +    }
 +}
 +
-+/// [T-thinking-plain] Settings → Appearance → Deep Thinking → "Plain Thinking
-+/// Style": the thinking block without its blue box — gray header and text on
-+/// the message background, like Claude. Off keeps the original blue card.
-+enum ThinkingPlainStyle {
-+    static let key = "chat.thinkingPlainStyle"
-+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
++/// [T-thinking-plain] Settings → Appearance → Deep Thinking → "Thinking
++/// Blocks": the original blue card, plain (gray header and text on the message
++/// background, like Claude), or hidden (no thinking row in the list at all).
++enum ThinkingPlainStyle: String, CaseIterable {
++    case card
++    case plain
++    case hidden
++
++    static let key = "chat.thinkingBlockStyle"
++    /// The build-48 on/off switch; true there means `.plain`.
++    static let legacyKey = "chat.thinkingPlainStyle"
++
++    static var current: ThinkingPlainStyle {
++        if let raw = UserDefaults.standard.string(forKey: key), let style = ThinkingPlainStyle(rawValue: raw) {
++            return style
++        }
++        return UserDefaults.standard.bool(forKey: legacyKey) ? .plain : .card
++    }
++    static var isOn: Bool { current != .card }
++    static var hidesThinking: Bool { current == .hidden }
 +    /// Header, count, chevron and button color.
 +    static var accent: Color { isOn ? ChatColors.secondaryText : .blue }
 +}
@@ -689716,7 +690064,7 @@ index 37adac1..2a2fa5b 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +2073,204 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2106,204 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -714352,7 +714700,7 @@ index 2987a30..46130be 100644
                      .disabled(isAuthenticating)
                  }
 diff --git a/src/ios/Views/Settings/AppearanceSettingsView.swift b/src/ios/Views/Settings/AppearanceSettingsView.swift
-index 632ef69..f855bff 100644
+index 632ef69..eb54884 100644
 --- a/src/ios/Views/Settings/AppearanceSettingsView.swift
 +++ b/src/ios/Views/Settings/AppearanceSettingsView.swift
 @@ -84,7 +84,7 @@ private struct FontScaleRow: View {
@@ -714373,7 +714721,7 @@ index 632ef69..f855bff 100644
                  }
                  .buttonStyle(.plain)
              }
-@@ -221,6 +221,16 @@ struct AppearanceSettingsView: View {
+@@ -221,6 +221,17 @@ struct AppearanceSettingsView: View {
      @AppStorage("chat.autoExpandThinking") private var autoExpandThinking: Bool = true
      /// [T-fold-consecutive-tools] Mirrors `ToolFoldPlanner.settingsKey`.
      @AppStorage("chat.foldConsecutiveTools") private var foldConsecutiveTools: Bool = false
@@ -714386,11 +714734,31 @@ index 632ef69..f855bff 100644
 +    @AppStorage(ComputerViewStyle.key) private var computerViewStyle: String = ComputerViewStyle.classic.rawValue
 +    /// [T-thinking-inline-full]
 +    @AppStorage(ThinkingExpandStyle.key) private var thinkingExpandStyle: String = ThinkingExpandStyle.sheet.rawValue
-+    @AppStorage(ThinkingPlainStyle.key) private var thinkingPlainStyle = false
++    @AppStorage(ThinkingPlainStyle.key) private var thinkingPlainStyle: String = ThinkingPlainStyle.current.rawValue
++    @AppStorage(SmoothTextDrip.key) private var smoothStreaming = false
      @ObservedObject private var fontSettings = FontSettings.shared
  
      private let iconOptions: [AppIconOption] = [
-@@ -363,24 +373,69 @@ struct AppearanceSettingsView: View {
+@@ -349,6 +360,18 @@ struct AppearanceSettingsView: View {
+                 Text("Ask for confirmation when you tap the stop button while a task is running, so an accidental tap does not end a long run. Off by default. You can also long-press the stop button to switch.")
+             }
+ 
++            // [T-smooth-streaming]
++            Section {
++                Picker(AppLocalized("Streaming Output"), selection: $smoothStreaming) {
++                    Text(AppLocalized("Batched")).tag(false)
++                    Text(AppLocalized("Smooth")).tag(true)
++                }
++            } header: {
++                Text("Streaming Output")
++            } footer: {
++                Text("Smooth reveals a reply a few characters at a time instead of in chunks. Long replies (over 3000 characters) switch back to chunks to keep scrolling fast.")
++            }
++
+             Section {
+                 Toggle(AppLocalized("Tool Preview Window"), isOn: $toolPreviewEnabled)
+             } header: {
+@@ -363,24 +386,73 @@ struct AppearanceSettingsView: View {
              // always work either way.
              Section {
                  Toggle(AppLocalized("Expand Thinking While Streaming"), isOn: $autoExpandThinking)
@@ -714403,16 +714771,20 @@ index 632ef69..f855bff 100644
 +                    AppearanceStyleRefresh.post()
 +                }
 +                // [T-thinking-plain]
-+                Toggle(AppLocalized("Plain Thinking Style"), isOn: $thinkingPlainStyle)
-+                    .onChange(of: thinkingPlainStyle) { _ in
-+                        AppearanceStyleRefresh.post()
-+                    }
++                Picker(AppLocalized("Thinking Style"), selection: $thinkingPlainStyle) {
++                    Text(AppLocalized("Classic")).tag(ThinkingPlainStyle.card.rawValue)
++                    Text(AppLocalized("Plain")).tag(ThinkingPlainStyle.plain.rawValue)
++                    Text(AppLocalized("Not Shown")).tag(ThinkingPlainStyle.hidden.rawValue)
++                }
++                .onChange(of: thinkingPlainStyle) { _ in
++                    AppearanceStyleRefresh.post()
++                }
              } header: {
                  Text("Deep Thinking")
              } footer: {
                  Text("When on, a new thinking block expands automatically while the model is reasoning and collapses when it finishes. When off, thinking blocks stay collapsed — tap one to read it.")
 +                    + Text(verbatim: " ")
-+                    + Text("Plain Thinking Style removes the blue box around thinking blocks.")
++                    + Text("Thinking Style: Plain removes the blue box; Not Shown hides thinking in the chat.")
              }
  
              // [T-fold-consecutive-tools] Fold a run of 3+ tool calls that a
@@ -714466,7 +714838,7 @@ index 632ef69..f855bff 100644
              }
  
              Section {
-@@ -400,7 +455,7 @@ struct AppearanceSettingsView: View {
+@@ -400,7 +472,7 @@ struct AppearanceSettingsView: View {
                      Button("Reset to Defaults") {
                          fontSettings.resetToDefaults()
                      }
@@ -714475,7 +714847,7 @@ index 632ef69..f855bff 100644
                      .frame(maxWidth: .infinity, alignment: .center)
                  }
              } header: {
-@@ -439,15 +494,15 @@ struct AppearanceSettingsView: View {
+@@ -439,15 +511,15 @@ struct AppearanceSettingsView: View {
                                      // Wrap in LocalizedStringKey so the catalog lookup kicks
                                      // in — Text(String) would render them verbatim.
                                      Text(LocalizedStringKey(option.title))
@@ -714495,7 +714867,7 @@ index 632ef69..f855bff 100644
                                          .font(.title3)
                                  }
                              }
-@@ -489,18 +544,17 @@ struct AppearanceSettingsView: View {
+@@ -489,18 +561,17 @@ struct AppearanceSettingsView: View {
                              if !lang.flag.isEmpty {
                                  Text(lang.flag).font(.title2)
                              } else {
@@ -714519,7 +714891,7 @@ index 632ef69..f855bff 100644
                              }
                          }
                      }
-@@ -512,6 +566,7 @@ struct AppearanceSettingsView: View {
+@@ -512,6 +583,7 @@ struct AppearanceSettingsView: View {
              }
  
          }
@@ -714527,7 +714899,7 @@ index 632ef69..f855bff 100644
          .navigationTitle("Appearance")
          .navigationBarTitleDisplayMode(.inline)
          .background(InteractivePopGestureDisabler())
-@@ -559,3 +614,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
+@@ -559,3 +631,15 @@ private struct InteractivePopGestureDisabler: UIViewRepresentable {
          }
      }
  }
