@@ -307031,10 +307031,10 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..3c59d35 100644
+index b24b606..ce5166b 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-@@ -24,6 +24,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -24,6 +24,16 @@ struct BridgedAssistantFooterV3: View {
      var maxWidth: CGFloat
      /// [T-retry-log-sheet] Which conversation's retry log the marker reads.
      var retryLogKey: String
@@ -307044,11 +307044,14 @@ index b24b606..3c59d35 100644
 +    /// [T-background-tasks-line] Last count drawn; a change re-measures the footer.
 +    @State private var backgroundTasks = 0
 +    @State private var hiddenGateCovered = false
-+    private let backgroundTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
++    /// [T-shared-tick] Shared: a per-instance timer restarts on every rebuild
++    /// and never fires while the reply streams.
++    private static let sharedBackgroundTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
++    private var backgroundTick: Publishers.Autoconnect<Timer.TimerPublisher> { Self.sharedBackgroundTick }
      @ObservedObject private var retryLog = RetryLogStore.shared
      @State private var showRetryLog = false
      /// [T-in-chat-search] Highlights for the error line; "Search in Chat".
-@@ -33,10 +40,43 @@ struct BridgedAssistantFooterV3: View {
+@@ -33,10 +43,43 @@ struct BridgedAssistantFooterV3: View {
  
      /// [T-ios-typing-indicator-scope] Single source of truth on `ChatMessage`
      /// — see `shouldShowTypingIndicator` for the per-round semantics.
@@ -307092,7 +307095,7 @@ index b24b606..3c59d35 100644
      /// True when any of the footer's conditional sections will actually
      /// render. When false the footer should collapse to zero height so it
      /// doesn't insert a phantom 4pt gap between the last assistant block
-@@ -47,6 +87,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -47,6 +90,7 @@ struct BridgedAssistantFooterV3: View {
          let showResume = bridge.canResume && message.error == nil
          let showUsageRow = bridge.showUsage
          return showTyping || showError || showResume || showUsageRow
@@ -307100,7 +307103,7 @@ index b24b606..3c59d35 100644
      }
  
      var body: some View {
-@@ -62,8 +103,53 @@ struct BridgedAssistantFooterV3: View {
+@@ -62,10 +106,55 @@ struct BridgedAssistantFooterV3: View {
                      if retryLog.isRetrying(key: retryLogKey) {
                          RetryMarkerButton { showRetryLog = true }
                      }
@@ -307118,9 +307121,9 @@ index b24b606..3c59d35 100644
 +                    } else {
 +                        TypingIndicator()
 +                    }
-+                }
-+            }
-+
+                 }
+             }
+ 
 +            // [T-thinking-plain] Stand-in for a hidden, streaming thinking block.
 +            if showsHiddenThinking && !showsTypingIndicator, let thinking = message.blocks.last {
 +                // Same status line as a visible block's header: time and
@@ -307149,13 +307152,15 @@ index b24b606..3c59d35 100644
 +                    Text(AppLocalized("\(backgroundTasks) running tasks"))
 +                        .font(.system(size: 13, weight: .medium))
 +                        .foregroundColor(.blue)
-                 }
++                }
 +                .contentShape(Rectangle())
 +                .onTapGesture { RunningTasks.presentSheet(sessionId: retryLogKey) }
-             }
- 
++            }
++
              // Inline error
-@@ -98,7 +184,7 @@ struct BridgedAssistantFooterV3: View {
+             if let error = message.error {
+                 inlineError(error)
+@@ -98,7 +187,7 @@ struct BridgedAssistantFooterV3: View {
                      if bridge.showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
                              .font(.system(size: 10, design: .monospaced))
@@ -307164,7 +307169,7 @@ index b24b606..3c59d35 100644
                              .opacity(bridge.usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -112,10 +198,30 @@ struct BridgedAssistantFooterV3: View {
+@@ -112,10 +201,26 @@ struct BridgedAssistantFooterV3: View {
          .environment(\.chatSearchDimmed, message.isCompactedHistory)
          .opacity(message.isCompactedHistory ? 0.5 : 1.0)
          .accessibilityIdentifier("assistantFooter")
@@ -307172,10 +307177,6 @@ index b24b606..3c59d35 100644
 +        // schedule, outside any list update: poll the count and, when it
 +        // changes, ask the list to re-snapshot (which re-measures footers).
 +        .onReceive(backgroundTick) { _ in
-+            // [T-thinking-clock] One second of "thinking" for this turn.
-+            if bridge.isActiveMessage, showsTypingIndicator || showsHiddenThinking || Self.isThinkingNow(message) {
-+                ThinkingClock.add(key: message.id.uuidString, seconds: 1)
-+            }
 +            // [T-hidden-thinking-flash] The gate opened: swap the working
 +            // line for the deep-thinking stand-in (re-measures the footer).
 +            let gateCovers = bridge.isActiveMessage && HiddenThinkingGate.coversWithWorkingLine(message)
@@ -307196,7 +307197,7 @@ index b24b606..3c59d35 100644
              Color.clear.frame(width: 0, height: 0)
                  // [T-retry-log-sheet] The retry details, on the same zero-size view.
                  .sheet(isPresented: $showRetryLog) {
-@@ -128,7 +234,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -128,7 +233,7 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307205,7 +307206,7 @@ index b24b606..3c59d35 100644
                      }
                      Button {
                          let text = message.blocks
-@@ -136,13 +242,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -136,13 +241,13 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307221,7 +307222,7 @@ index b24b606..3c59d35 100644
                          }
                          // Greyed out while streaming so it can't clash with the
                          // live streaming TTS of the same reply.
-@@ -152,7 +258,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -152,7 +257,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onShareMessages()
                          } label: {
@@ -307230,7 +307231,7 @@ index b24b606..3c59d35 100644
                          }
                      }
                      // [T-in-chat-search]
-@@ -160,7 +266,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -160,7 +265,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              open(nil)
                          } label: {
@@ -307239,7 +307240,7 @@ index b24b606..3c59d35 100644
                          }
                      }
                      if let onForceSync = bridge.onForceSync {
-@@ -168,25 +274,21 @@ struct BridgedAssistantFooterV3: View {
+@@ -168,25 +273,21 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onForceSync()
                          } label: {
@@ -307271,7 +307272,7 @@ index b24b606..3c59d35 100644
      }
  
      // MARK: - Footer sub-views
-@@ -195,32 +297,32 @@ struct BridgedAssistantFooterV3: View {
+@@ -195,32 +296,32 @@ struct BridgedAssistantFooterV3: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307311,7 +307312,7 @@ index b24b606..3c59d35 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15)).clipShape(Capsule())
                  }
-@@ -233,17 +335,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -233,17 +334,17 @@ struct BridgedAssistantFooterV3: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307333,7 +307334,7 @@ index b24b606..3c59d35 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(Color.orange).clipShape(Capsule())
                  }
-@@ -269,10 +371,10 @@ struct BridgedAssistantFooterV3: View {
+@@ -269,10 +370,10 @@ struct BridgedAssistantFooterV3: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -307346,7 +307347,7 @@ index b24b606..3c59d35 100644
          .padding(.horizontal, 8).padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6)).clipShape(Capsule())
          .transition(.opacity.combined(with: .scale(scale: 0.8)))
-@@ -291,3 +393,96 @@ struct BridgedAssistantFooterV3: View {
+@@ -291,3 +392,100 @@ struct BridgedAssistantFooterV3: View {
          c >= 1000 ? (c >= 10000 ? "\(c/1000)k" : String(format: "%.1fk", Double(c)/1000)) : "\(c)"
      }
  }
@@ -307395,8 +307396,12 @@ index b24b606..3c59d35 100644
 +enum HiddenThinkingGate {
 +    static let delay: TimeInterval = 1.5
 +
++    /// [T-hidden-thinking-flash] Never opens any more: with thinking set to
++    /// "Not Shown", the deep-thinking animation still appeared now and then
++    /// (any reasoning past the delay). Hidden means hidden — the ordinary
++    /// working line covers the whole reasoning phase.
 +    static func isOpen(_ block: AssistantBlock) -> Bool {
-+        Date().timeIntervalSince(WorkingClock.start(block.id)) >= delay
++        false
 +    }
 +
 +    /// True while the last block is a hidden thinking block still inside the
@@ -691803,7 +691808,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..ed659b2 100644
+index 37adac1..ba026c6 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -691849,7 +691854,7 @@ index 37adac1..ed659b2 100644
          switch block.kind {
          case .text:
              if !block.content.isEmpty {
-@@ -42,21 +69,39 @@ struct AssistantBlockView: View {
+@@ -42,38 +69,88 @@ struct AssistantBlockView: View {
              )
              .padding(.vertical, 2)
          case .shellTool:
@@ -691857,6 +691862,8 @@ index 37adac1..ed659b2 100644
 +                ClaudeTodoRow(block: block)
 +            } else if ToolCallStyle.current == .claude, let skill = ToolCallMeaning.skillName(block) {
 +                ClaudeSkillRow(block: block, name: skill, detailBlock: $detailBlock)
++            } else if ToolCallStyle.current == .claude {
++                ClaudeSingleToolRow(block: block, detailBlock: $detailBlock)
 +            } else {
              ToolCapsuleView(block: block, icon: "terminal", accentColor: .green,
                              commandStartTime: commandStartTime, onStop: onStop, browserPool: browserPool,
@@ -691868,6 +691875,8 @@ index 37adac1..ed659b2 100644
 -                            toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
 +            if ToolCallStyle.current == .claude, let skill = ToolCallMeaning.skillName(block) {
 +                ClaudeSkillRow(block: block, name: skill, detailBlock: $detailBlock)
++            } else if ToolCallStyle.current == .claude {
++                ClaudeSingleToolRow(block: block, detailBlock: $detailBlock)
 +            } else {
 +                ToolCapsuleView(block: block, icon: "doc.text", accentColor: Color.compatCyan,
 +                                commandStartTime: commandStartTime, onStop: onStop,
@@ -691896,9 +691905,39 @@ index 37adac1..ed659b2 100644
 +                                toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
 +            }
          case .browserTool:
++            // [T-claude-unfolded-row] An unfolded call in the Claude style
++            // (fold held back while scrolling, or not folded yet) used to fall
++            // back to the classic capsule.
++            if ToolCallStyle.current == .claude {
++                ClaudeSingleToolRow(block: block, detailBlock: $detailBlock)
++            } else {
              ToolCapsuleView(block: block, icon: "globe", accentColor: .blue,
                              commandStartTime: commandStartTime, onStop: onStop, browserPool: browserPool,
-@@ -73,7 +118,14 @@ struct AssistantBlockView: View {
+                             toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            }
+         case .readImageTool:
++            // [T-claude-unfolded-row] An unfolded call in the Claude style
++            // (fold held back while scrolling, or not folded yet) used to fall
++            // back to the classic capsule.
++            if ToolCallStyle.current == .claude {
++                ClaudeSingleToolRow(block: block, detailBlock: $detailBlock)
++            } else {
+             ToolCapsuleView(block: block, icon: "photo", accentColor: .purple,
+                             commandStartTime: commandStartTime, onStop: onStop,
+                             toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            }
+         case .memoryTool:
++            // [T-claude-unfolded-row] An unfolded call in the Claude style
++            // (fold held back while scrolling, or not folded yet) used to fall
++            // back to the classic capsule.
++            if ToolCallStyle.current == .claude {
++                ClaudeSingleToolRow(block: block, detailBlock: $detailBlock)
++            } else {
+             ToolCapsuleView(block: block, icon: "brain.head.profile", accentColor: .pink,
+                             commandStartTime: commandStartTime, onStop: onStop,
+                             toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            }
+         case .userAskTool:
              // [T-user-ask] The interactive question card.
              UserAskCardView(block: block)
          case .delegateTool:
@@ -691914,7 +691953,7 @@ index 37adac1..ed659b2 100644
                  // [T-subagent-control-capsule] A status / steer / cancel /
                  // resume call is the model operating on its own sub agents —
                  // a tool call like any other, so it gets the ordinary tool
-@@ -106,17 +158,17 @@ struct AssistantBlockView: View {
+@@ -106,17 +183,17 @@ struct AssistantBlockView: View {
                  ForEach(Array(displayReasons.enumerated()), id: \.offset) { i, line in
                      SearchHighlightText(line, blockId: block.id, field: .line(i), messageId: message.id)
                          .font(.system(size: 10))
@@ -691936,7 +691975,7 @@ index 37adac1..ed659b2 100644
                              .lineLimit(2)
                      }
                  }
-@@ -131,7 +183,7 @@ struct AssistantBlockView: View {
+@@ -131,7 +208,7 @@ struct AssistantBlockView: View {
                  Button {
                      UIPasteboard.general.string = block.content
                  } label: {
@@ -691945,7 +691984,7 @@ index 37adac1..ed659b2 100644
                  }
              }
          }
-@@ -154,6 +206,112 @@ struct AssistantBlockView: View {
+@@ -154,6 +231,112 @@ struct AssistantBlockView: View {
          .fixedSize(horizontal: false, vertical: true)
          .modifier(MinisOpenURLHandler())
      }
@@ -692058,7 +692097,7 @@ index 37adac1..ed659b2 100644
  }
  
  // MARK: - Shimmer Overlay (continuous diagonal shine via offset animation)
-@@ -379,6 +537,18 @@ struct ToolCapsuleView: View {
+@@ -379,6 +562,18 @@ struct ToolCapsuleView: View {
          }
      }
  
@@ -692077,7 +692116,7 @@ index 37adac1..ed659b2 100644
      var body: some View {
          HStack {
              HStack(spacing: 8) {
-@@ -401,20 +571,18 @@ struct ToolCapsuleView: View {
+@@ -401,20 +596,18 @@ struct ToolCapsuleView: View {
                          // leaving it in the default colour made these read as
                          // ordinary tool calls that happened to have a purple
                          // glyph, which is what the report is about.
@@ -692103,7 +692142,7 @@ index 37adac1..ed659b2 100644
                          }
                      }
                  }
-@@ -427,7 +595,19 @@ struct ToolCapsuleView: View {
+@@ -427,7 +620,19 @@ struct ToolCapsuleView: View {
                  if let dur = durationText {
                      Text(dur)
                          .font(.system(size: 11, weight: .regular, design: .monospaced))
@@ -692124,7 +692163,7 @@ index 37adac1..ed659b2 100644
                  }
  
                  // Stop button for running commands
-@@ -466,6 +646,21 @@ struct ToolCapsuleView: View {
+@@ -466,6 +671,21 @@ struct ToolCapsuleView: View {
                  Capsule()
                      .stroke(ChatColors.toolBorder, lineWidth: 0.5)
              )
@@ -692146,7 +692185,7 @@ index 37adac1..ed659b2 100644
              .contentShape(Capsule())
              .onTapGesture {
                  detailBlock = block
-@@ -491,14 +686,14 @@ struct ToolCapsuleView: View {
+@@ -491,14 +711,14 @@ struct ToolCapsuleView: View {
                      Button {
                          UIPasteboard.general.string = toolDetailsClipboard
                      } label: {
@@ -692163,7 +692202,7 @@ index 37adac1..ed659b2 100644
                          }
                      }
                      // [T-ios-retry-hide-when-processing] Only expose the
-@@ -509,7 +704,7 @@ struct ToolCapsuleView: View {
+@@ -509,7 +729,7 @@ struct ToolCapsuleView: View {
                      // trailing separator with nothing under it.
                      if !vm.isProcessing {
                          Divider()
@@ -692172,7 +692211,7 @@ index 37adac1..ed659b2 100644
                              // Re-run the whole assistant turn that owns this
                              // tool_use. Routed via notification so we don't have
                              // to thread a vm closure through the 4-layer cell
-@@ -522,7 +717,7 @@ struct ToolCapsuleView: View {
+@@ -522,7 +742,7 @@ struct ToolCapsuleView: View {
                                  userInfo: ["blockId": block.id]
                              )
                          } label: {
@@ -692181,7 +692220,7 @@ index 37adac1..ed659b2 100644
                          }
                      }
                      // [T-ios-memory-write-revoke] Undo the daily-log entry this
-@@ -531,10 +726,10 @@ struct ToolCapsuleView: View {
+@@ -531,10 +751,10 @@ struct ToolCapsuleView: View {
                      // memory_write that carries input args.
                      if isRevocableMemoryWrite {
                          Divider()
@@ -692194,7 +692233,7 @@ index 37adac1..ed659b2 100644
                          }
                      }
                  }
-@@ -548,9 +743,9 @@ struct ToolCapsuleView: View {
+@@ -548,9 +768,9 @@ struct ToolCapsuleView: View {
                  Button {
                      showBgHintAlert = true
                  } label: {
@@ -692206,7 +692245,7 @@ index 37adac1..ed659b2 100644
                  }
                  .buttonStyle(.plain)
                  .padding(.leading, 6)
-@@ -558,13 +753,18 @@ struct ToolCapsuleView: View {
+@@ -558,13 +778,18 @@ struct ToolCapsuleView: View {
              }
              Spacer(minLength: 0)
          }
@@ -692229,7 +692268,7 @@ index 37adac1..ed659b2 100644
                  // Deep-link to Settings → Permissions → Background, nudging the
                  // recommended rows ON — they highlight only while still OFF
                  // (= minis://settings/background?focus=…:true,…:true). Location
-@@ -573,25 +773,25 @@ struct ToolCapsuleView: View {
+@@ -573,25 +798,25 @@ struct ToolCapsuleView: View {
                  DeepLinkCoordinator.shared.setFocus(
                      rawQueryValue: BackgroundInterruptionTracker.enableFocusQuery)
                  DeepLinkCoordinator.shared.pendingSettingsTarget = .background
@@ -692267,7 +692306,7 @@ index 37adac1..ed659b2 100644
                  // The menu item is gated on the cheap enum+args check, so the
                  // `content` parse can still come back empty here (malformed or
                  // still-streaming args). Report that rather than failing silently.
-@@ -601,12 +801,14 @@ struct ToolCapsuleView: View {
+@@ -601,12 +826,14 @@ struct ToolCapsuleView: View {
                      revokeMemoryResult = AppLocalized("No written content to revoke.")
                  }
                  showRevokeMemoryResultAlert = true
@@ -692286,7 +692325,7 @@ index 37adac1..ed659b2 100644
          }
          .onChange(of: isStreaming) { streaming in
              dotsActive = streaming
-@@ -622,9 +824,9 @@ struct ToolCapsuleView: View {
+@@ -622,9 +849,9 @@ struct ToolCapsuleView: View {
  
      @ViewBuilder
      private var statusOrIcon: some View {
@@ -692298,7 +692337,7 @@ index 37adac1..ed659b2 100644
      }
  
      private var iconColor: Color {
-@@ -688,12 +890,34 @@ struct ToolGroupRowView: View {
+@@ -688,12 +915,34 @@ struct ToolGroupRowView: View {
      /// [T-fold-tool-duration] Summed execution time of the folded calls.
      var duration: TimeInterval? = nil
      let isExpanded: Bool
@@ -692335,7 +692374,7 @@ index 37adac1..ed659b2 100644
      private var failedText: String { AppLocalized("\(failedCount) failed") }
      private var cancelledText: String { AppLocalized("\(cancelledCount) cancelled") }
      private var durationText: String? { duration.map(Self.durationText) }
-@@ -717,19 +941,75 @@ struct ToolGroupRowView: View {
+@@ -717,19 +966,75 @@ struct ToolGroupRowView: View {
      }
  
      var body: some View {
@@ -692414,7 +692453,7 @@ index 37adac1..ed659b2 100644
                  }
                  if cancelledCount > 0 {
                      Text(verbatim: "·")
-@@ -737,7 +1017,7 @@ struct ToolGroupRowView: View {
+@@ -737,7 +1042,7 @@ struct ToolGroupRowView: View {
                  }
              }
              .font(.system(size: 13))
@@ -692423,7 +692462,7 @@ index 37adac1..ed659b2 100644
              .lineLimit(1)
              .padding(.horizontal, 4)
              .frame(height: Self.rowHeight)
-@@ -754,12 +1034,100 @@ struct ToolGroupRowView: View {
+@@ -754,12 +1059,100 @@ struct ToolGroupRowView: View {
      }
  }
  
@@ -692524,7 +692563,7 @@ index 37adac1..ed659b2 100644
      /// Posted when a long-press selection menu's "Add to Chat Input" action
      /// fires. userInfo["text"] is the selected text to append. The active
      /// chat's AIChatView listens and forwards to `vm.appendToInputText`.
-@@ -946,6 +1314,14 @@ struct ThinkingBlockView: View {
+@@ -946,6 +1339,14 @@ struct ThinkingBlockView: View {
          )
      }
  
@@ -692539,7 +692578,7 @@ index 37adac1..ed659b2 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -957,21 +1333,76 @@ struct ThinkingBlockView: View {
+@@ -957,21 +1358,76 @@ struct ThinkingBlockView: View {
          // as "tap an old thinking block, see the streaming block's content."
      }
  
@@ -692627,7 +692666,7 @@ index 37adac1..ed659b2 100644
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,15 +1419,20 @@ struct ThinkingBlockView: View {
+@@ -988,15 +1444,20 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -692653,7 +692692,7 @@ index 37adac1..ed659b2 100644
              .contentShape(Rectangle())
              .onTapGesture {
                  // Mark before flipping so any concurrent stream-end collapse
-@@ -1009,13 +1445,19 @@ struct ThinkingBlockView: View {
+@@ -1009,13 +1470,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
                      block.flushThinkingBuffer()
@@ -692675,7 +692714,7 @@ index 37adac1..ed659b2 100644
                  // [T-thinking-stream-window] While STREAMING, shrink the tail
                  // window 8000 → 2000: every flush re-lays-out the whole Text
                  // on the main thread, and an 8K plain-text relayout per flush
-@@ -1048,7 +1490,7 @@ struct ThinkingBlockView: View {
+@@ -1048,7 +1515,7 @@ struct ThinkingBlockView: View {
                              if isTruncated {
                                  Text("Showing last \(displayContent.count / 1000)K of \(total / 1000)K characters", comment: "Thinking window truncation hint")
                                      .font(.system(size: 11))
@@ -692684,7 +692723,7 @@ index 37adac1..ed659b2 100644
                                      .padding(.horizontal, 12)
                                      .padding(.bottom, 4)
                              }
-@@ -1059,13 +1501,13 @@ struct ThinkingBlockView: View {
+@@ -1059,13 +1526,13 @@ struct ThinkingBlockView: View {
                              // streaming finished.
                              let thinkingText = Text(displayContent)
                                  .font(.system(size: 13))
@@ -692700,7 +692739,7 @@ index 37adac1..ed659b2 100644
                                  }
                              }
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1151,7 +1593,7 @@ struct ThinkingBlockView: View {
+@@ -1151,7 +1618,7 @@ struct ThinkingBlockView: View {
          // tied to the expanded state itself (collapse instantly recovers), so
          // the monitor must also capture expanded-static interactions (list
          // scrolling, new messages arriving) to compare against collapsed.
@@ -692709,7 +692748,7 @@ index 37adac1..ed659b2 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1164,13 +1606,8 @@ struct ThinkingBlockView: View {
+@@ -1164,13 +1631,8 @@ struct ThinkingBlockView: View {
          .onDisappear {
              ThinkingHitchMonitor.shared.stop(owner: block.id)
          }
@@ -692725,7 +692764,7 @@ index 37adac1..ed659b2 100644
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1653,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1678,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -692737,7 +692776,7 @@ index 37adac1..ed659b2 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1740,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1765,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -692746,7 +692785,7 @@ index 37adac1..ed659b2 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1752,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1777,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -692766,7 +692805,7 @@ index 37adac1..ed659b2 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,56 +1777,878 @@ struct TypingIndicator: View {
+@@ -1335,70 +1802,1531 @@ struct TypingIndicator: View {
      }
  }
  
@@ -692784,7 +692823,19 @@ index 37adac1..ed659b2 100644
 +enum ThinkingIndicatorStyle: String, CaseIterable {
 +    case minis
 +    case claude
-+
+ 
+-    var body: some View {
+-        NavigationStack {
+-            List {
+-                thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
+-                Section {
+-                    ForEach(availableLevels, id: \.self) { level in
+-                        thinkingRow(level: level, isSelected: currentLevel == level)
+-                    }
+-                }
+-            }
+-            .navigationTitle(AppLocalized("Thinking Intensity"))
+-            .navigationBarTitleDisplayMode(.inline)
 +    static let key = "chat.thinkingIndicatorStyle"
 +
 +    static var current: ThinkingIndicatorStyle {
@@ -692846,26 +692897,45 @@ index 37adac1..ed659b2 100644
 +        if let h = hiddenAt[id], Date().timeIntervalSince(h) > 1.5 {
 +            hiddenAt[id] = nil
 +            roundStarts[id] = Date()
-+        }
+         }
 +        if let d = roundStarts[id] { return d }
 +        let now = Date()
 +        roundStarts[id] = now
 +        return now
-+    }
-+
+     }
+ 
+-    private func thinkingRow(level: ThinkingLevel, isSelected: Bool) -> some View {
+-        Button {
+-            onSelect(level)
+-        } label: {
+-            HStack {
+-                Image("ThinkingIcon")
+-                    .resizable()
+-                    .frame(width: 16, height: 16)
+-                    .opacity(level == .off ? 0.4 : 1.0)
+-                Text(level.displayName)
+-                    .foregroundStyle(.primary)
+-                Spacer()
+-                if isSelected {
+-                    Image(systemName: "checkmark")
+-                        .foregroundStyle(.blue)
+-                        .fontWeight(.semibold)
+-                }
+-            }
 +    static func roundAppeared(_ id: UUID) {
 +        if let h = hiddenAt.removeValue(forKey: id), Date().timeIntervalSince(h) > 1.5 {
 +            roundStarts[id] = Date()
 +        } else if roundStarts[id] == nil {
 +            roundStarts[id] = Date()
-+        }
-+    }
+         }
+     }
 +
 +    static func roundHidden(_ id: UUID) {
 +        hiddenAt[id] = Date()
 +    }
-+}
-+
+ }
+ 
+-// MARK: - Tool Copy Button
 +/// [T-thinking-clock] Thinking time of one turn (one reply), like Claude
 +/// Code's counter: a second is added only while the reply is thinking (its
 +/// working line or thinking is on screen), never while idle or after it ends.
@@ -692879,7 +692949,11 @@ index 37adac1..ed659b2 100644
 +        lock.lock(); defer { lock.unlock() }
 +        return Int(totals[key] ?? 0)
 +    }
-+
+ 
+-private struct ToolCopyButton: View {
+-    var accentColor: Color = .green
+-    let content: () -> String
+-    @State private var copied = false
 +    static func add(key: String, seconds: Double) {
 +        lock.lock(); defer { lock.unlock() }
 +        totals[key, default: 0] += seconds
@@ -692900,13 +692974,11 @@ index 37adac1..ed659b2 100644
 +    @State private var order = Array(0..<SpinnerWaveShape.moveCount).shuffled()
  
      var body: some View {
--        NavigationStack {
--            List {
--                thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
--                Section {
--                    ForEach(availableLevels, id: \.self) { level in
--                        thinkingRow(level: level, isSelected: currentLevel == level)
--                    }
+-        Button {
+-            UIPasteboard.general.string = content()
+-            copied = true
+-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+-                copied = false
 +        // [T-claude-spinner-wave] Three dots that cycle through four moves —
 +        // an eased orbit that gathers and spreads, a hopping wave, a spinning
 +        // triangle that breathes, and a figure-eight juggle — each melting
@@ -692919,10 +692991,13 @@ index 37adac1..ed659b2 100644
 +                phase = start
 +                withAnimation(.linear(duration: SpinnerWaveShape.loopSeconds).repeatForever(autoreverses: false)) {
 +                    phase = start + 1
-                 }
++                }
              }
--            .navigationTitle(AppLocalized("Thinking Intensity"))
--            .navigationBarTitleDisplayMode(.inline)
+-        } label: {
+-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+-                .font(.system(size: 11))
+-                .frame(width: 16, height: 16)
+-                .foregroundStyle(copied ? accentColor : accentColor.opacity(0.4))
 +            .accessibilityHidden(true)
 +    }
 +}
@@ -692980,24 +693055,9 @@ index 37adac1..ed659b2 100644
 +            let t = twoPi * (u + third)
 +            return Dot(x: 0.72 * sin(t), y: 0.38 * sin(2 * t), s: 0.8 + 0.28 * cos(t))
          }
-     }
- 
--    private func thinkingRow(level: ThinkingLevel, isSelected: Bool) -> some View {
--        Button {
--            onSelect(level)
--        } label: {
--            HStack {
--                Image("ThinkingIcon")
--                    .resizable()
--                    .frame(width: 16, height: 16)
--                    .opacity(level == .off ? 0.4 : 1.0)
--                Text(level.displayName)
--                    .foregroundStyle(.primary)
--                Spacer()
--                if isSelected {
--                    Image(systemName: "checkmark")
--                        .foregroundStyle(.blue)
--                        .fontWeight(.semibold)
+-        .animation(.easeInOut(duration: 0.15), value: copied)
++    }
++
 +    func path(in rect: CGRect) -> Path {
 +        var path = Path()
 +        let side = min(rect.width, rect.height)
@@ -693057,25 +693117,19 @@ index 37adac1..ed659b2 100644
 +                    withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
 +                        phase = 1
 +                    }
-                 }
--            }
++                }
 +        } else {
 +            content
-         }
-     }
- }
- 
--// MARK: - Tool Copy Button
++        }
++    }
++}
++
 +extension View {
 +    func runningTextSweep(_ active: Bool) -> some View {
 +        modifier(RunningTextSweep(active: active))
 +    }
 +}
- 
--private struct ToolCopyButton: View {
--    var accentColor: Color = .green
--    let content: () -> String
--    @State private var copied = false
++
 +/// [T-claude-status-motion] Appear / disappear by sharpening out of a blur,
 +/// like the status words in the Claude app.
 +private struct BlurFadeModifier: ViewModifier {
@@ -693204,7 +693258,9 @@ index 37adac1..ed659b2 100644
 +/// re-created (callers key it with `.id(text)`).
 +struct WaveInText: View {
 +    let text: String
-+    @State private var revealed = 0
++    /// Starts fully shown: if `onAppear` never fires (list cells can skip it),
++    /// the words stay readable instead of invisible.
++    @State private var revealed = Int.max
 +
 +    var body: some View {
 +        let chars = Array(text)
@@ -693217,11 +693273,13 @@ index 37adac1..ed659b2 100644
 +            }
 +        }
 +        .onAppear {
-+            revealed = 0
++            var t = Transaction()
++            t.disablesAnimations = true
++            withTransaction(t) { revealed = 0 }
 +            for i in 0..<chars.count {
 +                DispatchQueue.main.asyncAfter(deadline: .now() + 0.045 * Double(i)) {
 +                    withAnimation(.spring(response: 0.38, dampingFraction: 0.55)) {
-+                        revealed = max(revealed, i + 1)
++                        revealed = revealed == Int.max ? Int.max : max(revealed, i + 1)
 +                    }
 +                }
 +            }
@@ -693242,7 +693300,12 @@ index 37adac1..ed659b2 100644
 +    @State private var shownVerb = ""
 +    @State private var now = Date()
 +    @State private var verbIndex = Int.random(in: 0..<ClaudeWorkingIndicator.verbs.count)
-+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
++    /// [T-shared-tick] One timer for every instance. A per-instance
++    /// `Timer.publish` is re-created whenever the struct is rebuilt, and
++    /// `onReceive` then resubscribes — rebuilt more often than once a second
++    /// (streaming), it never fired: the count and the verbs froze.
++    private static let sharedTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
++    private var tick: Publishers.Autoconnect<Timer.TimerPublisher> { Self.sharedTick }
 +
 +    /// Shown in the app's language (AppLocalized keys, zh-Hans in the catalog).
 +    static var verbs: [String] {
@@ -693253,7 +693316,6 @@ index 37adac1..ed659b2 100644
 +    }
 +
 +    var body: some View {
-+        let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.roundStart(messageId))))
 +        // [T-thinking-clock] The number is this turn's thinking time.
 +        let total = ThinkingClock.total(messageId.uuidString)
 +        HStack(spacing: 10) {
@@ -693261,7 +693323,10 @@ index 37adac1..ed659b2 100644
 +            HStack(spacing: 4) {
 +                // [T-claude-status-motion] A new verb blurs in over the old
 +                // one; the seconds roll like Claude's counter.
-+                let verb = (elapsed >= 60 ? AppLocalized("verb.stillWorking") : Self.verbs[verbIndex % Self.verbs.count]) + "…"
++                // [T-working-verbs-rotate] Keeps rotating for the whole turn
++                // (it used to lock on "Still working" after a minute, so the
++                // line stopped changing).
++                let verb = Self.verbs[verbIndex % Self.verbs.count] + "…"
 +                ClaudeShimmerText(text: verb)
 +                    .id(verb)
 +                    .transition(.blurFade)
@@ -693300,6 +693365,9 @@ index 37adac1..ed659b2 100644
 +                                  color: UIColor(ClaudeSpinner.orange), at: verbFrame)
 +        }
 +        .onReceive(tick) { date in
++            // [T-thinking-clock] Counted here: this line is on screen exactly
++            // while the turn is thinking.
++            ThinkingClock.add(key: messageId.uuidString, seconds: 1)
 +            // Explicit: the list cell disables implicit animations.
 +            withAnimation(.easeInOut(duration: 0.35)) {
 +                now = date
@@ -693678,23 +693746,23 @@ index 37adac1..ed659b2 100644
 +    var accentColor: Color = .green
 +    let content: () -> String
 +    @State private var copied = false
- 
-     var body: some View {
-         Button {
-@@ -1394,11 +2658,604 @@ private struct ToolCopyButton: View {
-                 copied = false
-             }
-         } label: {
--            Image(systemName: copied ? "checkmark" : "doc.on.doc")
++
++    var body: some View {
++        Button {
++            UIPasteboard.general.string = content()
++            copied = true
++            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
++                copied = false
++            }
++        } label: {
 +            Image(systemName: CompatSymbol.resolve(copied ? "checkmark" : "doc.on.doc"))
-                 .font(.system(size: 11))
-                 .frame(width: 16, height: 16)
--                .foregroundStyle(copied ? accentColor : accentColor.opacity(0.4))
++                .font(.system(size: 11))
++                .frame(width: 16, height: 16)
 +                .foregroundColor(copied ? accentColor : accentColor.opacity(0.4))
-         }
-         .animation(.easeInOut(duration: 0.15), value: copied)
-     }
- }
++        }
++        .animation(.easeInOut(duration: 0.15), value: copied)
++    }
++}
 +
 +
 +// MARK: - Claude-style edit row [T-claude-edit-row]
@@ -694155,6 +694223,38 @@ index 37adac1..ed659b2 100644
 +        .padding(.horizontal, 2)
 +        .padding(.vertical, 4)
 +        .frame(maxWidth: .infinity, alignment: .leading)
++        // [T-claude-todo-remeasure] The list fills in after the call returns
++        // (and changes on every update); the cell kept its first height and
++        // overlapped the rows below until a manual refresh.
++        .onChange(of: items.map(\.text).joined(separator: "\n") + "\(items.map(\.state))") { _ in
++            NotificationCenter.default.post(name: .minisAttachmentSizeChanged, object: "todo")
++        }
++    }
++}
++
++/// [T-claude-unfolded-row] One tool call drawn the Claude way when it is not
++/// inside a fold: the same ">_ Ran …  ›" line a one-call fold shows.
++struct ClaudeSingleToolRow: View {
++    @ObservedObject var block: AssistantBlock
++    @Binding var detailBlock: AssistantBlock?
++
++    var body: some View {
++        HStack(spacing: 0) {
++            HStack(spacing: 10) {
++                ToolGroupSingleCall(block: block)
++                Image(systemName: CompatSymbol.resolve("chevron.right"))
++                    .font(.system(size: 12, weight: .semibold))
++            }
++            .foregroundColor(ChatColors.secondaryText)
++            .lineLimit(1)
++            .padding(.horizontal, 2)
++            .frame(height: 36)
++            .contentShape(Rectangle())
++            .onTapGesture { detailBlock = block }
++            .accessibilityElement(children: .combine)
++            .accessibilityAddTraits(.isButton)
++            Spacer(minLength: 0)
++        }
 +    }
 +}
 +
@@ -694286,8 +694386,8 @@ index 37adac1..ed659b2 100644
 +    /// can dissolve there after it is gone.
 +    func trackDissolveFrame(_ frame: Binding<CGRect>) -> some View {
 +        compatOnGeometryChange(for: CGRect.self) { $0.globalFrame } action: { frame.wrappedValue = $0 }
-+    }
-+}
+     }
+ }
 diff --git a/src/ios/Views/Chat/ChatExportRenderer.swift b/src/ios/Views/Chat/ChatExportRenderer.swift
 index 3a1417e..37c9882 100644
 --- a/src/ios/Views/Chat/ChatExportRenderer.swift

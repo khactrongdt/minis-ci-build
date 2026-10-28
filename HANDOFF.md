@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.8.0，第 56 次编译）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 57 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 57）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 58）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -200,6 +200,13 @@
 - 保持思考中显示：`shouldShowTypingIndicator` 里最后一块是 `.text` 即隐藏（不再看内容是否非空：文字块内容变化不会触发页脚重算，导致整轮都显示）。粒子消散的触发条件同步改。
 - iCloud v2 状态页（SyncMigrationDetailView）无 iCloud 权限时显示「不可用」+ 说明，不再显示开启/正在启动。iCloud 在巨魔/自签安装不可能可用（需要苹果开发者账号签发的、包含 iCloud.com.openminis.app 容器的描述文件）。
 - 用户的用户反馈：切换设备环境后对话页显示「没有将 alpine-rootfs 存储到 Documents 的权限」（顶部「无根 + 巨魔」）。判断与 iOS 15/16 秒退同源：no-sandbox + platform-application 缺 AppDataContainers 时 App 不能写自己的数据容器；第 55 次已加，待用户用 55+ 验证。
+
+## 第 57 次编译包含
+- 计时器坑：`private let tick = Timer.publish(...).autoconnect()` 是每个 struct 实例一个，视图重建时 onReceive 重新订阅、计时归零；页脚在流式输出时每秒重建多次，tick 永远不触发 → 思考计时不累加（「· N 秒」不显示）、文字不变。改为 `static let sharedTick` / `sharedBackgroundTick`。ThinkingClock 改在 ClaudeWorkingIndicator 自己的 tick 里 +1。
+- 状态词不再在 60 秒后锁成「仍在处理」，整轮轮换。WaveInText 默认全显示（revealed=Int.max），onAppear 才从 0 开始动画，防止 onAppear 不触发时文字不可见。
+- 隐藏思考：`HiddenThinkingGate.isOpen` 恒 false，思考样式「不显示」时不再出现紫色替身。
+- Claude 风格下未折叠的 shell/读取/浏览器/读图/记忆调用改用 `ClaudeSingleToolRow`（复用 ToolGroupSingleCall），不再回退成 ToolCapsuleView。
+- ClaudeTodoRow 在条目变化时发 `.minisAttachmentSizeChanged` 让列表重测高度（之前重叠需手动刷新）。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
