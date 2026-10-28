@@ -309937,7 +309937,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..2af724d 100644
+index 5a418c6..8bec2b2 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316057,7 +316057,7 @@ index 5a418c6..2af724d 100644
            }
          }
        }
-@@ -4520,278139 +5181,292337 @@
+@@ -4520,278139 +5181,292354 @@
          }
        }
      },
@@ -637548,37 +637548,33 @@ index 5a418c6..2af724d 100644
 +            "value" : "Collapse"
            }
          },
--        "en" : {
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Type"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "收起"
-           }
--        },
--        "es" : {
++          }
 +        }
 +      }
 +    },
 +    "Ran %lld commands, used %lld tools" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
+         "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tipo"
+-            "value" : "Type"
 +            "value" : "Ran %1$lld commands, used %2$lld tools"
            }
          },
--        "fil" : {
+-        "es" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Uri"
+-            "value" : "Tipo"
 +            "value" : "运行了 %1$lld 条命令，使用了 %2$lld 个工具"
            }
 -        },
--        "fr" : {
+-        "fil" : {
 +        }
 +      }
 +    },
@@ -637588,19 +637584,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Type"
+-            "value" : "Uri"
 +            "value" : "Ran %lld commands"
            }
          },
--        "hr" : {
+-        "fr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Vrsta"
+-            "value" : "Type"
 +            "value" : "运行了 %lld 条命令"
            }
 -        },
--        "id" : {
+-        "hr" : {
 +        }
 +      }
 +    },
@@ -637610,19 +637606,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Jenis"
+-            "value" : "Vrsta"
 +            "value" : "Used %lld tools"
            }
          },
--        "ja" : {
+-        "id" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "タイプ"
+-            "value" : "Jenis"
 +            "value" : "使用了 %lld 个工具"
            }
 -        },
--        "ko" : {
+-        "ja" : {
 +        }
 +      }
 +    },
@@ -637632,19 +637628,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "유형"
+-            "value" : "タイプ"
 +            "value" : "Running: %@"
            }
          },
--        "ms" : {
+-        "ko" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Jenis"
+-            "value" : "유형"
 +            "value" : "正在运行：%@"
            }
 -        },
--        "pl" : {
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -637654,19 +637650,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Typ"
+-            "value" : "Jenis"
 +            "value" : "Ran"
            }
          },
--        "pt-BR" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tipo"
+-            "value" : "Typ"
 +            "value" : "已运行"
            }
 -        },
--        "ro" : {
+-        "pt-BR" : {
 +        }
 +      }
 +    },
@@ -637676,19 +637672,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tip"
+-            "value" : "Tipo"
 +            "value" : "Read"
            }
          },
--        "ru" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Тип"
+-            "value" : "Tip"
 +            "value" : "已读取"
            }
 -        },
--        "th" : {
+-        "ru" : {
 +        }
 +      }
 +    },
@@ -637698,19 +637694,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ประเภท"
+-            "value" : "Тип"
 +            "value" : "Wrote"
            }
          },
--        "tr" : {
+-        "th" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Tür"
+-            "value" : "ประเภท"
 +            "value" : "已写入"
            }
 -        },
--        "zh-Hans" : {
+-        "tr" : {
 +        }
 +      }
 +    },
@@ -637720,8 +637716,26 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "类型"
+-            "value" : "Tür"
 +            "value" : "Browsed"
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "类型"
++            "value" : "已浏览"
++          }
++        }
++      }
++    },
++    "Used tool" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Used tool"
            }
          },
 -        "zh-Hant" : {
@@ -637729,14 +637743,14 @@ index 5a418c6..2af724d 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "類型"
-+            "value" : "已浏览"
++            "value" : "已使用工具"
            }
          }
        }
      },
 -    "Ultra" : {
 -      "extractionState" : "stale",
-+    "Used tool" : {
++    "Classic" : {
 +      "extractionState" : "manual",
        "localizations" : {
 -        "de" : {
@@ -637744,7 +637758,7 @@ index 5a418c6..2af724d 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Ultra"
-+            "value" : "Used tool"
++            "value" : "Classic"
            }
          },
 -        "en" : {
@@ -637752,32 +637766,10 @@ index 5a418c6..2af724d 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Ultra"
-+            "value" : "已使用工具"
-           }
--        },
--        "es" : {
-+        }
-+      }
-+    },
-+    "Classic" : {
-+      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Ultra"
-+            "value" : "Classic"
-           }
-         },
--        "fil" : {
-+        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Ultra"
 +            "value" : "经典"
            }
 -        },
--        "fr" : {
+-        "es" : {
 +        }
 +      }
 +    },
@@ -637791,7 +637783,7 @@ index 5a418c6..2af724d 100644
 +            "value" : "Claude"
            }
          },
--        "hr" : {
+-        "fil" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637799,7 +637791,7 @@ index 5a418c6..2af724d 100644
 +            "value" : "Claude"
            }
 -        },
--        "id" : {
+-        "fr" : {
 +        }
 +      }
 +    },
@@ -637813,15 +637805,15 @@ index 5a418c6..2af724d 100644
 +            "value" : "App"
            }
          },
--        "ja" : {
+-        "hr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ウルトラ"
+-            "value" : "Ultra"
 +            "value" : "App"
            }
 -        },
--        "ko" : {
+-        "id" : {
 +        }
 +      }
 +    },
@@ -637831,19 +637823,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "울트라"
+-            "value" : "Ultra"
 +            "value" : "Tool Call Style"
            }
          },
--        "ms" : {
+-        "ja" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ultra"
+-            "value" : "ウルトラ"
 +            "value" : "工具调用显示风格"
            }
 -        },
--        "pl" : {
+-        "ko" : {
 +        }
 +      }
 +    },
@@ -637853,11 +637845,11 @@ index 5a418c6..2af724d 100644
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ultra"
+-            "value" : "울트라"
 +            "value" : "每次回复前的工具调用合并为一行，并实时显示正在运行的那一步。点按可查看全部调用。"
            }
 -        },
--        "pt-BR" : {
+-        "ms" : {
 +        }
 +      }
 +    },
@@ -637871,7 +637863,7 @@ index 5a418c6..2af724d 100644
 +            "value" : "Messages During a Reply"
            }
          },
--        "ro" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637879,7 +637871,7 @@ index 5a418c6..2af724d 100644
 +            "value" : "对话中发送信息"
            }
 -        },
--        "ru" : {
+-        "pt-BR" : {
 +        }
 +      }
 +    },
@@ -637889,19 +637881,19 @@ index 5a418c6..2af724d 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ультра"
+-            "value" : "Ultra"
 +            "value" : "After the Turn"
            }
          },
--        "th" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "สูงพิเศษ"
+-            "value" : "Ultra"
 +            "value" : "本轮结束后发送"
            }
 -        },
--        "tr" : {
+-        "ru" : {
 +        }
 +      }
 +    },
@@ -637911,21 +637903,43 @@ index 5a418c6..2af724d 100644
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ultra"
+-            "value" : "Ультра"
 +            "value" : "AI 输出时发送的信息会排队，等本轮结束后再发送（与 Claude App 相同）。"
            }
 -        },
+-        "th" : {
 +        }
 +      }
 +    },
 +    "A message you send while the reply is still running is delivered after the current tool call, and the agent answers it right away." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "สูงพิเศษ"
++            "value" : "AI 输出时发送的信息会在当前工具调用结束后插入，AI 立即回应它。"
+           }
+-        },
+-        "tr" : {
++        }
++      }
++    },
++    "Detected a %@-compatible endpoint; the provider will be created in that format." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Ultra"
++            "value" : "Detected a %@-compatible endpoint; the provider will be created in that format."
+           }
+         },
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "极限"
-+            "value" : "AI 输出时发送的信息会在当前工具调用结束后插入，AI 立即回应它。"
++            "value" : "检测到 %@ 兼容端点，将按该格式创建服务商。"
 +          }
 +        }
 +      }
@@ -644970,20 +644984,15 @@ index 5a418c6..2af724d 100644
 -    "Using UA default %lld×%lld. Set a custom size to override." : {
 +    "Wide Layout (iPad Width)" : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
++      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "UA-Standard %lld×%lld wird verwendet. Legen Sie eine benutzerdefinierte Größe fest, um diese zu überschreiben."
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Wide Layout (iPad Width)"
-           }
-         },
--        "en" : {
++          }
++        },
 +        "zh-Hans" : {
-           "stringUnit" : {
--            "state" : "new",
--            "value" : "Using UA default %1$lld×%2$lld. Set a custom size to override."
++          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "宽屏（iPad 宽度）"
 +          }
@@ -644997,15 +645006,18 @@ index 5a418c6..2af724d 100644
 +      }
 +    },
 +    "Width" : {
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "UA-Standard %lld×%lld wird verwendet. Legen Sie eine benutzerdefinierte Größe fest, um diese zu überschreiben."
 +            "value" : "Breite"
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
+           }
+         },
+         "en" : {
+           "stringUnit" : {
+-            "state" : "new",
+-            "value" : "Using UA default %1$lld×%2$lld. Set a custom size to override."
 +            "state" : "translated",
 +            "value" : "Width"
            }
@@ -667455,7 +667467,7 @@ index b338001..d041b6d 100644
  		};
  		E5M000021 /* cmark-gfm */ = {
 diff --git a/src/ios/MinisApp.swift b/src/ios/MinisApp.swift
-index 41cd9e9..40437d0 100644
+index 41cd9e9..ea71e1b 100644
 --- a/src/ios/MinisApp.swift
 +++ b/src/ios/MinisApp.swift
 @@ -178,6 +178,11 @@ struct MinisApp: App {
@@ -667500,7 +667512,15 @@ index 41cd9e9..40437d0 100644
                  .onOpenURL { url in
                      shareLog.info("[Share] onOpenURL: \(url.absoluteString)")
                      guard !SessionLockStore.shared.appIsLocked else {
-@@ -507,6 +512,9 @@ struct MinisApp: App {
+@@ -426,6 +431,7 @@ struct MinisApp: App {
+                     // the old voice-only whitelist, so their text models + shadow
+                     // voice rows recover promptly without waiting for a natural refresh.
+                     ProviderConfigStore.shared.migrateVoiceModalityIfNeeded()
++                    ProviderConfigStore.shared.repairMisdetectedEndpointFormats()
+                     // [T-tools-granular-switches] Carry the one-round master
+                     // Tools switch forward into the per-tool Agents switch.
+                     AgentToolSwitch.migrateLegacyIfNeeded()
+@@ -507,6 +513,9 @@ struct MinisApp: App {
      private func handleScenePhaseChange(_ phase: ScenePhase) {
          switch phase {
          case .active:
@@ -667510,7 +667530,7 @@ index 41cd9e9..40437d0 100644
              let remaining = UIApplication.shared.backgroundTimeRemaining
              if let entry = backgroundEntryDate {
                  let elapsed = Date().timeIntervalSince(entry)
-@@ -749,11 +757,31 @@ struct MinisApp: App {
+@@ -749,11 +758,31 @@ struct MinisApp: App {
  
      // MARK: - FileProvider
  
@@ -667543,7 +667563,7 @@ index 41cd9e9..40437d0 100644
      /// Bumped when we need to force-rebuild the FileProvider domain on next launch
      /// (e.g. after a bug where iOS Files ended up paused and only a full
      /// remove+re-add of the domain can clear its internal state).
-@@ -830,7 +858,11 @@ struct MinisApp: App {
+@@ -830,7 +859,11 @@ struct MinisApp: App {
          // that has demonstrably failed to boot the appex several launches in a
          // row, scoped to this executable generation. See FileProviderBootHealth
          // for the full rationale and the self-healing properties.
@@ -667556,7 +667576,7 @@ index 41cd9e9..40437d0 100644
              lifecycleLog.warning("[FileProvider] withholding domain registration — appex failed to boot \(FileProviderBootHealth.tripThreshold)x in a row on this build (\(FileProviderBootHealth.describe())); removing any existing domain so fileproviderd stops relaunching it")
              NSFileProviderManager.getDomainsWithCompletionHandler { domains, _ in
                  guard !domains.isEmpty else { return }
-@@ -848,7 +880,7 @@ struct MinisApp: App {
+@@ -848,7 +881,7 @@ struct MinisApp: App {
          }
          // Count this attempt. The appex clears it the moment it boots, so this
          // only accumulates while launches are actually failing.
@@ -667565,7 +667585,7 @@ index 41cd9e9..40437d0 100644
          if pending > 1 {
              lifecycleLog.warning("[FileProvider] appex has not reported a successful boot since \(pending) registration(s) on this build")
          }
-@@ -881,6 +913,29 @@ struct MinisApp: App {
+@@ -881,6 +914,29 @@ struct MinisApp: App {
              lifecycleLog.info("[FileProvider] cleaned up stale workingSet directory")
          }
  
@@ -667595,7 +667615,7 @@ index 41cd9e9..40437d0 100644
          let defaults = UserDefaults.standard
          let lastReset = defaults.integer(forKey: fileProviderResetKey)
          let needsForceReset = lastReset < fileProviderResetGeneration
-@@ -920,7 +975,7 @@ struct MinisApp: App {
+@@ -920,7 +976,7 @@ struct MinisApp: App {
                  }
                  lifecycleLog.info("[FileProvider] force-reset snapshot OK files=\(snapshotResult.files) bytes=\(snapshotResult.bytes)")
  
@@ -671060,36 +671080,101 @@ index f39dc88..b82d14c 100644
          let statusCode = http?.statusCode ?? -1
          let responseBody = String(data: data, encoding: .utf8) ?? "<binary>"
 diff --git a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-index e3e3dc6..4504b80 100644
+index e3e3dc6..e2e4623 100644
 --- a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
 +++ b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-@@ -1471,7 +1471,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -543,6 +543,7 @@ final class OpenAIAgentProvider: AgentProvider {
+                             // Emit completed tool calls
+                             for (_, entry) in toolCallAccum.sorted(by: { $0.key < $1.key }) {
+                                 let args = Self.parseJsonToDict(entry.json)
++                                RawToolArguments.record(id: entry.id, raw: entry.json, parsed: args)
+                                 if args.isEmpty {
+                                     Self.diagEmptyToolArgs(rawJson: entry.json, toolName: entry.name, toolId: entry.id, model: self.model.id, source: "chatCompletions.finishReason")
+                                 }
+@@ -1471,7 +1472,7 @@ final class OpenAIAgentProvider: AgentProvider {
              if !toolUses.isEmpty {
                  var toolCalls: [[String: Any]] = []
                  for (id, name, input) in toolUses {
 -                    let argsJSON = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-+                    let argsJSON = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                    let argsJSON = RawToolArguments.wireString(id: id, input: input)
                      toolCalls.append([
                          "id": Self.capChatId(id),
                          "type": "function",
-@@ -1906,7 +1906,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1906,7 +1907,7 @@ final class OpenAIAgentProvider: AgentProvider {
          if !toolUses.isEmpty {
              var toolCalls: [[String: Any]] = []
              for (id, name, input) in toolUses {
 -                let argsJSON = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-+                let argsJSON = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                let argsJSON = RawToolArguments.wireString(id: id, input: input)
                  toolCalls.append([
                      "id": Self.capChatId(id),
                      "type": "function",
-@@ -2104,7 +2104,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -2104,7 +2105,7 @@ final class OpenAIAgentProvider: AgentProvider {
                      result.append(["role": role, "content": text])
  
                  case .toolUse(let id, let name, let input, _):
 -                    let argsStr = (try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-+                    let argsStr = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++                    let argsStr = RawToolArguments.wireString(id: id, input: input)
                      let (callId, fcId) = Self.splitResponsesAPIIds(id)
                      let safeCallId = Self.capResponsesId(callId)
                      var entry: [String: Any] = [
+@@ -2771,3 +2772,56 @@ struct ResponsesFunctionCallAssembler {
+     }
+ }
+ // END ResponsesFunctionCallAssembler
++
++
++// MARK: - Raw tool-call arguments [T-cache-raw-tool-args]
++
++/// The arguments string each tool call was generated with, so the next request
++/// can send it back byte for byte.
++///
++/// DeepSeek's context cache stores a prefix unit at the end of the model's own
++/// output, in the tokens it generated. History used to re-serialize every
++/// call's arguments with `.sortedKeys` (no spaces, keys reordered, `/` escaped
++/// as `\/`), which no longer tokenizes like the generated text: the unit at the
++/// end of the previous answer never matched, and every agent step paid full
++/// price for the whole previous answer (its reasoning, text and tool calls).
++/// The same applies to any prefix cache that keys on rendered tokens.
++///
++/// In-process only: after a relaunch history falls back to the sorted form,
++/// which costs one request of misses, the same as an expired cache.
++enum RawToolArguments {
++    private static let lock = NSLock()
++    private static var byId: [String: String] = [:]
++    private static var order: [String] = []
++    private static let capacity = 8192
++
++    static func record(id: String, raw: String, parsed: [String: Any]) {
++        guard !id.isEmpty, !raw.isEmpty, !parsed.isEmpty else { return }
++        lock.lock(); defer { lock.unlock() }
++        if byId[id] == nil {
++            order.append(id)
++            if order.count > capacity {
++                let drop = order.count - capacity
++                for old in order.prefix(drop) { byId[old] = nil }
++                order.removeFirst(drop)
++            }
++        }
++        byId[id] = raw
++    }
++
++    /// The generated string when it still decodes to `input` (an input edited
++    /// after the call, e.g. an offloaded argument, falls back), otherwise the
++    /// deterministic sorted serialization.
++    static func wireString(id: String, input: [String: Any]) -> String {
++        lock.lock()
++        let raw = byId[id]
++        lock.unlock()
++        if let raw, let data = raw.data(using: .utf8),
++           let decoded = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
++           NSDictionary(dictionary: decoded).isEqual(to: input) {
++            return raw
++        }
++        return (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]))
++            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
++    }
++}
 diff --git a/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift b/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift
 index 3b5e134..9f1ae27 100644
 --- a/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift
@@ -671306,6 +671391,128 @@ index 1020fb2..ea706c7 100644
          let http = response as? HTTPURLResponse
          let statusCode = http?.statusCode ?? -1
  
+diff --git a/src/ios/Providers/ProviderConfigStore.swift b/src/ios/Providers/ProviderConfigStore.swift
+index 0c3176b..5d49adb 100644
+--- a/src/ios/Providers/ProviderConfigStore.swift
++++ b/src/ios/Providers/ProviderConfigStore.swift
+@@ -3010,6 +3010,39 @@ final class ProviderConfigStore: ObservableObject {
+     /// updated `modelEntries` and the store's `objectWillChange` (fired by
+     /// `save()` inside replaceEntries) refreshes the UI — no app restart needed.
+     private static let voiceModalityMigrationKey = "voiceModalityMigration.v1.done"
++
++    /// [T-provider-endpoint-detect] Repair API-key providers saved before the
++    /// add flow read the format from the URL: an OpenAI-format instance whose
++    /// base URL is an Anthropic-compatible endpoint never worked (every request
++    /// went to `<anthropic base>/v1/chat/completions`). It becomes the same
++    /// instance — id, key, label and models kept — in the Anthropic format.
++    /// Idempotent: a repaired instance no longer matches.
++    func repairMisdetectedEndpointFormats() {
++        var changed = false
++        for (idx, inst) in config.instances.enumerated() {
++            guard inst.credentialType == .apiKey, !inst.azureMode,
++                  inst.providerType == .openAI || inst.providerType == .openAIResponses,
++                  let detected = ProviderEndpointDetector.detect(inst.customBaseURL),
++                  detected.type == .anthropic else { continue }
++            config.instances[idx] = ProviderInstance(
++                id: inst.id,
++                label: inst.label,
++                providerType: .anthropic,
++                credentialType: inst.credentialType,
++                isEnabled: inst.isEnabled,
++                createdAt: inst.createdAt,
++                customBaseURL: detected.baseURL,
++                appendV1Suffix: inst.appendV1Suffix,
++                imageEndpointMode: inst.imageEndpointMode,
++                imageEndpointResolved: nil,
++                customUserAgent: inst.customUserAgent,
++                azureMode: false
++            )
++            logger.info("[EndpointDetect] instance=\(inst.label) \(inst.providerType.rawValue) -> anthropic base=\(detected.baseURL)")
++            changed = true
++        }
++        if changed { save() }
++    }
+     func migrateVoiceModalityIfNeeded() {
+         guard !UserDefaults.standard.bool(forKey: Self.voiceModalityMigrationKey) else { return }
+         UserDefaults.standard.set(true, forKey: Self.voiceModalityMigrationKey)
+diff --git a/src/ios/Providers/ProviderTypes.swift b/src/ios/Providers/ProviderTypes.swift
+index 56f33c0..0dd6390 100644
+--- a/src/ios/Providers/ProviderTypes.swift
++++ b/src/ios/Providers/ProviderTypes.swift
+@@ -164,3 +164,73 @@ enum ProviderCredential: String, Codable, Hashable, Sendable {
+     case apiKey
+     case oauth
+ }
++
++// MARK: - Endpoint format detection [T-provider-endpoint-detect]
++
++/// Which API format a base URL speaks, read from the URL itself.
++///
++/// Vendors publish an Anthropic-compatible endpoint next to their OpenAI one
++/// (`https://api.deepseek.com/anthropic`, `https://open.bigmodel.cn/api/anthropic`,
++/// `https://api.moonshot.cn/anthropic`, `https://api.minimaxi.com/anthropic`).
++/// Saved as an OpenAI-compatible provider, such a URL got `/v1/chat/completions`
++/// appended and every request failed; the reverse mistake fails the same way.
++/// Adding a provider now takes the format from the URL when it says one.
++enum ProviderEndpointDetector {
++    struct Detection: Equatable {
++        let type: ProviderType
++        /// The base URL with a pasted endpoint path (`/v1/messages`,
++        /// `/chat/completions`, `/responses`) removed.
++        let baseURL: String
++    }
++
++    /// nil when the URL does not say (a bare host, or a path that names no
++    /// format) — the user's choice stands.
++    static func detect(_ raw: String?) -> Detection? {
++        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
++              let url = URL(string: raw), let host = url.host?.lowercased() else { return nil }
++        var parts = url.path.split(separator: "/").map { String($0) }
++        let lower = { parts.map { $0.lowercased() } }
++
++        // A full endpoint path pasted into the base field.
++        var named: ProviderType?
++        if lower().suffix(2) == ["v1", "messages"] || lower().last == "messages" {
++            named = .anthropic
++            parts.removeLast(lower().suffix(2) == ["v1", "messages"] ? 2 : 1)
++        } else if lower().suffix(2) == ["chat", "completions"] {
++            named = .openAI
++            parts.removeLast(2)
++        } else if lower().last == "responses" {
++            named = .openAIResponses
++            parts.removeLast()
++        }
++
++        let type: ProviderType
++        if let named {
++            type = named
++        } else if host == "api.anthropic.com" || lower().contains("anthropic") || lower().contains("claude") {
++            type = .anthropic
++        } else {
++            return nil
++        }
++        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
++        components?.path = parts.isEmpty ? "" : "/" + parts.joined(separator: "/")
++        components?.query = nil
++        components?.fragment = nil
++        let base = components?.string ?? raw
++        return Detection(type: type, baseURL: base)
++    }
++
++    /// The type to create for an API-key provider whose user picked `chosen`:
++    /// only the three generic formats are re-decided; everything else
++    /// (Gemini, OpenRouter, xAI, ...) keeps its own type.
++    static func resolve(chosen: ProviderType, baseURL: String?) -> Detection? {
++        let generic: Set<ProviderType> = [.openAI, .openAIResponses, .anthropic]
++        guard generic.contains(chosen), let d = detect(baseURL), d.type != chosen else { return nil }
++        // Chat Completions vs Responses is a deliberate choice on an OpenAI host;
++        // only a path that names `/responses` or `/chat/completions` overrides it.
++        if chosen != .anthropic, d.type != .anthropic,
++           !(baseURL ?? "").lowercased().contains("/responses"),
++           !(baseURL ?? "").lowercased().contains("/chat/completions") { return nil }
++        return d
++    }
++}
 diff --git a/src/ios/Providers/Quota/QuotaAdapters.swift b/src/ios/Providers/Quota/QuotaAdapters.swift
 index e2482a5..d5a202f 100644
 --- a/src/ios/Providers/Quota/QuotaAdapters.swift
@@ -688233,7 +688440,7 @@ index 3a1417e..37c9882 100644
                  for sub in tv.subviews where isPrivate(sub) && !sub.isHidden {
                      sub.isHidden = true
 diff --git a/src/ios/Views/Chat/ChatInputBar.swift b/src/ios/Views/Chat/ChatInputBar.swift
-index b2394e8..88561eb 100644
+index b2394e8..2b499e4 100644
 --- a/src/ios/Views/Chat/ChatInputBar.swift
 +++ b/src/ios/Views/Chat/ChatInputBar.swift
 @@ -38,16 +38,17 @@ struct SwipeToSendHint: View {
@@ -688689,7 +688896,61 @@ index b2394e8..88561eb 100644
                  .lineLimit(1)
          }
          .frame(width: tileSize, height: tileSize)
-@@ -1332,12 +1235,9 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
+@@ -1117,14 +1020,44 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
+     // the keyboard never rises and no bottom gap ever appears.
+     var allowsFirstResponder = false
+ 
++    /// [T-ipad-hide-key-refocus] When something other than the focus sync took
++    /// focus away (the iPad keyboard's hide key, a swipe down, another
++    /// responder), and when a finger last touched this view.
++    ///
++    /// iPad iOS 14.7 report, still there after build 43: the hide key at the
++    /// bottom right of the keyboard needed two taps, the first one's keyboard
++    /// came straight back. Whatever asks for focus right after an external
++    /// resign is not the user (they just put the keyboard away), so for a
++    /// moment only a real touch on the composer may bring it back.
++    var externalResignAt: CFTimeInterval = 0
++    private var lastTouchAt: CFTimeInterval = 0
++    static let refocusQuietPeriod: CFTimeInterval = 1.0
++
++    /// Lets the next focus request through the quiet period: for the code
++    /// paths that restore focus on purpose (a cancelled back swipe).
++    func allowRefocusNow() {
++        externalResignAt = 0
++        allowsFirstResponder = true
++    }
++
+     override var canBecomeFirstResponder: Bool {
+-        allowsFirstResponder && super.canBecomeFirstResponder
++        guard allowsFirstResponder, super.canBecomeFirstResponder else { return false }
++        let now = CACurrentMediaTime()
++        if now - externalResignAt < Self.refocusQuietPeriod, now - lastTouchAt > 0.6 {
++            let caller = Thread.callStackSymbols.dropFirst(1).prefix(6)
++                .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ") }
++                .joined(separator: " <- ")
++            pasteLog.info("[HideKeyRefocus] refused focus \(String(format: "%.2f", now - self.externalResignAt))s after the keyboard was put away; caller: \(caller)")
++            return false
++        }
++        return true
+     }
+ 
+     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+         // A direct touch is an unambiguous focus intent — open the gate before
+         // UIKit's tap-to-focus runs, then let super drive the tap handling.
+         allowsFirstResponder = true
++        lastTouchAt = CACurrentMediaTime()
+         super.touchesBegan(touches, with: event)
+     }
+ 
+@@ -1180,6 +1113,7 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
+         let hit = super.hitTest(point, with: event)
+         if hit === self || (hit.map { $0.isDescendant(of: self) } ?? false) {
+             allowsFirstResponder = true
++            lastTouchAt = CACurrentMediaTime()
+         }
+         return hit
+     }
+@@ -1332,12 +1266,9 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
          let newline = UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(handleShiftReturnKey))
          // Arrow keys for slash menu navigation
          let up = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(handleArrowUp))
@@ -688702,7 +688963,7 @@ index b2394e8..88561eb 100644
          return [send, newline, up, down, tab]
      }
  
-@@ -1521,7 +1421,7 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
+@@ -1521,7 +1452,7 @@ class PastableUITextView: UITextView, UIDropInteractionDelegate {
          if UserDefaults.standard.integer(forKey: "returnKeyBehavior") == 1 {
              let insert = UICommand(
                  title: AppLocalized("Insert Line Break"),
@@ -688711,7 +688972,7 @@ index b2394e8..88561eb 100644
                  action: #selector(insertLineBreakFromMenu(_:))
              )
              let menu = UIMenu(title: "", options: .displayInline, children: [insert])
-@@ -1795,6 +1695,7 @@ struct PastableTextView: UIViewRepresentable {
+@@ -1795,6 +1726,7 @@ struct PastableTextView: UIViewRepresentable {
          return tv
      }
  
@@ -688719,14 +688980,48 @@ index b2394e8..88561eb 100644
      func sizeThatFits(_ proposal: ProposedViewSize, uiView tv: PastableUITextView, context: Context) -> CGSize? {
          let width = proposal.width ?? UIScreen.main.bounds.width
          // [T-share-url-input-height] UITextView.sizeThatFits returns the
-@@ -2833,6 +2734,7 @@ struct PastableTextView: UIViewRepresentable {
+@@ -2067,7 +1999,7 @@ struct PastableTextView: UIViewRepresentable {
+                             pasteLog.debug("[updateUIView] swipe cancelled — restoring focus")
+                             coordinator?.lastRequestedFocus = true
+                             coordinator?.parent.isFocused = true
+-                            tv.allowsFirstResponder = true
++                            tv.allowRefocusNow()
+                             tv.becomeFirstResponder()
+                         }
+                         return
+@@ -2078,7 +2010,13 @@ struct PastableTextView: UIViewRepresentable {
+                     // canBecomeFirstResponder permits it (it defaults closed to
+                     // block unsolicited chain hand-offs on mount).
+                     tv.allowsFirstResponder = true
+-                    tv.becomeFirstResponder()
++                    if !tv.becomeFirstResponder() {
++                        // [T-ipad-hide-key-refocus] Refused (the keyboard was just
++                        // put away): report it like an external resign, so the
++                        // binding does not stay true while unfocused.
++                        if coordinator.parent.isFocused { coordinator.parent.isFocused = false }
++                        coordinator.lastRequestedFocus = false
++                    }
+                     coordinator.isSyncingFocus = false
+                 }
+             } else {
+@@ -2833,6 +2771,8 @@ struct PastableTextView: UIViewRepresentable {
              // at true while unfocused made later `inputFocused = true`
              // requests no-ops under the edge-triggered sync.
              if !isResigningForSync {
 +                ComposerKeyboardState.lastExternalResign = Date()
++                (textView as? PastableUITextView)?.externalResignAt = CACurrentMediaTime()
                  if parent.isFocused { parent.isFocused = false }
                  lastRequestedFocus = false
                  // Resigned because the page is being swiped away: if the swipe
+@@ -2852,7 +2792,7 @@ struct PastableTextView: UIViewRepresentable {
+                     pasteLog.debug("[Coordinator] swipe cancelled — restoring focus")
+                     self.lastRequestedFocus = true
+                     self.parent.isFocused = true
+-                    (textView as? PastableUITextView)?.allowsFirstResponder = true
++                    (textView as? PastableUITextView)?.allowRefocusNow()
+                     textView.becomeFirstResponder()
+                 }
+             }
 diff --git a/src/ios/Views/Chat/ChatMessageViews.swift b/src/ios/Views/Chat/ChatMessageViews.swift
 index 3414ebb..dc89f4b 100644
 --- a/src/ios/Views/Chat/ChatMessageViews.swift
@@ -703850,7 +704145,7 @@ index 54da527..aad737a 100644
                  Text(value).font(.system(.subheadline, design: .monospaced))
              }
 diff --git a/src/ios/Views/Providers/AddProviderView.swift b/src/ios/Views/Providers/AddProviderView.swift
-index 6957c50..1798c88 100644
+index 6957c50..8660260 100644
 --- a/src/ios/Views/Providers/AddProviderView.swift
 +++ b/src/ios/Views/Providers/AddProviderView.swift
 @@ -11,27 +11,27 @@ struct AIDataSharingConsentView: View {
@@ -704432,7 +704727,7 @@ index 6957c50..1798c88 100644
                              .font(.body.weight(.semibold))
                          Spacer()
                      }
-@@ -959,21 +966,21 @@ struct AddProviderView: View {
+@@ -959,21 +966,31 @@ struct AddProviderView: View {
          Section {
              TextField(defaultBaseURL, text: $customBaseURLInput)
                  .font(.system(.body, design: .monospaced))
@@ -704446,6 +704741,16 @@ index 6957c50..1798c88 100644
              if !enteredViaVoiceTemplate, selectedType != .gemini {
 -                Toggle("Auto Append \"/v1\"", isOn: $appendV1SuffixInput)
 +                Toggle(AppLocalized("Auto Append \"/v1\""), isOn: $appendV1SuffixInput)
++            }
++            if !enteredViaVoiceTemplate, let type = selectedType,
++               let detected = ProviderEndpointDetector.resolve(
++                   chosen: (type == .openAI && useResponsesAPI) ? .openAIResponses : type,
++                   baseURL: customBaseURLInput) {
++                // [T-provider-endpoint-detect]
++                Label(AppLocalized("Detected a \(detected.type.displayName)-compatible endpoint; the provider will be created in that format."),
++                      systemImage: CompatSymbol.resolve("wand.and.stars"))
++                    .font(.footnote)
++                    .foregroundColor(.blue)
              }
          } header: {
 -            Text("Custom API Base (Optional)")
@@ -704460,7 +704765,26 @@ index 6957c50..1798c88 100644
              } else {
                  Text(appendV1SuffixInput
                       ? "Leave empty to use the default endpoint. \"/v1\" is appended automatically — enter the base host only."
-@@ -1026,7 +1033,7 @@ struct AddProviderView: View {
+@@ -1008,10 +1025,16 @@ struct AddProviderView: View {
+         guard !trimmedKey.isEmpty || emptyKeyAllowedForCurrentInput else { return }
+ 
+         // Map OpenAI + Responses API format to .openAIResponses provider type
+-        let effectiveType: ProviderType = (type == .openAI && useResponsesAPI) ? .openAIResponses : type
++        var effectiveType: ProviderType = (type == .openAI && useResponsesAPI) ? .openAIResponses : type
+ 
+         isSaving = true
+-        let base = trimmedBase.isEmpty ? nil : trimmedBase
++        var base = trimmedBase.isEmpty ? nil : trimmedBase
++        // [T-provider-endpoint-detect] The URL decides the format when it names
++        // one (e.g. an Anthropic-compatible endpoint saved as OpenAI-compatible).
++        if let detected = ProviderEndpointDetector.resolve(chosen: effectiveType, baseURL: base) {
++            effectiveType = detected.type
++            base = detected.baseURL
++        }
+         let instance = ProviderInstance(
+             label: trimmedLabel.isEmpty ? defaultLabel(for: effectiveType) : trimmedLabel,
+             providerType: effectiveType,
+@@ -1026,7 +1049,7 @@ struct AddProviderView: View {
          }
          store.addInstance(instance)
          isSaving = false
@@ -704469,7 +704793,7 @@ index 6957c50..1798c88 100644
      }
  
      private func saveOAuthInstance() {
-@@ -1040,7 +1047,7 @@ struct AddProviderView: View {
+@@ -1040,7 +1063,7 @@ struct AddProviderView: View {
              credentialType: .oauth
          )
          store.addInstance(instance)
@@ -704478,7 +704802,7 @@ index 6957c50..1798c88 100644
      }
  
      private func saveManualOAuthInstance() {
-@@ -1060,7 +1067,7 @@ struct AddProviderView: View {
+@@ -1060,7 +1083,7 @@ struct AddProviderView: View {
          )
          ProviderKeychainHelper.saveOAuthString(trimmedToken, instanceId: instance.id, account: "manual-oauth-token")
          store.addInstance(instance)
@@ -704487,7 +704811,7 @@ index 6957c50..1798c88 100644
      }
  
      @MainActor
-@@ -1178,7 +1185,7 @@ struct AddProviderView: View {
+@@ -1178,7 +1201,7 @@ struct AddProviderView: View {
              }
              ProviderKeychainHelper.deleteOAuthString(instanceId: pendingInstanceId, account: "manual-oauth-token")
          }
@@ -704496,7 +704820,7 @@ index 6957c50..1798c88 100644
      }
  
      // MARK: - Helpers
-@@ -1302,35 +1309,35 @@ struct AddProviderView: View {
+@@ -1302,35 +1325,35 @@ struct AddProviderView: View {
      private func providerIcon(_ type: ProviderType) -> some View {
          switch type {
          case .anthropic:
@@ -704552,7 +704876,7 @@ index 6957c50..1798c88 100644
          }
      }
  
-@@ -1340,10 +1347,10 @@ struct AddProviderView: View {
+@@ -1340,10 +1363,10 @@ struct AddProviderView: View {
          case .gemini: return .blue
          case .openAI: return .green
          case .antigravity: return .orange

@@ -6,8 +6,6 @@
 
 ## 更新内容 / What's new
 
-- 新增 Claude 风格的工具调用显示（外观 → 工具调用）/ New Claude-style tool call display (Appearance → Tool Calls)
-- 新增「对话中发送信息」：可选本轮结束后再发送 / New "Messages During a Reply" option: send after the current turn
-- 深度思考在消息内展开 / Deep thinking expands inline
-- 新增 `minis-device` 命令：Linux 环境中运行设备命令 / New `minis-device` command: run device commands from Linux
-- 修复 iOS 14：语音输入、输出时页面抖动与文字重叠、收键盘需点两次、删除会话崩溃、「文件」App 卡住 / iOS 14 fixes: voice input, jitter and overlapping text while streaming, keyboard needing two taps to dismiss, crash when deleting a session, Files app freezing
+- 提高 DeepSeek 推理模式的缓存命中率：工具调用参数按模型原文回传 / Higher DeepSeek cache hit rate in thinking mode: tool call arguments are sent back exactly as generated
+- 添加服务商时自动识别端点格式：OpenAI 兼容模式下填入 Anthropic 兼容端点（如 `https://api.deepseek.com/anthropic`）会自动按 Anthropic 格式创建，之前建错的会自动修正 / Adding a provider detects the endpoint format: an Anthropic-compatible URL (e.g. `https://api.deepseek.com/anthropic`) entered in OpenAI-compatible mode is created as Anthropic, and existing misconfigured providers are repaired
+- 修复 iPad：键盘右下角收起键需要点两次 / iPad fix: the keyboard's hide key needed two taps

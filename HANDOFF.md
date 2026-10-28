@@ -31,6 +31,13 @@
 ## 待验证
 - 以上全部需要在 iPad iOS 14.7 上实测；尤其第 6 条（列表测量改动面大）和第 3 条。
 
+## 第 44 次编译包含
+1. DeepSeek 缓存：`RawToolArguments`（OpenAIAgentProvider.swift）记录流式生成的工具调用参数原文，历史回传时原样发送（仍能解码为同一 input 时），否则退回 sortedKeys。原因：DeepSeek 在模型输出末尾也存一个缓存单元，按生成的 token 匹配；重新序列化（去空格、键排序、`\/` 转义）让上一轮输出整段未命中。仅进程内有效。
+   - 未处理：DeepSeek 的 Anthropic 兼容端点（/anthropic）请求体整体被 sortedKeys 规范化，tool_use.input 键序与生成顺序不同，同样损失；建议 DeepSeek 用 OpenAI 兼容端点。
+   - Claude 侧已有：会话内冻结系统提示动态部分、请求体 sortedKeys、末尾用户消息断点、保活与真实请求同思考配置。剩余主要是结构性下限（每步新增的上一轮输出 + 工具结果必然是写入而非读取）。
+2. 端点识别：`ProviderEndpointDetector`（ProviderTypes.swift）。添加 API Key 服务商时按 URL 决定格式（路径含 anthropic/claude 或 /v1/messages → Anthropic；/chat/completions → OpenAI；/responses → Responses），表单里实时提示；启动时 `repairMisdetectedEndpointFormats()` 把已建错的 OpenAI 实例改成 Anthropic（id/密钥/模型保留）。
+3. iPad 收起键点两次：`PastableUITextView` 外部收起后 1 秒内只允许真实触摸重新聚焦，其它来源被拒绝并写日志 `[HideKeyRefocus] refused focus ... caller: ...`（分类 PastableTV）。用户若仍复现，让其导出日志看 caller。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
