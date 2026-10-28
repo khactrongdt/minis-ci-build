@@ -1,29 +1,26 @@
-**版本 / Version：1.7**
+**版本 / Version：1.8.0**
 
 ## 下载 / Download
 
-- `Minis-iOS14-TrollStore.tipa` — iOS 14 / 15，TrollStore 安装（不含「文件」App 扩展）/ iOS 14–15 via TrollStore (without the Files extension)
+- `Minis-iOS14-TrollStore.tipa` — iOS 14 / 15，TrollStore 安装（不含「文件」App 扩展和灵动岛小组件）/ iOS 14–15 via TrollStore (without the Files extension and the Live Activity widget)
 - `Minis-TrollStore.tipa` — iOS 16 及以上，TrollStore 安装 / iOS 16+ via TrollStore
 - `Minis-unsigned.ipa` — 未签名，用自签工具安装 / Unsigned, for sideload signers
 
 ## 更新内容 / What's new
 
-- Claude 风格折叠摘要更丰富：按类别显示「已读取 N 个文件，已编辑 N 个文件，运行了 N 条命令」，后面是蓝色增加、红色删除行数；读取文件用眼睛图标并显示文件名 / Richer Claude-style fold summaries: "Read N files, edited N files, ran N commands" with added lines in blue and removed in red; file reads use an eye icon and show the file name
-- AI 边做边说：调用几个工具就简短说明进展，而不是全部调用完才回复 / The agent now narrates as it works, with short updates between batches of tool calls
-- 一轮里连续写入/编辑多个文件时合并为一行「已写入 N 个文件 · 已编辑 N 个文件」,点开可逐个查看;单个文件仍单独显示 / Consecutive file writes/edits in one turn fold into a single "Wrote N files · Edited N files" row (tap to see each); a single file still shows on its own
-- 新增 Artifacts：侧边栏设置按钮旁的新按钮，集中查看 AI 写出的网页、文档、代码和图片，带预览、筛选、搜索、置顶和分享，网页可直接运行 / New Artifacts page (button beside Settings in the sidebar): every page, document, code file and image the agent wrote, with previews, filters, search, pinning and sharing; web pages run live
-- 可用工具新增「自动压缩上下文」：上下文用到设定比例（60%–90%）时自动压缩较早的消息，AI 无缝继续工作 / New "Auto-Compact Context" option in Tools: when the context reaches the chosen share (60–90%), earlier messages are summarized automatically and the agent keeps working
-- 压缩对话时显示 Claude 风格的「正在自动压缩对话…」动画和用时 / While compacting, a Claude-style "Compacting conversation…" animation with elapsed time is shown
-- 外观新增「输入栏样式」：选 Claude 后加号旁显示模型胶囊，点按可切换模型和思考强度，斜杠命令移到加号菜单 / New "Composer Style" in Appearance: Claude adds a model capsule beside + for switching models and thinking level, with / commands moved into the + menu
-- 模型名称过长时在胶囊里滚动显示两遍，每遍渐显回到开头，边缘柔和淡出 / A model name too long for the capsule scrolls through twice, fading back in at the start each time, with soft edges
-- 修复：要求创建「后台任务」时 AI 会改为创建子代理；现在命令直接在后台运行，完成后自动唤醒 AI / Fixed: asking for a background task created a sub agent; the command now runs in the background and wakes the agent when it finishes
-- 思考中文字改细；思考暂停输出时显示「· 即将完成思考…」 / Lighter thinking text, with "· Almost done thinking…" when the reasoning pauses before the answer
-- 思考与处理中状态：数字翻滚、文字以模糊渐变出现和消失 / Thinking and working status: rolling numbers, with text blurring in and out
-- 外观新增「设置图标」：设置页及各子页面可改为不带彩色圆底的简洁线条图标 / New "Settings Icons" option in Appearance: plain line icons without the colored circles, on the settings page and its sub-pages
-- 运行中的工具调用文字有一道半透明光带循环扫过 / A translucent band sweeps through the text of running tool calls
+- 后台任务完成即通知：命令跑完后 AI 立刻知道（正在工作时并入下一个工具结果，空闲时以「后台任务」卡片出现，不再伪装成用户消息）；AI 不再自己设倒计时去轮询 / Background tasks report the moment they finish: folded into the next tool result while the agent works, or shown as a "Background task" card when idle (no longer a fake user message); the agent no longer sets timers to poll
+- 「N 个正在运行的任务」可点按，列出正在运行的命令、后台任务和子代理，每项都能单独停止；点「思考中」一行也能打开 / "N running tasks" is tappable: lists running commands, background tasks and sub agents, each with its own stop button; tapping the working line opens it too
+- 修复已完成的对话仍显示「正在运行的任务」 / Fixed finished chats still showing running tasks
+- 任务拆解更完整：AI 会把多条需求逐条列成任务清单，一次只进行一项、完成即勾选；Claude 风格下清单直接显示在对话里 / Better task breakdown: every request becomes its own checklist item, one in progress at a time, checked off as soon as it is done; shown inline in the Claude style
+- 修复思考强度关闭时「深度思考」偶尔闪现又消失 / Fixed the thinking header flashing briefly with thinking turned off
+- 修复「已加载技能」有时不显示 / Fixed the "Loaded skill" row sometimes missing
+- Artifacts 只收录真正的成果文件，测试、临时、调试和构建文件不再混入 / Artifacts now keeps only deliverables; test, temp, debug and build files are left out
+- 关闭思考时的缓存命中优化：按实测命中自动选择历史回传方式，并修复提醒信息导致的缓存断开 / Better cache hits with thinking off: the history format is chosen from measured hits, and a reminder no longer breaks the cache
+- 新增「与电脑共享会话」（设置 → iCloud 同步）：同一 Wi-Fi 下用电脑浏览器打开地址，即可查看并继续手机上的对话，两边共用同一个会话 / New "Share Sessions with a Computer" (Settings → iCloud Sync): open the address in a computer's browser on the same Wi-Fi to read and continue your phone's conversations in the same session
+- 输入框上方的工具状态条长按可关闭；外观 → 工具状态条新增「显示工具状态条」开关 / Long-press the tool status bar to close it; new "Show Status Bar" switch in Appearance
+- 外观新增：加高输入框、工具调用时保持思考中显示、状态文字逐字浮现（保留原翻牌动画）、思考结束粒子消散效果 / New in Appearance: taller input box, keep the working indicator during tool calls, letter-by-letter status text (on top of the flip animation), and a particle dissolve when thinking ends
+- 修复 iOS 15 / 16 上灵动岛小组件启动崩溃 / Fixed the Live Activity widget crashing at launch on iOS 15 / 16
 
-## 上一版 / Previous build (50)
+## 上一版 / Previous build (51)
 
-- Claude 风格：回复结束显示「差异」、复制与朗读按钮；单个调用直接显示；子代理行样式 / Claude style: diff summary, copy and read-aloud buttons, single-call rows, plain sub agent rows
-- 灵动岛新外观，可选完成时弹出 / Refreshed Dynamic Island with optional pop-out when done
-- 修复备份恢复时选文件没反应、预览小窗被遮挡 / Fixed the restore file picker and the hidden preview window
+- 折叠摘要分类显示与增删行数、边做边说、Artifacts 页面、自动压缩上下文、输入栏模型胶囊等 / Categorized fold summaries with line counts, narration while working, Artifacts page, auto-compact, model capsule in the composer and more

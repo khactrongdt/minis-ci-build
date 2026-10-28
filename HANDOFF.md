@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.7，第 51 次编译已发布）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 52 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 52）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 53）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -158,6 +158,20 @@
 12. 连续写入/编辑合并（`ToolFoldPlanner.editFoldedRuns`）：Claude 风格下 2+ 连续 file_write/file_edit（容忍中间空文本）折成独立编辑组（FoldedRun.isEditGroup），经 ToolFoldRun→BridgedToolGroupV3→ToolGroupRowView 渲染「已写入 N 个文件 · 已编辑 N 个文件」+ 铅笔图标,点开走原 group sheet;单个仍是 ClaudeEditRow。编辑组与命令组互不合并(命令 planner 里 edit 仍是 barrier),按位置排序合并。
 （上面第 12 条的独立编辑组已撤掉，改为：Claude 风格下编辑/写入并入普通折叠，`ToolFoldSummary` 按类别计数 + 蓝色增加/红色删除行数；读取用 eye 图标；系统提示加「Narrate as you work」。）
 - 重新生成 patch：最新提交 wip30，`git diff --binary HEAD~31 HEAD`。
+
+## 第 52 次编译包含（版本 1.8.0）
+1. 崩溃：AgentWidgetExtension 在 iOS 15.5 启动即崩（dyld 找不到 ActivityKit）。build.yml 的 iOS14 包同时删掉 `*Widget*.appex`；widget target 加 `-weak_framework ActivityKit`。
+2. 后台任务（`AgentCallback.Kind.background`，`<agent_callback kind="background">`，body 标签 `output`）：完成后若会话在跑，`takeQueuedBackgroundResults()` 在 AgentLoop 拼工具结果时把它并入下一个 tool_result（持久化）；空闲时作为新一轮，显示为回调卡片，点开 `BackgroundTaskOutputSheet`。系统提示与 `delay` 参数说明改为：自己的长命令用 run_in_background，不要 delay/sleep/minis-scheduled 轮询。
+3. 运行中任务：`RunningTasks`（AgentCallbackCellView.swift 末尾）按会话统计 `BackgroundToolRegistry`（现在记录标题/会话/取消）+ `AgentJobRegistry.activeChildren`（不再数历史里残留 running 的 delegate 块）。蓝字和「思考中」行可点 → `RunningTasksSheet`，每项有停止按钮。前台 shell 命令放进独立 Task 并登记 `ForegroundToolRegistry`，单独停止后 `consumeStoppedAlone` 让本轮继续。
+4. todo_write：工具描述改成 Claude Code TodoWrite 式完整规则，ack 带当前进行项；Claude 风格下 `ClaudeTodoRow` 内联清单（planner 里 barrier），重载时从 toolInputArgs 重建。
+5. 思考关闭闪现：SSEStream 的 thinkingDelta 在块未建立且只含空白时直接跳过。
+6. 技能行：`ToolCallMeaning.skillID` 兼容 `//`、小写 skill.md、shell 的 cat/head/sed 读取。
+7. Artifacts：`ArtifactRecord.isAuxiliary`（测试/临时/调试/构建/日志/隐藏文件、/tmp 等目录）不记录也不显示（置顶的除外）。
+8. 缓存：`QueuedCallbackReminder` 改为写入 agentHistory（原先只在单次请求副本里，下一次请求前缀就变了）；DeepSeek 关思考时 `DeepSeekEchoStrategy` 根据 CacheDiag 的 output unit 命中/未命中自动在「回传空 reasoning_content / 省略」间切换并按模型记住（key `cache.deepseek.omitEmptyReasoning.<model>`）。尚无真机数据，需看日志 `[CacheDiag]`。
+9. 共享会话：`SharedSessionServer`（Views/ContentView/SharedSessionServer.swift，NWListener 8848 端口，token 鉴权，内嵌网页，走 SessionsOffloadBridge），设置 → iCloud 同步 →「与电脑共享会话」。仅 App 存活时可用。
+10. 外观新开关（默认全关=原样）：`toolStatusBarEnabled`（状态条，长按可关）、`composer.tallInput`、`chat.workingIndicatorPersists`（ChatMessage.shouldShowTypingIndicator 里实现：工具运行时也显示，只在正文输出/思考块时隐藏）、`chat.statusWaveText`（`WaveInText` 逐字弹起，在 ClaudeShimmerText 里）、`chat.thinkingDissolve`（`ParticleDissolve`：把文字画成位图取像素生成 CALayer 粒子，加在 window 上）。
+11. 版本号 1.8.0（14 个 target）。
+- 重新生成 patch：工作副本最新提交 "build52 work"，`git diff --binary 6eda552 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。

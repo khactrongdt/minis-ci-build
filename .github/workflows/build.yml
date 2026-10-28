@@ -334,12 +334,14 @@ jobs:
           # iOS 14/15: the Files extension is an iOS 16 replicated provider. It
           # cannot run there, yet Files still lists it ("Minis Files") once the
           # user enables it, and opening it leaves Files unresponsive. This
-          # variant drops it (the widget needs 16.2 and never shows below it).
+          # variant drops it. The Live Activity widget goes too: iOS 15 still
+          # launches widget extensions and dyld aborts on the missing
+          # ActivityKit ("Library missing", AgentWidgetExtension crash log).
           cd ..
           rm -rf tipa14 && mkdir -p tipa14
           cp -R tipa/Payload tipa14/
           APP14=$(find tipa14/Payload -maxdepth 1 -name '*.app' | head -1)
-          rm -rf "$APP14"/PlugIns/*FileProvider*.appex
+          rm -rf "$APP14"/PlugIns/*FileProvider*.appex "$APP14"/PlugIns/*Widget*.appex
           ls "$APP14/PlugIns" || true
           cd tipa14
           zip -qry ../out/Minis-iOS14-TrollStore.tipa Payload
@@ -382,7 +384,7 @@ jobs:
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). Minis-iOS14-TrollStore.tipa: the same for iOS 14/15, without the Files extension (it needs iOS 16)."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). Minis-iOS14-TrollStore.tipa: the same for iOS 14/15, without the Files extension and the Live Activity widget (both need iOS 16)."
 
   # Copy the packages to the public download repository.
   publish-public:
