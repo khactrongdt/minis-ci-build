@@ -304040,10 +304040,25 @@ index 1378a0c..bc7af44 100644
  
      /// Save an attachment (image, media) to the session's persistent attachments directory.
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+Persistence.swift b/src/ios/Agent/Chat/AIChatViewModel+Persistence.swift
-index d39bb31..181beef 100644
+index d39bb31..6899629 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+Persistence.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+Persistence.swift
-@@ -1363,6 +1363,22 @@ extension AIChatViewModel {
+@@ -441,6 +441,14 @@ extension AIChatViewModel {
+                 continue
+             }
+ 
++            // [T-background-task-callback] A tool-result row that also carries
++            // visible text (a finished background task folded into it): its
++            // results still belong to the open message's calls.
++            if let assistant = currentAssistant,
++               raw.parts.contains(where: { if case .toolResult = $0 { return true }; return false }) {
++                Self.applyToolResults(from: raw, to: assistant, mediaResolver: resolver)
++            }
++
+             // Real user message — finalize any pending assistant and start fresh
+             if currentAssistant != nil {
+                 let chainBreakBlocks = currentAssistant!.blocks.count
+@@ -1363,6 +1371,22 @@ extension AIChatViewModel {
      private func createInitialBinding(for sessionId: String, preserveThinkingLevel: Bool = false) async {
          let store = ProviderConfigStore.shared
  
@@ -304066,7 +304081,7 @@ index d39bb31..181beef 100644
          // Tier 0 — explicit group from long-press FAB.
          let overrideGroupId = initialGroupId
          // Tier 1 — default group (current behaviour).
-@@ -1370,6 +1386,7 @@ extension AIChatViewModel {
+@@ -1370,6 +1394,7 @@ extension AIChatViewModel {
             let group = store.group(for: groupId),
             let entryId = ModelGroupRouter.resolve(group: group, sessionId: sessionId, store: store) {
              let primarySource = SessionModelSource.group(groupId: groupId, resolvedEntryId: entryId)
@@ -304074,7 +304089,7 @@ index d39bb31..181beef 100644
  
              // Resolve sub source
              var subSource: SessionModelSource? = nil
-@@ -1410,6 +1427,7 @@ extension AIChatViewModel {
+@@ -1410,6 +1435,7 @@ extension AIChatViewModel {
          // whose modelId still maps to a usable entry on this device. Skip
          // the freshly-created session we're binding for.
          if let entry = await Self.resolveLastUsedEntry(excludingSessionId: sessionId, store: store) {
@@ -304082,7 +304097,7 @@ index d39bb31..181beef 100644
              let source = SessionModelSource.directEntry(modelEntryId: entry.id)
              let binding = SessionModelBinding(
                  sessionId: sessionId,
-@@ -1426,6 +1444,7 @@ extension AIChatViewModel {
+@@ -1426,6 +1452,7 @@ extension AIChatViewModel {
  
          // Tier 3 — latest provider + latest text-output model.
          if let entry = Self.resolveLatestProviderTextEntry(store: store) {
@@ -304091,7 +304106,7 @@ index d39bb31..181beef 100644
              let binding = SessionModelBinding(
                  sessionId: sessionId,
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ProgrammaticPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+ProgrammaticPrompt.swift
-index 724c407..f1eac9c 100644
+index 724c407..31f5af2 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ProgrammaticPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ProgrammaticPrompt.swift
 @@ -334,7 +334,7 @@ extension AIChatViewModel {
@@ -304123,7 +304138,7 @@ index 724c407..f1eac9c 100644
          }
          return QueueDeliveryPlanner.take(items, at: point)
      }
-@@ -664,3 +670,20 @@ enum QueuedCallbackReminder {
+@@ -664,3 +670,21 @@ enum QueuedCallbackReminder {
      }
  }
  // END QueuedCallbackReminder
@@ -304140,9 +304155,10 @@ index 724c407..f1eac9c 100644
 +
 +    static let key = "agent.queuedMessageDelivery"
 +
-+    static var current: QueuedMessageDelivery {
-+        UserDefaults.standard.string(forKey: key).flatMap(QueuedMessageDelivery.init(rawValue:)) ?? .app
-+    }
++    /// [T-mid-task-message] The "after the turn" choice was removed: a
++    /// message is always seen after the current tool call, and the reminder
++    /// it carries (`queuedInterruptReminderText`) keeps the task in hand going.
++    static var current: QueuedMessageDelivery { .app }
 +}
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ProviderFactory.swift b/src/ios/Agent/Chat/AIChatViewModel+ProviderFactory.swift
 index fb7010e..c5971d0 100644
@@ -304500,7 +304516,7 @@ index b857b62..f6ed12a 100644
          // so lift a temporary mute rather than dropping the request on the
          // floor. Ordered before the `canSpeakNow` guard, which folds in
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..45966c9 100644
+index c52db07..7d81fc9 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -304620,7 +304636,7 @@ index c52db07..45966c9 100644
              + "  /var/minis/offloads/    — Auto-saved large outputs. Read with file_read.\n"
              + "  /var/minis/browser/     — Browser screenshots and extracts.\n"
              + "  /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.\n"
-@@ -155,6 +194,17 @@ extension AIChatViewModel {
+@@ -155,6 +194,22 @@ extension AIChatViewModel {
              + "When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: "
              + "`python3 -m http.server 8765 > /dev/null 2>&1 &`. "
              + "Without redirection the server dies silently after the command finishes.\n"
@@ -304630,6 +304646,11 @@ index c52db07..45966c9 100644
 +            // [T-narrate-as-you-go] Claude-style pacing: short updates between
 +            // batches of calls instead of a long silent run and one report.
 +            + "- Narrate as you work: before a batch of related tool calls, write one short sentence saying what you are about to do; after a few calls, say in a sentence what you found or what comes next, then continue. Do not run a long silent series of tool calls and only report at the very end. Keep these updates to one or two sentences.\n"
++            // [T-claude-code-working-rules] Claude Code's working rules that
++            // matter most for long tasks: messages mid-task, finishing what was
++            // asked, verifying before claiming done, honest reporting.
++            + "- Messages that arrive while you work: the user can write while you are mid-task; such a message reaches you after your current tool call. If it must take effect now (stop / cancel / pause / a correction to the current step), do that immediately. Otherwise keep going: add it to your todo list, finish the task in progress, and answer it at the end. Never drop the current task unless the user says so.\n"
++            + "- Doing tasks: understand the request (read the relevant files first), break multi-step work into todo items, do the work, then verify it (run it, build it, test it, read the output) before saying it is done. Never claim success you have not checked; if something failed or was skipped, say so plainly with the reason. Do what was asked — no unrequested extras, files or refactors — and when you are done, give a short summary of what changed and anything left open.\n"
 +            + "- Background tasks: when the user asks for something to run in the background (a background task / 后台任务) — a long command whose result you report when it finishes — call shell_execute with `run_in_background: true`. "
 +            + "It returns at once, the command keeps running, and you are notified automatically the moment it finishes (inside your next tool result while you are still working, otherwise as a new message). "
 +            + "Never sleep, poll, re-read its output, or set a timer / minis-scheduled job to check on a background task; carry on with independent work or end the turn. "
@@ -304638,7 +304659,7 @@ index c52db07..45966c9 100644
              // [T-prompt-file-search-rg] One bullet for finding files and searching
              // their contents. Measured on an iPhone 11 (2026-09-25, 32 MB Python
              // stdlib tree): busybox `grep -r` took 85-174 s per search, `rg` 1.5-2.9 s.
-@@ -178,6 +228,7 @@ extension AIChatViewModel {
+@@ -178,6 +233,7 @@ extension AIChatViewModel {
              + "Tone and style:\n"
              + "- Reply in the language that best matches the user's input. Only switch languages when the user explicitly asks.\n"
              + "- Be concise. Prefer action over explanation — when the user asks for something that can be done via shell, do it directly.\n\n"
@@ -304646,7 +304667,7 @@ index c52db07..45966c9 100644
              + "Native Apple framework commands (available to run via shell_execute):\n"
              + "CLI tools at /usr/local/bin with the apple- prefix give you access to iOS frameworks (alarm, bluetooth, calendar, clipboard, device, healthkit, homekit, location, maps, media, nfc, nlp, notification, open, photos, player, reminders, speak, speech, vision, weather). "
              + "All output JSON (--compact to minify, -q for data-only). Run any tool with --help for full usage. "
-@@ -198,7 +249,6 @@ extension AIChatViewModel {
+@@ -198,7 +254,6 @@ extension AIChatViewModel {
              + "minis-model-use: Invoke other LLM models pre-configured by the user. "
              + "This is a single, tool-less request to one specific model. "
              + (Self.toolEnabled(.agents) && !isHelper ? "For delegating a whole task that needs tools and multiple rounds, use the subagent_task tool instead. " : "")
@@ -304654,7 +304675,7 @@ index c52db07..45966c9 100644
              + "Run `minis-model-use list` via shell_execute to see them (includes each model's modality capabilities like image_output, audio_output, etc.), "
              + "`search <query>` to filter by name/provider. "
              + "`run --model <id_or_name>` sends an OpenAI Chat Completions request; pass input via --input <json_file> or stdin, "
-@@ -228,6 +278,7 @@ extension AIChatViewModel {
+@@ -228,6 +283,7 @@ extension AIChatViewModel {
              + "Only use this for genuinely interactive sessions — for everything else, use shell_execute. "
              + "Examples: [Open Terminal](minis://open_terminal), [Login to SSH](minis://open_terminal?init_command=ssh%20user%40host).\n\n"
              + "minis-config: read or change Minis settings programmatically. Run `minis-config --help` to see subcommands and `minis-config topic-help <topic>` for details on a specific area. For array-valued fields (e.g. `models`, `groups`, `envvars`, `defaults.agentLoopEntries`) the `get` subcommand accepts `--filter <keywords>` (whitespace-AND, case-insensitive substring match against each element's JSON) and `--page <N> --page-size <N>` (default 20, max 100) — use these instead of dumping the full list when you only need a subset, and check the response's `pagination` / `agent_hint` fields for the next-page command. Every write triggers a confirmation sheet in-app and is logged to a revertable audit (1000-entry rolling log). After a successful change the response includes a `user_message` field — relay it (or paraphrase) so the user knows how to review or revert via Logs → Config Changes. If the call returns `permission_denied`, the user has disabled minis-config in Settings → Permissions; relay that message and don't retry. You CAN add a provider (`add providers` with providerType + label, optional customBaseURL/appendV1Suffix/imageEndpointMode) and write its API key — set `providers.<id>.apiKey` (or include `apiKey` in the add payload) with either a literal key or a `$$ENV_VAR` reference resolved from the user's environment variables. Secrets are write-only: `get` never echoes an API key, and reading `providers.<id>.apiKey` / `.oauthToken` still returns permission_denied. Do not try to read API keys/OAuth tokens, or to set OAuth tokens (minted by the in-app login), permission levels, or environment-variable values — those stay locked.\n\n"
@@ -304662,7 +304683,7 @@ index c52db07..45966c9 100644
              + "Environment variables:\n"
              + "- Shell environment variables may contain sensitive API keys, tokens, or passwords. "
              + "NEVER echo, print, cat, or otherwise output their values to stdout/stderr. "
-@@ -247,6 +298,10 @@ extension AIChatViewModel {
+@@ -247,6 +303,10 @@ extension AIChatViewModel {
              + "- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.\n"
              + "- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.\n"
              + "- Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.\n"
@@ -304673,7 +304694,7 @@ index c52db07..45966c9 100644
              + "- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.\n"
              + "- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.\n"
              + "- What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.\n"
-@@ -257,6 +312,149 @@ extension AIChatViewModel {
+@@ -257,6 +317,149 @@ extension AIChatViewModel {
              + "(Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"
      }
  
@@ -304823,7 +304844,7 @@ index c52db07..45966c9 100644
      /// [T-memory-toggle-gates-injection-and-tools-ios]
      /// One-paragraph addendum that tells the model the current memory
      /// gate state. Appended to baseSystemPrompt at every assemble site.
-@@ -283,3 +481,118 @@ extension AIChatViewModel {
+@@ -283,3 +486,118 @@ extension AIChatViewModel {
          }
      }
  }
@@ -306037,6 +306058,27 @@ index 7fa2377..066ecd9 100644
 +        return "[progress] " + bits.joined(separator: " · ")
 +    }
 +}
+diff --git a/src/ios/Agent/Chat/ChatStoreModels.swift b/src/ios/Agent/Chat/ChatStoreModels.swift
+index d208db3..77fe4cf 100644
+--- a/src/ios/Agent/Chat/ChatStoreModels.swift
++++ b/src/ios/Agent/Chat/ChatStoreModels.swift
+@@ -502,8 +502,15 @@ struct RawMessage: Identifiable, Codable, Hashable {
+     /// user(tool_result)), in place of the old assistant bridge row. User-side
+     /// and wrapped in <system-reminder>, so it is a note the model reads, not
+     /// a line it learns to say, and every display path strips it.
++    /// [T-mid-task-message] How a message sent while the agent works is
++    /// handled, like Claude Code: seen at once, acted on at once only when it
++    /// is a control instruction, otherwise queued behind the work in hand and
++    /// answered when that is done — the running task is never dropped.
+     static let queuedInterruptReminderText =
+-        "<system-reminder>This note is from the system, not something the user wrote. The user sent the message above while you were in the middle of a task. Decide from that message and the conversation so far whether the earlier task should continue; do not forget or abandon it unless the user explicitly asks you to stop or the message makes clear it is no longer needed. Do not repeat or mention this note.</system-reminder>"
++        "<system-reminder>This note is from the system, not something the user wrote. The user sent the message above while you were in the middle of a task. "
++        + "If it is an instruction that must take effect right now (stop / cancel / pause something, e.g. \"stop the build\", change how you are doing the current step, a correction to what you are doing), do that immediately, then carry on with the task. "
++        + "Otherwise do NOT switch to it now: add it to your task list (todo_write) if you keep one, keep working on the current task until it is finished, and then handle and answer this message at the end of your turn. "
++        + "Never abandon or forget the task in progress unless the user explicitly tells you to. Do not repeat or mention this note.</system-reminder>"
+ 
+     /// [T-scheduled-preempt] The one-shot, hidden user turn sent when the model
+     /// answered an inserted scheduled fire and then stopped, although the task
 diff --git a/src/ios/Agent/Chat/ContextPolicy.swift b/src/ios/Agent/Chat/ContextPolicy.swift
 index 015fc8f..afe6eda 100644
 --- a/src/ios/Agent/Chat/ContextPolicy.swift
@@ -306985,7 +307027,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..8daf55f 100644
+index b24b606..2388d23 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -24,6 +24,13 @@ struct BridgedAssistantFooterV3: View {
@@ -307077,7 +307119,7 @@ index b24b606..8daf55f 100644
 +                // Same status line as a visible block's header: time and
 +                // "almost done thinking".
 +                ClaudeThinkingHeader(blockId: thinking.id, isStreaming: true, block: thinking,
-+                                     clockKey: retryLogKey)
++                                     clockKey: message.id.uuidString)
 +            }
 +
 +            // [T-turn-diff] The reply's file changes, once it is done.
@@ -307126,9 +307168,9 @@ index b24b606..8daf55f 100644
 +        // schedule, outside any list update: poll the count and, when it
 +        // changes, ask the list to re-snapshot (which re-measures footers).
 +        .onReceive(backgroundTick) { _ in
-+            // [T-thinking-clock] One second of "thinking" for this chat.
++            // [T-thinking-clock] One second of "thinking" for this turn.
 +            if bridge.isActiveMessage, showsTypingIndicator || showsHiddenThinking || Self.isThinkingNow(message) {
-+                ThinkingClock.add(key: retryLogKey, seconds: 1)
++                ThinkingClock.add(key: message.id.uuidString, seconds: 1)
 +            }
 +            // [T-hidden-thinking-flash] The gate opened: swap the working
 +            // line for the deep-thinking stand-in (re-measures the footer).
@@ -691537,7 +691579,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..8d82ef5 100644
+index 37adac1..ed659b2 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -692500,7 +692542,7 @@ index 37adac1..8d82ef5 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,70 +1777,1496 @@ struct TypingIndicator: View {
+@@ -1335,56 +1777,878 @@ struct TypingIndicator: View {
      }
  }
  
@@ -692518,19 +692560,7 @@ index 37adac1..8d82ef5 100644
 +enum ThinkingIndicatorStyle: String, CaseIterable {
 +    case minis
 +    case claude
- 
--    var body: some View {
--        NavigationStack {
--            List {
--                thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
--                Section {
--                    ForEach(availableLevels, id: \.self) { level in
--                        thinkingRow(level: level, isSelected: currentLevel == level)
--                    }
--                }
--            }
--            .navigationTitle(AppLocalized("Thinking Intensity"))
--            .navigationBarTitleDisplayMode(.inline)
++
 +    static let key = "chat.thinkingIndicatorStyle"
 +
 +    static var current: ThinkingIndicatorStyle {
@@ -692592,60 +692622,34 @@ index 37adac1..8d82ef5 100644
 +        if let h = hiddenAt[id], Date().timeIntervalSince(h) > 1.5 {
 +            hiddenAt[id] = nil
 +            roundStarts[id] = Date()
-         }
++        }
 +        if let d = roundStarts[id] { return d }
 +        let now = Date()
 +        roundStarts[id] = now
 +        return now
-     }
- 
--    private func thinkingRow(level: ThinkingLevel, isSelected: Bool) -> some View {
--        Button {
--            onSelect(level)
--        } label: {
--            HStack {
--                Image("ThinkingIcon")
--                    .resizable()
--                    .frame(width: 16, height: 16)
--                    .opacity(level == .off ? 0.4 : 1.0)
--                Text(level.displayName)
--                    .foregroundStyle(.primary)
--                Spacer()
--                if isSelected {
--                    Image(systemName: "checkmark")
--                        .foregroundStyle(.blue)
--                        .fontWeight(.semibold)
--                }
--            }
++    }
++
 +    static func roundAppeared(_ id: UUID) {
 +        if let h = hiddenAt.removeValue(forKey: id), Date().timeIntervalSince(h) > 1.5 {
 +            roundStarts[id] = Date()
 +        } else if roundStarts[id] == nil {
 +            roundStarts[id] = Date()
-         }
-     }
++        }
++    }
 +
 +    static func roundHidden(_ id: UUID) {
 +        hiddenAt[id] = Date()
 +    }
- }
- 
--// MARK: - Tool Copy Button
-+/// [T-thinking-clock] Thinking time of one chat, added up over all its turns:
-+/// a second is added only while the chat is thinking (its working line or
-+/// thinking is on screen), never while idle. Saved, so reopening the app
-+/// carries on from the same total instead of starting over.
++}
++
++/// [T-thinking-clock] Thinking time of one turn (one reply), like Claude
++/// Code's counter: a second is added only while the reply is thinking (its
++/// working line or thinking is on screen), never while idle or after it ends.
++/// In memory only; each new turn starts from zero.
 +enum ThinkingClock {
-+    private static let storeKey = "chat.thinkingClock.totals"
 +    private static let lock = NSLock()
-+    private static var totals: [String: Double] = {
-+        (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: Double]) ?? [:]
-+    }()
- 
--private struct ToolCopyButton: View {
--    var accentColor: Color = .green
--    let content: () -> String
--    @State private var copied = false
++    private static var totals: [String: Double] = [:]
++
 +    static func total(_ key: String?) -> Int {
 +        guard let key else { return 0 }
 +        lock.lock(); defer { lock.unlock() }
@@ -692653,17 +692657,9 @@ index 37adac1..8d82ef5 100644
 +    }
 +
 +    static func add(key: String, seconds: Double) {
-+        lock.lock()
++        lock.lock(); defer { lock.unlock() }
 +        totals[key, default: 0] += seconds
-+        if totals.count > 600 {
-+            // Drop the smallest totals; old chats rarely matter.
-+            for k in totals.sorted(by: { $0.value < $1.value }).prefix(totals.count - 500).map(\.key) {
-+                totals[k] = nil
-+            }
-+        }
-+        let snapshot = totals
-+        lock.unlock()
-+        UserDefaults.standard.set(snapshot, forKey: storeKey)
++        if totals.count > 400 { totals.removeAll() }
 +    }
 +}
 +
@@ -692680,11 +692676,13 @@ index 37adac1..8d82ef5 100644
 +    @State private var order = Array(0..<SpinnerWaveShape.moveCount).shuffled()
  
      var body: some View {
--        Button {
--            UIPasteboard.general.string = content()
--            copied = true
--            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
--                copied = false
+-        NavigationStack {
+-            List {
+-                thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
+-                Section {
+-                    ForEach(availableLevels, id: \.self) { level in
+-                        thinkingRow(level: level, isSelected: currentLevel == level)
+-                    }
 +        // [T-claude-spinner-wave] Three dots that cycle through four moves —
 +        // an eased orbit that gathers and spreads, a hopping wave, a spinning
 +        // triangle that breathes, and a figure-eight juggle — each melting
@@ -692697,13 +692695,10 @@ index 37adac1..8d82ef5 100644
 +                phase = start
 +                withAnimation(.linear(duration: SpinnerWaveShape.loopSeconds).repeatForever(autoreverses: false)) {
 +                    phase = start + 1
-+                }
+                 }
              }
--        } label: {
--            Image(systemName: copied ? "checkmark" : "doc.on.doc")
--                .font(.system(size: 11))
--                .frame(width: 16, height: 16)
--                .foregroundStyle(copied ? accentColor : accentColor.opacity(0.4))
+-            .navigationTitle(AppLocalized("Thinking Intensity"))
+-            .navigationBarTitleDisplayMode(.inline)
 +            .accessibilityHidden(true)
 +    }
 +}
@@ -692761,9 +692756,24 @@ index 37adac1..8d82ef5 100644
 +            let t = twoPi * (u + third)
 +            return Dot(x: 0.72 * sin(t), y: 0.38 * sin(2 * t), s: 0.8 + 0.28 * cos(t))
          }
--        .animation(.easeInOut(duration: 0.15), value: copied)
-+    }
-+
+     }
+ 
+-    private func thinkingRow(level: ThinkingLevel, isSelected: Bool) -> some View {
+-        Button {
+-            onSelect(level)
+-        } label: {
+-            HStack {
+-                Image("ThinkingIcon")
+-                    .resizable()
+-                    .frame(width: 16, height: 16)
+-                    .opacity(level == .off ? 0.4 : 1.0)
+-                Text(level.displayName)
+-                    .foregroundStyle(.primary)
+-                Spacer()
+-                if isSelected {
+-                    Image(systemName: "checkmark")
+-                        .foregroundStyle(.blue)
+-                        .fontWeight(.semibold)
 +    func path(in rect: CGRect) -> Path {
 +        var path = Path()
 +        let side = min(rect.width, rect.height)
@@ -692823,19 +692833,25 @@ index 37adac1..8d82ef5 100644
 +                    withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
 +                        phase = 1
 +                    }
-+                }
+                 }
+-            }
 +        } else {
 +            content
-+        }
-+    }
-+}
-+
+         }
+     }
+ }
+ 
+-// MARK: - Tool Copy Button
 +extension View {
 +    func runningTextSweep(_ active: Bool) -> some View {
 +        modifier(RunningTextSweep(active: active))
 +    }
 +}
-+
+ 
+-private struct ToolCopyButton: View {
+-    var accentColor: Color = .green
+-    let content: () -> String
+-    @State private var copied = false
 +/// [T-claude-status-motion] Appear / disappear by sharpening out of a blur,
 +/// like the status words in the Claude app.
 +private struct BlurFadeModifier: ViewModifier {
@@ -693014,8 +693030,8 @@ index 37adac1..8d82ef5 100644
 +
 +    var body: some View {
 +        let elapsed = max(0, Int(now.timeIntervalSince(WorkingClock.roundStart(messageId))))
-+        // [T-thinking-clock] The number is the chat's total thinking time.
-+        let total = ThinkingClock.total(sessionId)
++        // [T-thinking-clock] The number is this turn's thinking time.
++        let total = ThinkingClock.total(messageId.uuidString)
 +        HStack(spacing: 10) {
 +            ClaudeSpinner(size: 16)
 +            HStack(spacing: 4) {
@@ -693112,7 +693128,7 @@ index 37adac1..8d82ef5 100644
 +    /// [T-thinking-almost-done] The block itself, to watch its text grow.
 +    var block: AssistantBlock? = nil
 +    /// [T-thinking-clock] When set (the footer's stand-in), the running
-+    /// number is this chat's total thinking time.
++    /// number is this turn's thinking time.
 +    var clockKey: String? = nil
 +    @State private var now = Date()
 +    /// Length of the reasoning text at the last tick, and when it last grew.
@@ -693438,23 +693454,23 @@ index 37adac1..8d82ef5 100644
 +    var accentColor: Color = .green
 +    let content: () -> String
 +    @State private var copied = false
-+
-+    var body: some View {
-+        Button {
-+            UIPasteboard.general.string = content()
-+            copied = true
-+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-+                copied = false
-+            }
-+        } label: {
+ 
+     var body: some View {
+         Button {
+@@ -1394,11 +2658,604 @@ private struct ToolCopyButton: View {
+                 copied = false
+             }
+         } label: {
+-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
 +            Image(systemName: CompatSymbol.resolve(copied ? "checkmark" : "doc.on.doc"))
-+                .font(.system(size: 11))
-+                .frame(width: 16, height: 16)
+                 .font(.system(size: 11))
+                 .frame(width: 16, height: 16)
+-                .foregroundStyle(copied ? accentColor : accentColor.opacity(0.4))
 +                .foregroundColor(copied ? accentColor : accentColor.opacity(0.4))
-+        }
-+        .animation(.easeInOut(duration: 0.15), value: copied)
-+    }
-+}
+         }
+         .animation(.easeInOut(duration: 0.15), value: copied)
+     }
+ }
 +
 +
 +// MARK: - Claude-style edit row [T-claude-edit-row]
@@ -694046,8 +694062,8 @@ index 37adac1..8d82ef5 100644
 +    /// can dissolve there after it is gone.
 +    func trackDissolveFrame(_ frame: Binding<CGRect>) -> some View {
 +        compatOnGeometryChange(for: CGRect.self) { $0.globalFrame } action: { frame.wrappedValue = $0 }
-     }
- }
++    }
++}
 diff --git a/src/ios/Views/Chat/ChatExportRenderer.swift b/src/ios/Views/Chat/ChatExportRenderer.swift
 index 3a1417e..37c9882 100644
 --- a/src/ios/Views/Chat/ChatExportRenderer.swift
@@ -729090,7 +729106,7 @@ index 4df987e..a9b8418 100644
      }
  
 diff --git a/src/ios/Views/Settings/ToolsSettingsView.swift b/src/ios/Views/Settings/ToolsSettingsView.swift
-index 0548e4d..74ac229 100644
+index 0548e4d..4e128e7 100644
 --- a/src/ios/Views/Settings/ToolsSettingsView.swift
 +++ b/src/ios/Views/Settings/ToolsSettingsView.swift
 @@ -1,4 +1,5 @@
@@ -729099,7 +729115,7 @@ index 0548e4d..74ac229 100644
  import UserNotifications
  
  // [T-tools-granular-switches] Two independent switches over the optional tools.
-@@ -121,34 +122,436 @@ enum AgentToolSwitch: String, CaseIterable {
+@@ -121,34 +122,419 @@ enum AgentToolSwitch: String, CaseIterable {
      }
  }
  
@@ -729179,7 +729195,6 @@ index 0548e4d..74ac229 100644
 +    @AppStorage("agent.jit.regionMB") private var jitRegionMB: Int = 64
 +    /// [T-device-shell] `agent.run.environment` — app / device / hybrid.
 +    @AppStorage(AgentRunEnvironment.key) private var runEnvironment: String = AgentRunEnvironment.app.rawValue
-+    @AppStorage(QueuedMessageDelivery.key) private var queuedMessageDelivery: String = QueuedMessageDelivery.app.rawValue
 +    @AppStorage(LongToolMode.key) private var longToolMode: String = LongToolMode.wait.rawValue
 +    @AppStorage(LongToolMode.thresholdKey) private var longToolThreshold: Double = LongToolMode.defaultThreshold
 +    @AppStorage(AutoCompactSetting.key) private var autoCompactPercent: Int = 0
@@ -729315,7 +729330,6 @@ index 0548e4d..74ac229 100644
 +
 +            toolLoadingSection
 +
-+            messageDeliverySection
 +
 +            longToolSection
 +            autoCompactSection
@@ -729417,21 +729431,6 @@ index 0548e4d..74ac229 100644
 +    /// [T-tool-loading-mode] Extracted from `body`: the ForEach + three-row
 +    /// picker is enough expression for the Swift type checker to matter inside
 +    /// an already-large Form.
-+    /// [T-queued-message-delivery] Messages sent while the agent works: cut in
-+    /// after the current tool call (App, default) or wait for the turn's end.
-+    private var messageDeliverySection: some View {
-+        Section {
-+            Picker(AppLocalized("Messages During a Reply"), selection: $queuedMessageDelivery) {
-+                Text(AppLocalized("App")).tag(QueuedMessageDelivery.app.rawValue)
-+                Text(AppLocalized("After the Turn")).tag(QueuedMessageDelivery.afterTurn.rawValue)
-+            }
-+        } footer: {
-+            Text(queuedMessageDelivery == QueuedMessageDelivery.afterTurn.rawValue
-+                 ? AppLocalized("A message you send while the reply is still running waits in the queue and is sent when this turn ends, like the Claude app.")
-+                 : AppLocalized("A message you send while the reply is still running is delivered after the current tool call, and the agent answers it right away."))
-+        }
-+    }
-+
 +    /// [T-background-long-tools] Long tool calls: the turn waits (App,
 +    /// default) or the call moves to the background and wakes the agent when
 +    /// it finishes (Claude).
@@ -729538,7 +729537,7 @@ index 0548e4d..74ac229 100644
      // MARK: - [T-user-ask] User interaction
  
      @ViewBuilder
-@@ -176,7 +579,7 @@ struct ToolsSettingsView: View {
+@@ -176,7 +562,7 @@ struct ToolsSettingsView: View {
                  Text(AppLocalized("Lets the assistant ask you to choose between options, or to confirm a risky action before doing it, on a card in the chat. Only in chats you are in — never for sub agents, Shortcuts or scheduled tasks. When off, the assistant decides for itself and does not take risky actions without your go-ahead."))
                  if userAskEnabled && userAskNotify && notificationsDenied {
                      Text(AppLocalized("Notifications are off for Minis in iOS Settings — questions will only show when you open the app."))
@@ -729547,7 +729546,7 @@ index 0548e4d..74ac229 100644
                  }
              }
          }
-@@ -191,13 +594,13 @@ struct ToolsSettingsView: View {
+@@ -191,13 +577,13 @@ struct ToolsSettingsView: View {
                   accent: Color = Color.accentColor, isOn: Binding<Bool>) -> some View {
          Toggle(isOn: isOn) {
              HStack(spacing: Self.toolIconSpacing) {
@@ -729564,7 +729563,7 @@ index 0548e4d..74ac229 100644
                  }
              }
          }
-@@ -213,3 +616,739 @@ extension AIChatViewModel {
+@@ -213,3 +599,739 @@ extension AIChatViewModel {
      static let toolsDisabledMessage =
          "This tool is turned off in the app's settings. Tell the user they can enable it there; do not retry."
  }

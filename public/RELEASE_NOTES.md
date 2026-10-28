@@ -20,7 +20,9 @@
 - 输入框上方的工具状态条长按可关闭；外观 → 工具状态条新增「显示工具状态条」开关 / Long-press the tool status bar to close it; new "Show Status Bar" switch in Appearance
 - 外观新增：加高输入框、工具调用时保持思考中显示、状态文字逐字浮现（保留原翻牌动画）、思考结束粒子消散效果 / New in Appearance: taller input box, keep the working indicator during tool calls, letter-by-letter status text (on top of the flip animation), and a particle dissolve when thinking ends
 - 灵魂 → 人格：可导入多个 .md / .txt 等文本人格文件，每个文件有开关，只注入打开的；人格提示词编辑框改为点按展开；注入内容用 <ops-notes> 包裹 / Soul → Personality: import several persona files (.md, .txt and other text), each with its own switch — only those switched on are used; the prompt editor opens on tap; injected text is wrapped in <ops-notes>
-- 「思考中」计时按聊天累计：只在思考中时每秒增加，不思考不增加，并保存下来，重开 App 继续累计 / The thinking timer is a per-chat total: it only counts while thinking and is saved, so it carries on after reopening the app
+- 「思考中」计时改为每轮对话单独计时，只在思考中时增加 / The thinking timer now counts per turn, only while the agent is thinking
+- 工作中发送的消息：AI 在当前工具调用后立刻看到；「停止 / 中断」这类指令立即执行，其他内容记入任务清单，先完成手上的任务再回复，不再丢下原任务；移除「本轮结束后发送」选项 / Messages sent while the agent works: seen after the current tool call; stop/cancel-type instructions take effect at once, anything else is added to the task list and answered after the current task is finished, without dropping it. The "After the Turn" option was removed
+- 系统提示加入更高效的工作规则：先理解再动手、拆解任务、完成后先验证再报告、如实说明失败 / New working rules in the system prompt: understand first, break the work down, verify before reporting, report failures honestly
 - 修复深度思考样式为「不显示」时，深度思考动画一闪而过 / Fixed the deep-thinking animation flashing briefly when the thinking style is "Not Shown"
 - 修复 iOS 15 / 16 上灵动岛小组件启动崩溃 / Fixed the Live Activity widget crashing at launch on iOS 15 / 16
 
