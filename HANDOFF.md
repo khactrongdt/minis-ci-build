@@ -42,6 +42,8 @@
 
 4. 工具详情页：点工具调用打开 `ClaudeToolDetailSheet`（ToolLiveSheet.swift 末尾，经 `ToolDetailRouter`），关闭按钮 + 工具名，描述/命令(路径/参数)/内容/修改/输出卡片；右上角按钮切到原 Minis Computer（ToolLiveSheet）。浏览器、子 Agent、提问卡直接开 Minis Computer。Minis Computer 的终端黑底与深灰卡片改为浅色圆角卡片（`ComputerCardSurface`），加「命令/输出」标签。
 
+5. Claude 风格折叠吞字：Claude 风格（live）下 `foldedRuns` 不再标记 note（`inputs(for:markNotes:)`），任何非空文字都结束当前折叠并保持可见。原 bug：一行汇报被当作 note 折进上一个折叠；模型「先说一句再调工具」时，工具一出现那句话就被折叠（用户看到"输出几个字后消失"）。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。

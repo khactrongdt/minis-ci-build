@@ -307087,7 +307087,7 @@ index 3359d80..45c1134 100644
              .background(color.opacity(0.12))
              .clipShape(Capsule())
 diff --git a/src/ios/Agent/MessageList/ToolFoldPlanner.swift b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
-index 88f3c9b..2587ed1 100644
+index 88f3c9b..e2820bb 100644
 --- a/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 +++ b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 @@ -48,7 +48,9 @@ enum ToolFoldPlanner {
@@ -307139,7 +307139,20 @@ index 88f3c9b..2587ed1 100644
              switch block {
              case .tool(.unfinished), .barrier:
                  closeAtSoftEnd()
-@@ -285,8 +305,9 @@ extension ToolFoldPlanner {
+@@ -237,8 +257,10 @@ enum ToolFoldPlanner {
+ extension ToolFoldPlanner {
+     /// [T-fold-tool-notes] The planner's view of one message's blocks, with
+     /// the one-line remarks between tool calls marked as notes.
+-    static func inputs(for blocks: [AssistantBlock]) -> [Input] {
+-        markingNotes(blocks.map(input(for:))) { isSingleLine(blocks[$0].content) }
++    static func inputs(for blocks: [AssistantBlock], markNotes: Bool = true) -> [Input] {
++        let raw = blocks.map(input(for:))
++        guard markNotes else { return raw }
++        return markingNotes(raw) { isSingleLine(blocks[$0].content) }
+     }
+ 
+     /// The planner's view of a live block.
+@@ -285,8 +307,14 @@ extension ToolFoldPlanner {
      /// [T-share-fold-tools] The runs `blocks` fold into (`plan` over
      /// `inputs(for:)`), with what drawing them needs. Shared by the message
      /// list and the share export so a shared image folds exactly like the chat.
@@ -307147,11 +307160,16 @@ index 88f3c9b..2587ed1 100644
 -        plan(inputs(for: blocks), enabled: true).map { group in
 +    static func foldedRuns(in blocks: [AssistantBlock],
 +                           live: Bool = ToolCallStyle.current == .claude) -> [FoldedRun] {
-+        plan(inputs(for: blocks), enabled: true, live: live).map { group in
++        // [T-claude-tool-style] No notes in the Claude style: any text the model
++        // writes between calls stays visible and starts a new summary line, as
++        // in the Claude app. Folded as a note, the one-line report after a
++        // call vanished into the previous run, and a sentence written just
++        // before a call disappeared the moment the call appeared.
++        plan(inputs(for: blocks, markNotes: !live), enabled: true, live: live).map { group in
              let members = blocks[group.range]
              let firstTool = members.first { $0.toolUseId != nil } ?? members[members.startIndex]
              let durations = members.compactMap(\.toolDuration)
-@@ -304,7 +325,8 @@ extension ToolFoldPlanner {
+@@ -304,7 +332,8 @@ extension ToolFoldPlanner {
      @MainActor
      static func foldHorizon(for message: ChatMessage, runningMessageId: UUID?,
                              separators: [UUID: Set<UUID>]) -> Int {
@@ -307161,7 +307179,7 @@ index 88f3c9b..2587ed1 100644
          return foldHorizon(blockIds: message.blocks.map(\.id), separators: separators[message.id] ?? [])
      }
  
-@@ -312,6 +334,23 @@ extension ToolFoldPlanner {
+@@ -312,6 +341,23 @@ extension ToolFoldPlanner {
      static let settingsKey = "chat.foldConsecutiveTools"
  
      static var isEnabled: Bool {
