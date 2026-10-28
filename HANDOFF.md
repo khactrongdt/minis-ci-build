@@ -175,6 +175,7 @@
 13. 思考中计时（最终版，用户第三次澄清）：`ThinkingClock`（AssistantBlockView.swift，内存，key=助手消息 id），页脚每秒 tick 在「思考中」行/隐藏思考替身/思考块进行中时 +1；每轮（每条回复）从 0 开始，不持久化。
 14. 隐藏思考闪现：`HiddenThinkingGate`（页脚文件），思考样式「不显示」时思考块持续 1.5 秒后才换成紫色替身，之前保持「思考中」行（ChatMessage.shouldShowTypingIndicator 同步），页脚 tick 在门打开时发 resnapshot。
 15. 工作中发送的消息（用户选 B）：删除「本轮结束后发送」（`QueuedMessageDelivery.current` 恒为 .app，设置项移除）。注入方式不变（工具调用后插入新一轮），`RawMessage.queuedInterruptReminderText` 改为 Claude Code 式：控制类指令立即执行，其余记入 todo、做完当前任务再回复，不丢原任务。系统提示新增「Messages that arrive while you work」「Doing tasks」两条。用户问过是否整套换成 Claude Code 提示词：没换（Minis 提示词含大量 iSH/设备/浏览器工具说明）。
+17. 运行中任务逐条显示：`RunningTasksInlineList`（AgentCallbackCellView.swift 末尾），页脚 Claude 思考样式下有任务时（回复进行中也显示）列出每个任务（标题/时长/停止，最多 5 条，其余「还有 N 个…」），此时思考中行不再附带「· N 个正在运行的任务」。sheet 里副标题只写时长（子代理加「子代理 ·」）。
 16. 重载修复：工具结果行里带可见文字（并入的后台任务结果）时，Persistence 先把结果应用到当前助手消息再断链，否则这些调用重载后显示为已取消。
 - 重新生成 patch：工作副本最新提交 "build52 work"，`git diff --binary 6eda552 HEAD`。
 

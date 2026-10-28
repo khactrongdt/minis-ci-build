@@ -307027,7 +307027,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..2388d23 100644
+index b24b606..2e272bc 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -24,6 +24,13 @@ struct BridgedAssistantFooterV3: View {
@@ -307044,7 +307044,7 @@ index b24b606..2388d23 100644
      @ObservedObject private var retryLog = RetryLogStore.shared
      @State private var showRetryLog = false
      /// [T-in-chat-search] Highlights for the error line; "Search in Chat".
-@@ -33,10 +40,40 @@ struct BridgedAssistantFooterV3: View {
+@@ -33,10 +40,41 @@ struct BridgedAssistantFooterV3: View {
  
      /// [T-ios-typing-indicator-scope] Single source of truth on `ChatMessage`
      /// — see `shouldShowTypingIndicator` for the per-round semantics.
@@ -307068,7 +307068,8 @@ index b24b606..2388d23 100644
 +    /// [T-background-tasks-line] Background tools / sub agents still running
 +    /// after the turn ended, Claude style: a blue line at the bottom.
 +    private var showsBackgroundTasks: Bool {
-+        isLastAssistant && !showsTypingIndicator && backgroundTasks > 0
++        // [T-running-tasks-inline] Listed while the turn runs too, like Claude.
++        isLastAssistant && backgroundTasks > 0
 +            && ThinkingIndicatorStyle.current == .claude
 +    }
 +
@@ -307085,7 +307086,7 @@ index b24b606..2388d23 100644
      /// True when any of the footer's conditional sections will actually
      /// render. When false the footer should collapse to zero height so it
      /// doesn't insert a phantom 4pt gap between the last assistant block
-@@ -47,6 +84,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -47,6 +85,7 @@ struct BridgedAssistantFooterV3: View {
          let showResume = bridge.canResume && message.error == nil
          let showUsageRow = bridge.showUsage
          return showTyping || showError || showResume || showUsageRow
@@ -307093,7 +307094,7 @@ index b24b606..2388d23 100644
      }
  
      var body: some View {
-@@ -62,8 +100,56 @@ struct BridgedAssistantFooterV3: View {
+@@ -62,10 +101,49 @@ struct BridgedAssistantFooterV3: View {
                      if retryLog.isRetrying(key: retryLogKey) {
                          RetryMarkerButton { showRetryLog = true }
                      }
@@ -307101,7 +307102,8 @@ index b24b606..2388d23 100644
 +                    if ThinkingIndicatorStyle.current == .claude {
 +                        // [T-claude-thinking-indicator]
 +                        ClaudeWorkingIndicator(messageId: message.id,
-+                                               runningTasks: runningDelegations,
++                                               // The tasks are listed below it now.
++                                               runningTasks: showsBackgroundTasks ? 0 : runningDelegations,
 +                                               sessionId: retryLogKey,
 +                                               dissolveOnExit: { [message] in
 +                                                   // Leaving because the reply text started.
@@ -307111,9 +307113,9 @@ index b24b606..2388d23 100644
 +                    } else {
 +                        TypingIndicator()
 +                    }
-+                }
-+            }
-+
+                 }
+             }
+ 
 +            // [T-thinking-plain] Stand-in for a hidden, streaming thinking block.
 +            if showsHiddenThinking && !showsTypingIndicator, let thinking = message.blocks.last {
 +                // Same status line as a visible block's header: time and
@@ -307136,22 +307138,14 @@ index b24b606..2388d23 100644
 +
 +            // [T-background-tasks-line]
 +            if showsBackgroundTasks {
-+                // [T-running-tasks-sheet] Tap to see and stop them.
-+                HStack(spacing: 8) {
-+                    ClaudeSpinner(size: 13, color: .blue)
-+                    Text(AppLocalized("\(backgroundTasks) running tasks"))
-+                        .font(.system(size: 13, weight: .medium))
-+                        .foregroundColor(.blue)
-+                    Image(systemName: CompatSymbol.resolve("chevron.right"))
-+                        .font(.system(size: 11, weight: .semibold))
-+                        .foregroundColor(.blue)
-                 }
-+                .contentShape(Rectangle())
-+                .onTapGesture { RunningTasks.presentSheet(sessionId: retryLogKey) }
-             }
- 
++                // [T-running-tasks-inline] Each task on its own line.
++                RunningTasksInlineList(sessionId: retryLogKey)
++            }
++
              // Inline error
-@@ -98,7 +184,7 @@ struct BridgedAssistantFooterV3: View {
+             if let error = message.error {
+                 inlineError(error)
+@@ -98,7 +176,7 @@ struct BridgedAssistantFooterV3: View {
                      if bridge.showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
                              .font(.system(size: 10, design: .monospaced))
@@ -307160,7 +307154,7 @@ index b24b606..2388d23 100644
                              .opacity(bridge.usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -112,10 +198,30 @@ struct BridgedAssistantFooterV3: View {
+@@ -112,10 +190,30 @@ struct BridgedAssistantFooterV3: View {
          .environment(\.chatSearchDimmed, message.isCompactedHistory)
          .opacity(message.isCompactedHistory ? 0.5 : 1.0)
          .accessibilityIdentifier("assistantFooter")
@@ -307192,7 +307186,7 @@ index b24b606..2388d23 100644
              Color.clear.frame(width: 0, height: 0)
                  // [T-retry-log-sheet] The retry details, on the same zero-size view.
                  .sheet(isPresented: $showRetryLog) {
-@@ -128,7 +234,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -128,7 +226,7 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307201,7 +307195,7 @@ index b24b606..2388d23 100644
                      }
                      Button {
                          let text = message.blocks
-@@ -136,13 +242,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -136,13 +234,13 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307217,7 +307211,7 @@ index b24b606..2388d23 100644
                          }
                          // Greyed out while streaming so it can't clash with the
                          // live streaming TTS of the same reply.
-@@ -152,7 +258,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -152,7 +250,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onShareMessages()
                          } label: {
@@ -307226,7 +307220,7 @@ index b24b606..2388d23 100644
                          }
                      }
                      // [T-in-chat-search]
-@@ -160,7 +266,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -160,7 +258,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              open(nil)
                          } label: {
@@ -307235,7 +307229,7 @@ index b24b606..2388d23 100644
                          }
                      }
                      if let onForceSync = bridge.onForceSync {
-@@ -168,25 +274,21 @@ struct BridgedAssistantFooterV3: View {
+@@ -168,25 +266,21 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onForceSync()
                          } label: {
@@ -307267,7 +307261,7 @@ index b24b606..2388d23 100644
      }
  
      // MARK: - Footer sub-views
-@@ -195,32 +297,32 @@ struct BridgedAssistantFooterV3: View {
+@@ -195,32 +289,32 @@ struct BridgedAssistantFooterV3: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307307,7 +307301,7 @@ index b24b606..2388d23 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15)).clipShape(Capsule())
                  }
-@@ -233,17 +335,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -233,17 +327,17 @@ struct BridgedAssistantFooterV3: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307329,7 +307323,7 @@ index b24b606..2388d23 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(Color.orange).clipShape(Capsule())
                  }
-@@ -269,10 +371,10 @@ struct BridgedAssistantFooterV3: View {
+@@ -269,10 +363,10 @@ struct BridgedAssistantFooterV3: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -307342,7 +307336,7 @@ index b24b606..2388d23 100644
          .padding(.horizontal, 8).padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6)).clipShape(Capsule())
          .transition(.opacity.combined(with: .scale(scale: 0.8)))
-@@ -291,3 +393,96 @@ struct BridgedAssistantFooterV3: View {
+@@ -291,3 +385,96 @@ struct BridgedAssistantFooterV3: View {
          c >= 1000 ? (c >= 10000 ? "\(c/1000)k" : String(format: "%.1fk", Double(c)/1000)) : "\(c)"
      }
  }
@@ -311400,7 +311394,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..66c0bbd 100644
+index 5a418c6..264954c 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -317520,7 +317514,7 @@ index 5a418c6..66c0bbd 100644
            }
          }
        }
-@@ -4520,278135 +5181,294050 @@
+@@ -4520,278135 +5181,294067 @@
          }
        }
      },
@@ -670108,6 +670102,23 @@ index 5a418c6..66c0bbd 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "编辑人格提示词"
++          }
++        }
++      }
++    },
++    "%d more…" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%d more…"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "还有 %d 个…"
            }
          }
        }
@@ -691247,7 +691258,7 @@ index 4824262..9c55bf8 100644
      }
  }
 diff --git a/src/ios/Views/Chat/AgentCallbackCellView.swift b/src/ios/Views/Chat/AgentCallbackCellView.swift
-index 59eb063..1816a9d 100644
+index 59eb063..75704f5 100644
 --- a/src/ios/Views/Chat/AgentCallbackCellView.swift
 +++ b/src/ios/Views/Chat/AgentCallbackCellView.swift
 @@ -30,6 +30,9 @@ struct AgentCallbackDetailTarget: Identifiable {
@@ -691372,7 +691383,7 @@ index 59eb063..1816a9d 100644
              }
          }
          // [T-agent-callback-card-width] Horizontal inset deliberately NOT applied
-@@ -337,3 +365,167 @@ struct AgentCallbackCellView: View {
+@@ -337,3 +365,244 @@ struct AgentCallbackCellView: View {
          .accessibilityIdentifier("agentCallback")
      }
  }
@@ -691504,9 +691515,10 @@ index 59eb063..1816a9d 100644
 +                            Text(verbatim: item.title.isEmpty ? AppLocalized("Background task") : item.title)
 +                                .font(.system(size: 15))
 +                                .lineLimit(2)
-+                            Text(verbatim: (item.kind == .shell ? AppLocalized("Background task")
-+                                            : item.kind == .tool ? AppLocalized("Running command") : AppLocalized("Sub agent"))
-+                                    + " · " + ToolGroupRowView.durationText(max(0, now.timeIntervalSince(item.startedAt))))
++                            // [T-running-tasks-inline] Each task by its own name;
++                            // only a sub agent says what it is.
++                            Text(verbatim: (item.kind == .agent ? AppLocalized("Sub agent") + " · " : "")
++                                    + ToolGroupRowView.durationText(max(0, now.timeIntervalSince(item.startedAt))))
 +                                .font(.system(size: 12))
 +                                .foregroundColor(ChatColors.secondaryText)
 +                        }
@@ -691538,6 +691550,82 @@ index 59eb063..1816a9d 100644
 +
 +    private func reload() {
 +        items = RunningTasks.items(sessionId: sessionId, includeForeground: true)
++    }
++}
++
++/// [T-running-tasks-inline] Claude style: every running task on its own line
++/// under the reply — its own title, how long it has run, and a stop button —
++/// instead of one "N running tasks" line that only named them in a sheet.
++struct RunningTasksInlineList: View {
++    let sessionId: String?
++    /// Lines shown before "N more"; the header opens the full sheet.
++    static let maxRows = 5
++    @State private var items: [RunningTasks.Item] = []
++    @State private var now = Date()
++    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
++
++    var body: some View {
++        VStack(alignment: .leading, spacing: 6) {
++            HStack(spacing: 8) {
++                ClaudeSpinner(size: 13, color: .blue)
++                Text(AppLocalized("\(items.count) running tasks"))
++                    .font(.system(size: 13, weight: .medium))
++                    .foregroundColor(.blue)
++                Image(systemName: CompatSymbol.resolve("chevron.right"))
++                    .font(.system(size: 11, weight: .semibold))
++                    .foregroundColor(.blue)
++            }
++            .contentShape(Rectangle())
++            .onTapGesture { RunningTasks.presentSheet(sessionId: sessionId) }
++
++            ForEach(items.prefix(Self.maxRows)) { item in
++                HStack(spacing: 6) {
++                    Text(verbatim: "⎿")
++                        .foregroundColor(ChatColors.tertiaryText)
++                    Image(systemName: CompatSymbol.resolve(item.kind == .agent ? "person.2" : "terminal"))
++                        .font(.system(size: 12))
++                        .foregroundColor(ChatColors.secondaryText)
++                    Text(verbatim: item.title.isEmpty ? AppLocalized("Background task") : item.title)
++                        .foregroundColor(ChatColors.primaryText)
++                        .lineLimit(1)
++                        .runningTextSweep(true)
++                    Text(verbatim: "· " + ToolGroupRowView.durationText(max(0, now.timeIntervalSince(item.startedAt))))
++                        .foregroundColor(ChatColors.tertiaryText)
++                        .lineLimit(1)
++                        .fixedSize()
++                    Spacer(minLength: 4)
++                    Button {
++                        item.stop()
++                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reload() }
++                    } label: {
++                        Image(systemName: CompatSymbol.resolve("stop.circle"))
++                            .font(.system(size: 16))
++                            .foregroundColor(.red)
++                    }
++                    .buttonStyle(PlainButtonStyle())
++                    .accessibilityLabel(Text(AppLocalized("Stop")))
++                }
++                .font(.system(size: 13))
++                .padding(.leading, 4)
++            }
++            if items.count > Self.maxRows {
++                Text(String(format: AppLocalized("%d more…"), items.count - Self.maxRows))
++                    .font(.system(size: 12))
++                    .foregroundColor(.blue)
++                    .padding(.leading, 22)
++                    .onTapGesture { RunningTasks.presentSheet(sessionId: sessionId) }
++            }
++        }
++        .onAppear { reload() }
++        .onReceive(tick) { date in
++            now = date
++            reload()
++        }
++    }
++
++    private func reload() {
++        let fresh = RunningTasks.items(sessionId: sessionId)
++        if fresh.map(\.id) != items.map(\.id) { items = fresh }
 +    }
 +}
 diff --git a/src/ios/Views/Chat/AlwaysOnOverlay.swift b/src/ios/Views/Chat/AlwaysOnOverlay.swift
