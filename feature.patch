@@ -300313,7 +300313,7 @@ index 4f6a4cf..1baa11d 100644
      }
  
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
-index e34f703..aae6415 100644
+index e34f703..314ab12 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+ConcurrentTools.swift
 @@ -422,6 +422,69 @@ extension AIChatViewModel {
@@ -300758,7 +300758,7 @@ index e34f703..aae6415 100644
 +    private static var entries: [String: Entry] = [:]
 +
 +    static func insert(_ id: String, title: String = "", sessionId: String? = nil,
-+                       task: Task<ToolExecOutcome, Never>? = nil) {
++                       task: Task<AIChatViewModel.ToolExecOutcome, Never>? = nil) {
 +        lock.lock()
 +        entries[id] = Entry(id: id, title: title, sessionId: sessionId, startedAt: Date(),
 +                            cancel: { task?.cancel() })
@@ -691490,7 +691490,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..f92c59b 100644
+index 37adac1..99aa8ec 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -693915,7 +693915,7 @@ index 37adac1..f92c59b 100644
 +                count += 1
 +                if count > 900 { break }
 +                let p = CALayer()
-+                p.frame = CGRect(x: x, y: y, width: 1.8, height: 1.8)
++                p.frame = CGRect(x: CGFloat(x), y: CGFloat(y), width: 1.8, height: 1.8)
 +                p.cornerRadius = 0.9
 +                p.backgroundColor = color.cgColor
 +                container.addSublayer(p)
@@ -705309,10 +705309,10 @@ index 0000000..b61d873
 +}
 diff --git a/src/ios/Views/ContentView/SharedSessionServer.swift b/src/ios/Views/ContentView/SharedSessionServer.swift
 new file mode 100644
-index 0000000..fc2bad8
+index 0000000..dda851a
 --- /dev/null
 +++ b/src/ios/Views/ContentView/SharedSessionServer.swift
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,423 @@
 +//
 +//  SharedSessionServer.swift
 +//  Minis - shared sessions over the local network  [T-shared-session-web]
@@ -705334,6 +705334,7 @@ index 0000000..fc2bad8
 +
 +import Foundation
 +import Network
++import SwiftUI
 +import UIKit
 +
 +final class SharedSessionServer: ObservableObject {
