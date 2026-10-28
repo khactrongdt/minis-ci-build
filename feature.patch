@@ -689471,7 +689471,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..116ad13 100644
+index 37adac1..da00fa6 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -690071,7 +690071,7 @@ index 37adac1..116ad13 100644
              .lineLimit(1)
              .padding(.horizontal, 4)
              .frame(height: Self.rowHeight)
-@@ -754,12 +1017,77 @@ struct ToolGroupRowView: View {
+@@ -754,12 +1017,81 @@ struct ToolGroupRowView: View {
      }
  }
  
@@ -690099,13 +690099,16 @@ index 37adac1..116ad13 100644
 +        Image(systemName: CompatSymbol.resolve(ToolCallIcon.symbol(block)))
 +            .font(.system(size: 15, weight: .regular))
 +            .frame(width: 22)
-+        Text(verbatim: ToolCallIcon.verb(block))
-+            .font(.system(size: 15))
-+            .foregroundColor(isFailed ? .red : ChatColors.secondaryText)
-+            .fixedSize()
-+        Text(verbatim: ToolCallIcon.detail(block))
-+            .font(.system(size: 15))
-+            .truncationMode(.tail)
++        HStack(spacing: 10) {
++            Text(verbatim: ToolCallIcon.verb(block))
++                .font(.system(size: 15))
++                .foregroundColor(isFailed ? .red : ChatColors.secondaryText)
++                .fixedSize()
++            Text(verbatim: ToolCallIcon.detail(block))
++                .font(.system(size: 15))
++                .truncationMode(.tail)
++        }
++        .runningTextSweep(isRunning)
 +        if isRunning {
 +            ProgressView().compatControlSize(.mini)
 +        }
@@ -690131,6 +690134,7 @@ index 37adac1..116ad13 100644
 +                Text(AppLocalized("Running: \((block.toolSummary?.isEmpty == false ? block.toolSummary : nil) ?? block.toolDescription)"))
 +                    .font(.system(size: 13))
 +                    .truncationMode(.tail)
++                    .runningTextSweep(true)
 +            }
 +        }
 +    }
@@ -690149,7 +690153,7 @@ index 37adac1..116ad13 100644
      /// Posted when a long-press selection menu's "Add to Chat Input" action
      /// fires. userInfo["text"] is the selected text to append. The active
      /// chat's AIChatView listens and forwards to `vm.appendToInputText`.
-@@ -946,6 +1274,14 @@ struct ThinkingBlockView: View {
+@@ -946,6 +1278,14 @@ struct ThinkingBlockView: View {
          )
      }
  
@@ -690164,7 +690168,7 @@ index 37adac1..116ad13 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -957,21 +1293,76 @@ struct ThinkingBlockView: View {
+@@ -957,21 +1297,76 @@ struct ThinkingBlockView: View {
          // as "tap an old thinking block, see the streaming block's content."
      }
  
@@ -690252,7 +690256,7 @@ index 37adac1..116ad13 100644
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,15 +1379,20 @@ struct ThinkingBlockView: View {
+@@ -988,15 +1383,20 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -690278,7 +690282,7 @@ index 37adac1..116ad13 100644
              .contentShape(Rectangle())
              .onTapGesture {
                  // Mark before flipping so any concurrent stream-end collapse
-@@ -1009,13 +1405,19 @@ struct ThinkingBlockView: View {
+@@ -1009,13 +1409,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
                      block.flushThinkingBuffer()
@@ -690300,7 +690304,7 @@ index 37adac1..116ad13 100644
                  // [T-thinking-stream-window] While STREAMING, shrink the tail
                  // window 8000 → 2000: every flush re-lays-out the whole Text
                  // on the main thread, and an 8K plain-text relayout per flush
-@@ -1048,7 +1450,7 @@ struct ThinkingBlockView: View {
+@@ -1048,7 +1454,7 @@ struct ThinkingBlockView: View {
                              if isTruncated {
                                  Text("Showing last \(displayContent.count / 1000)K of \(total / 1000)K characters", comment: "Thinking window truncation hint")
                                      .font(.system(size: 11))
@@ -690309,7 +690313,7 @@ index 37adac1..116ad13 100644
                                      .padding(.horizontal, 12)
                                      .padding(.bottom, 4)
                              }
-@@ -1059,13 +1461,13 @@ struct ThinkingBlockView: View {
+@@ -1059,13 +1465,13 @@ struct ThinkingBlockView: View {
                              // streaming finished.
                              let thinkingText = Text(displayContent)
                                  .font(.system(size: 13))
@@ -690325,7 +690329,7 @@ index 37adac1..116ad13 100644
                                  }
                              }
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1151,7 +1553,7 @@ struct ThinkingBlockView: View {
+@@ -1151,7 +1557,7 @@ struct ThinkingBlockView: View {
          // tied to the expanded state itself (collapse instantly recovers), so
          // the monitor must also capture expanded-static interactions (list
          // scrolling, new messages arriving) to compare against collapsed.
@@ -690334,7 +690338,7 @@ index 37adac1..116ad13 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1164,13 +1566,8 @@ struct ThinkingBlockView: View {
+@@ -1164,13 +1570,8 @@ struct ThinkingBlockView: View {
          .onDisappear {
              ThinkingHitchMonitor.shared.stop(owner: block.id)
          }
@@ -690350,7 +690354,7 @@ index 37adac1..116ad13 100644
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1613,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1617,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -690362,7 +690366,7 @@ index 37adac1..116ad13 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1700,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1704,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -690371,7 +690375,7 @@ index 37adac1..116ad13 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1712,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1716,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -690391,7 +690395,7 @@ index 37adac1..116ad13 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1737,416 @@ struct TypingIndicator: View {
+@@ -1335,6 +1741,461 @@ struct TypingIndicator: View {
      }
  }
  
@@ -690546,6 +690550,51 @@ index 37adac1..116ad13 100644
 +            path.addEllipse(in: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
 +        }
 +        return path
++    }
++}
++
++/// [T-claude-running-sweep] While a call runs, a translucent band sweeps
++/// left to right through its text, over and over — Claude's "in progress"
++/// look for a running tool line.
++private struct RunningTextSweep: ViewModifier {
++    let active: Bool
++    @State private var phase: CGFloat = 0
++
++    @ViewBuilder
++    func body(content: Content) -> some View {
++        if active {
++            content
++                .mask(
++                    GeometryReader { g in
++                        let w = max(g.size.width, 1)
++                        LinearGradient(
++                            gradient: Gradient(stops: [
++                                .init(color: .black, location: 0),
++                                .init(color: .black, location: 0.42),
++                                .init(color: .black.opacity(0.2), location: 0.5),
++                                .init(color: .black, location: 0.58),
++                                .init(color: .black, location: 1)
++                            ]),
++                            startPoint: .leading, endPoint: .trailing)
++                        .frame(width: w * 3)
++                        .offset(x: -2 * w + phase * 2 * w)
++                    }
++                )
++                .onAppear {
++                    phase = 0
++                    withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
++                        phase = 1
++                    }
++                }
++        } else {
++            content
++        }
++    }
++}
++
++extension View {
++    func runningTextSweep(_ active: Bool) -> some View {
++        modifier(RunningTextSweep(active: active))
 +    }
 +}
 +
@@ -690808,7 +690857,7 @@ index 37adac1..116ad13 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +2155,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +2204,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -690817,7 +690866,7 @@ index 37adac1..116ad13 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +2164,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +2213,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -690826,7 +690875,7 @@ index 37adac1..116ad13 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +2179,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +2228,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -690842,7 +690891,7 @@ index 37adac1..116ad13 100644
                  }
              }
          }
-@@ -1381,6 +2192,192 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +2241,192 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -691035,7 +691084,7 @@ index 37adac1..116ad13 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +2391,325 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2440,327 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -691122,6 +691171,7 @@ index 37adac1..116ad13 100644
 +                    .font(.system(size: 15))
 +                    .lineLimit(1)
 +                    .truncationMode(.middle)
++                    .runningTextSweep(isRunning)
 +                if isRunning {
 +                    ProgressView().compatControlSize(.mini)
 +                } else if isFailed {
@@ -691348,6 +691398,7 @@ index 37adac1..116ad13 100644
 +                Text(verbatim: AppLocalized("Loaded skill") + " " + name)
 +                    .font(.system(size: 15))
 +                    .lineLimit(1)
++                    .runningTextSweep(isRunning)
 +                if isRunning { ProgressView().compatControlSize(.mini) }
 +                Image(systemName: CompatSymbol.resolve("chevron.right"))
 +                    .font(.system(size: 12, weight: .semibold))
@@ -692843,7 +692894,7 @@ index 1cc3395..66dba01 100644
      }
  
 diff --git a/src/ios/Views/Chat/HelperBlockView.swift b/src/ios/Views/Chat/HelperBlockView.swift
-index 2d0cf89..cd49902 100644
+index 2d0cf89..687ddd4 100644
 --- a/src/ios/Views/Chat/HelperBlockView.swift
 +++ b/src/ios/Views/Chat/HelperBlockView.swift
 @@ -472,13 +472,13 @@ struct HelperBlockView: View {
@@ -693167,7 +693218,7 @@ index 2d0cf89..cd49902 100644
              let t = ctx.date.timeIntervalSinceReferenceDate
              let angle = t.truncatingRemainder(dividingBy: 1.0) * 360
              Circle()
-@@ -1313,6 +1313,138 @@ struct ReattachingSpinner: View {
+@@ -1313,6 +1313,140 @@ struct ReattachingSpinner: View {
                  .rotationEffect(.degrees(angle))
                  .frame(width: size, height: size)
          }
@@ -693238,6 +693289,7 @@ index 2d0cf89..cd49902 100644
 +                    Text(verbatim: status.text)
 +                        .foregroundColor(status.color)
 +                        .lineLimit(1)
++                        .runningTextSweep(info.isRunning)
 +                }
 +                .font(.system(size: 13))
 +            }
@@ -693292,6 +693344,7 @@ index 2d0cf89..cd49902 100644
 +                Text(verbatim: summary)
 +                    .font(.system(size: 15))
 +                    .lineLimit(1)
++                    .runningTextSweep(isRunning)
 +                if isRunning { ProgressView().compatControlSize(.mini) }
 +                Image(systemName: CompatSymbol.resolve("chevron.right"))
 +                    .font(.system(size: 12, weight: .semibold))
@@ -709567,7 +709620,7 @@ index 7b3f360..2ed6f19 100644
          }
      }
 diff --git a/src/ios/Views/Providers/ModelGroupDetailView.swift b/src/ios/Views/Providers/ModelGroupDetailView.swift
-index a373bba..51d0c44 100644
+index a373bba..5a5a833 100644
 --- a/src/ios/Views/Providers/ModelGroupDetailView.swift
 +++ b/src/ios/Views/Providers/ModelGroupDetailView.swift
 @@ -4,7 +4,7 @@ import SwiftUI
@@ -709948,23 +710001,21 @@ index a373bba..51d0c44 100644
              }
              .buttonStyle(.plain)
          }
-@@ -546,11 +550,11 @@ struct ModelGroupDetailView: View {
+@@ -546,11 +550,8 @@ struct ModelGroupDetailView: View {
      // MARK: - Settings Icon
  
      private func settingsIcon(_ systemName: String, color: Color) -> some View {
 -        Image(systemName: systemName)
-+        Image(systemName: CompatSymbol.resolve(systemName))
-             .font(.system(size: 9))
+-            .font(.system(size: 9))
 -            .foregroundStyle(.white)
 -            .frame(width: 21, height: 21)
 -            .background(color, in: Circle())
-+            .foregroundColor(.white)
-+            .frame(width: 25, height: 25)
-+            .compatBackground(color, in: Circle())
++        Image(systemName: CompatSymbol.resolve(systemName))
++            .settingsIconChrome(color, font: .system(size: 9), width: 25, height: 25)
      }
  
      // MARK: - Actions
-@@ -642,13 +646,13 @@ private struct ContextLimitSlider: View {
+@@ -642,13 +643,13 @@ private struct ContextLimitSlider: View {
      var body: some View {
          VStack(alignment: .leading, spacing: 6) {
              HStack {
@@ -709981,7 +710032,7 @@ index a373bba..51d0c44 100644
              }
              Slider(
                  value: Binding(
-@@ -663,11 +667,11 @@ private struct ContextLimitSlider: View {
+@@ -663,11 +664,11 @@ private struct ContextLimitSlider: View {
              HStack {
                  Text(steps.first?.label ?? "32K")
                      .font(.caption2)
@@ -715848,7 +715899,7 @@ index fbc7a83..9bc4aa8 100644
      }
  }
 diff --git a/src/ios/Views/Settings/AboutView.swift b/src/ios/Views/Settings/AboutView.swift
-index ee00ecc..0dacd67 100644
+index ee00ecc..63d5a8f 100644
 --- a/src/ios/Views/Settings/AboutView.swift
 +++ b/src/ios/Views/Settings/AboutView.swift
 @@ -68,80 +68,180 @@ struct AboutView: View {
@@ -716046,7 +716097,7 @@ index ee00ecc..0dacd67 100644
                          }
                      } icon: {
 -                        Image(systemName: "link.circle.fill")
-+                        Image(systemName: CompatSymbol.resolve("link.circle.fill"))
++                        SettingsRowIcon(symbol: "link.circle.fill", classic: true)
                      }
                  }
                  Link(destination: URL(string: "https://github.com/OpenMinis/OpenMinis/issues")!) {
@@ -717183,7 +717234,7 @@ index 63fa286..c1ea87d 100644
                  BackupHUD(text: text, isError: isError)
                      .padding(.top, 8)
 diff --git a/src/ios/Views/Settings/BackupHistoryDetailView.swift b/src/ios/Views/Settings/BackupHistoryDetailView.swift
-index c1408cd..5752134 100644
+index c1408cd..d6a1583 100644
 --- a/src/ios/Views/Settings/BackupHistoryDetailView.swift
 +++ b/src/ios/Views/Settings/BackupHistoryDetailView.swift
 @@ -10,7 +10,7 @@ struct BackupHistoryDetailView: View {
@@ -717469,19 +717520,19 @@ index c1408cd..5752134 100644
          // Matches the bare ProgressView it replaces for anyone relying on
          // the row's accessibility description.
          .accessibilityLabel(BackupHistoryRow.statusText(.running))
-@@ -461,18 +461,18 @@ struct BackupHistoryRow: View {
+@@ -461,18 +461,15 @@ struct BackupHistoryRow: View {
              if record.status == .running {
                  BackupRunningIndicator()
              } else {
 -                Image(systemName: Self.statusIcon(record.status))
-+                Image(systemName: CompatSymbol.resolve(Self.statusIcon(record.status)))
-                     .font(.system(size: 13, weight: .semibold))
+-                    .font(.system(size: 13, weight: .semibold))
 -                    .foregroundStyle(.white)
-+                    .foregroundColor(.white)
-                     .frame(width: 28, height: 28)
+-                    .frame(width: 28, height: 28)
 -                    .background(Self.statusColour(record.status),
-+                    .compatBackground(Self.statusColour(record.status),
-                                 in: Circle())
+-                                in: Circle())
++                Image(systemName: CompatSymbol.resolve(Self.statusIcon(record.status)))
++                    .settingsIconChrome(Self.statusColour(record.status),
++                                        font: .system(size: 13, weight: .semibold), width: 28, height: 28, keepsTint: true)
              }
              VStack(alignment: .leading, spacing: 2) {
 -                Text(record.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -721102,7 +721153,7 @@ index 5cfbede..3d15737 100644
          }
          .onAppear {
 diff --git a/src/ios/Views/Settings/MountDetailView.swift b/src/ios/Views/Settings/MountDetailView.swift
-index cb32892..ae184b5 100644
+index cb32892..b8e1efd 100644
 --- a/src/ios/Views/Settings/MountDetailView.swift
 +++ b/src/ios/Views/Settings/MountDetailView.swift
 @@ -62,7 +62,7 @@ struct MountDetailView: View {
@@ -721174,18 +721225,17 @@ index cb32892..ae184b5 100644
          }
      }
  
-@@ -178,29 +182,29 @@ struct MountDetailView: View {
+@@ -178,29 +182,26 @@ struct MountDetailView: View {
      private var headerSection: some View {
          Section {
              HStack(alignment: .top, spacing: 12) {
 -                Image(systemName: context.iconName)
-+                Image(systemName: CompatSymbol.resolve(context.iconName))
-                     .font(.system(size: 13))
+-                    .font(.system(size: 13))
 -                    .foregroundStyle(.white)
-+                    .foregroundColor(.white)
-                     .frame(width: 32, height: 32)
+-                    .frame(width: 32, height: 32)
 -                    .background(context.iconColor, in: RoundedRectangle(cornerRadius: 8))
-+                    .compatBackground(context.iconColor, in: RoundedRectangle(cornerRadius: 8))
++                Image(systemName: CompatSymbol.resolve(context.iconName))
++                    .settingsIconChrome(context.iconColor, font: .system(size: 13), width: 32, height: 32, cornerRadius: 8)
                  VStack(alignment: .leading, spacing: 4) {
                      Text(context.initialName)
                          .font(.headline)
@@ -721211,7 +721261,7 @@ index cb32892..ae184b5 100644
                      }
                  }
                  Spacer()
-@@ -211,18 +215,18 @@ struct MountDetailView: View {
+@@ -211,18 +212,18 @@ struct MountDetailView: View {
  
      private var nameSection: some View {
          Section {
@@ -721236,7 +721286,7 @@ index cb32892..ae184b5 100644
          }
      }
  
-@@ -230,18 +234,18 @@ struct MountDetailView: View {
+@@ -230,18 +231,18 @@ struct MountDetailView: View {
          Section {
              Toggle(isOn: $allowWrite) {
                  VStack(alignment: .leading, spacing: 2) {
@@ -721259,7 +721309,7 @@ index cb32892..ae184b5 100644
          }
      }
  
-@@ -249,21 +253,21 @@ struct MountDetailView: View {
+@@ -249,21 +250,21 @@ struct MountDetailView: View {
          Section {
              Toggle(isOn: $visibleInFiles) {
                  VStack(alignment: .leading, spacing: 2) {
@@ -721286,7 +721336,7 @@ index cb32892..ae184b5 100644
          }
      }
  
-@@ -273,13 +277,12 @@ struct MountDetailView: View {
+@@ -273,13 +274,12 @@ struct MountDetailView: View {
                  showingBrowser = true
              } label: {
                  Label {
@@ -721305,7 +721355,7 @@ index cb32892..ae184b5 100644
                  }
              }
          }
-@@ -287,17 +290,16 @@ struct MountDetailView: View {
+@@ -287,17 +287,16 @@ struct MountDetailView: View {
  
      private var unmountSection: some View {
          Section {
@@ -721329,7 +721379,7 @@ index cb32892..ae184b5 100644
                  }
              }
          }
-@@ -329,14 +331,14 @@ struct MountDetailView: View {
+@@ -329,14 +328,14 @@ struct MountDetailView: View {
              }
          }
          onDismiss()
@@ -721994,7 +722044,7 @@ index 3c0c8e0..9fcb242 100644
          MountedFoldersManager.shared.remove(id: id)
          refresh()
 diff --git a/src/ios/Views/Settings/OffloadPermissionSettingsView.swift b/src/ios/Views/Settings/OffloadPermissionSettingsView.swift
-index 5015809..61dc990 100644
+index 5015809..ab8fb9f 100644
 --- a/src/ios/Views/Settings/OffloadPermissionSettingsView.swift
 +++ b/src/ios/Views/Settings/OffloadPermissionSettingsView.swift
 @@ -1,31 +1,44 @@
@@ -722025,7 +722075,7 @@ index 5015809..61dc990 100644
                      EnhancedBackgroundSettingsView()
                  } label: {
 -                    Label("Background", systemImage: "location.circle.fill")
-+                    Label(LKey("Background"), systemImage: CompatSymbol.resolve("location.circle.fill"))
++                    Label { Text(LKey("Background")) } icon: { SettingsRowIcon(symbol: "location.circle.fill", classic: true) }
                  }
              }
  
@@ -722355,7 +722405,7 @@ index 5015809..61dc990 100644
 +    }
 +}
 diff --git a/src/ios/Views/Settings/RcloneAddServerView.swift b/src/ios/Views/Settings/RcloneAddServerView.swift
-index c71e7c6..8b2f6ad 100644
+index c71e7c6..38f21d1 100644
 --- a/src/ios/Views/Settings/RcloneAddServerView.swift
 +++ b/src/ios/Views/Settings/RcloneAddServerView.swift
 @@ -28,7 +28,7 @@ struct RcloneAddServerView: View {
@@ -722463,19 +722513,19 @@ index c71e7c6..8b2f6ad 100644
              }
          }
      }
-@@ -183,27 +186,27 @@ struct RcloneAddServerView: View {
+@@ -183,27 +186,24 @@ struct RcloneAddServerView: View {
                      if displayName.isEmpty { displayName = defaultName(for: b) }
                  } label: {
                      HStack(spacing: 12) {
 -                        Image(systemName: b.icon)
-+                        Image(systemName: CompatSymbol.resolve(b.icon))
-                             .font(.system(size: 13, weight: .semibold))
+-                            .font(.system(size: 13, weight: .semibold))
 -                            .foregroundStyle(.white)
-+                            .foregroundColor(.white)
-                             .frame(width: 28, height: 28)
+-                            .frame(width: 28, height: 28)
 -                            .background(backend?.type == b.type ? Color.blue : Color.gray,
-+                            .compatBackground(backend?.type == b.type ? Color.blue : Color.gray,
-                                         in: Circle())
+-                                        in: Circle())
++                        Image(systemName: CompatSymbol.resolve(b.icon))
++                            .settingsIconChrome(backend?.type == b.type ? Color.blue : Color.gray,
++                                                font: .system(size: 13, weight: .semibold), width: 28, height: 28, keepsTint: true)
                          VStack(alignment: .leading, spacing: 2) {
 -                            Text(b.title).foregroundStyle(.primary)
 +                            Text(b.title).foregroundColor(.primary)
@@ -722498,7 +722548,7 @@ index c71e7c6..8b2f6ad 100644
          }
      }
  
-@@ -213,13 +216,13 @@ struct RcloneAddServerView: View {
+@@ -213,13 +213,13 @@ struct RcloneAddServerView: View {
      private var detailsSection: some View {
          if let b = backend {
              Section {
@@ -722516,7 +722566,7 @@ index c71e7c6..8b2f6ad 100644
              }
  
              Section {
-@@ -235,11 +238,11 @@ struct RcloneAddServerView: View {
+@@ -235,11 +235,11 @@ struct RcloneAddServerView: View {
                          HStack(spacing: 6) {
                              Text(f.label)
                                  .font(.footnote.weight(.medium))
@@ -722531,7 +722581,7 @@ index c71e7c6..8b2f6ad 100644
                              }
                          }
                          if f.isSecret {
-@@ -250,24 +253,24 @@ struct RcloneAddServerView: View {
+@@ -250,24 +250,24 @@ struct RcloneAddServerView: View {
                              TextField(f.placeholder.isEmpty ? f.label : f.placeholder,
                                        text: binding(for: f.key))
                                  .autocorrectionDisabled()
@@ -722560,7 +722610,7 @@ index c71e7c6..8b2f6ad 100644
              }
          }
      }
-@@ -289,14 +292,14 @@ struct RcloneAddServerView: View {
+@@ -289,14 +289,14 @@ struct RcloneAddServerView: View {
                  Label {
                      // [T-connect-and-save] "Connect" alone did not say what
                      // happens next, and what happened next differed by caller.
@@ -722581,7 +722631,7 @@ index c71e7c6..8b2f6ad 100644
                      } else {
                          BackupActionIcon(systemName: "bolt.horizontal.fill", tint: .blue)
                      }
-@@ -305,9 +308,9 @@ struct RcloneAddServerView: View {
+@@ -305,9 +305,9 @@ struct RcloneAddServerView: View {
              .disabled(isConnecting || !requiredFieldsFilled)
  
              if !requiredFieldsFilled && !isConnecting {
@@ -722593,7 +722643,7 @@ index c71e7c6..8b2f6ad 100644
              }
  
              // Shown only after the server's certificate was actually
-@@ -318,16 +321,16 @@ struct RcloneAddServerView: View {
+@@ -318,16 +318,16 @@ struct RcloneAddServerView: View {
              if certificateRejected {
                  Toggle(isOn: $allowInsecureTLS) {
                      VStack(alignment: .leading, spacing: 2) {
@@ -722615,7 +722665,7 @@ index c71e7c6..8b2f6ad 100644
                  }
              }
          }
-@@ -343,13 +346,13 @@ struct RcloneAddServerView: View {
+@@ -343,13 +343,13 @@ struct RcloneAddServerView: View {
                      let parent = (currentDir as NSString).deletingLastPathComponent
                      Task { await list(dir: parent == "." ? "" : parent) }
                  } label: {
@@ -722632,7 +722682,7 @@ index c71e7c6..8b2f6ad 100644
              } else {
                  // Folders only. This step picks a DESTINATION, and the files
                  // already in a backups directory — often hundreds of them —
-@@ -360,11 +363,11 @@ struct RcloneAddServerView: View {
+@@ -360,11 +360,11 @@ struct RcloneAddServerView: View {
                          Task { await list(dir: e.path) }
                      } label: {
                          HStack {
@@ -722647,7 +722697,7 @@ index c71e7c6..8b2f6ad 100644
                          }
                      }
                  }
-@@ -387,11 +390,11 @@ struct RcloneAddServerView: View {
+@@ -387,11 +387,11 @@ struct RcloneAddServerView: View {
                      ScrollView(.horizontal, showsIndicators: false) {
                          Text(displayPath)
                              .font(.footnote.weight(.medium))
@@ -722661,7 +722711,7 @@ index c71e7c6..8b2f6ad 100644
                      }
                  }
                  .buttonStyle(.plain)
-@@ -400,7 +403,7 @@ struct RcloneAddServerView: View {
+@@ -400,7 +400,7 @@ struct RcloneAddServerView: View {
                      newFolderName = ""
                      showNewFolder = true
                  } label: {
@@ -722670,7 +722720,7 @@ index c71e7c6..8b2f6ad 100644
                          .labelStyle(.iconOnly)
                          .font(.body)
                  }
-@@ -409,7 +412,7 @@ struct RcloneAddServerView: View {
+@@ -409,7 +409,7 @@ struct RcloneAddServerView: View {
              }
              .textCase(nil)
          } footer: {
@@ -722679,7 +722729,7 @@ index c71e7c6..8b2f6ad 100644
          }
      }
  
-@@ -482,7 +485,7 @@ struct RcloneAddServerView: View {
+@@ -482,7 +482,7 @@ struct RcloneAddServerView: View {
              // folder browser.
              guard picksFolder else {
                  onAdded()
@@ -722688,7 +722738,7 @@ index c71e7c6..8b2f6ad 100644
                  return
              }
  
-@@ -578,7 +581,7 @@ struct RcloneAddServerView: View {
+@@ -578,7 +578,7 @@ struct RcloneAddServerView: View {
          }
          logger.info("[Rclone] destination saved: \(r.name):/\(currentDir)")
          onAdded()
@@ -722697,7 +722747,7 @@ index c71e7c6..8b2f6ad 100644
      }
  
      /// Leaving mid-flow must not strand a half-configured remote in the list.
-@@ -586,7 +589,7 @@ struct RcloneAddServerView: View {
+@@ -586,7 +586,7 @@ struct RcloneAddServerView: View {
          if let r = connectedRemote, r.path.isEmpty {
              RcloneRemoteStore.remove(name: r.name)
          }
@@ -722707,7 +722757,7 @@ index c71e7c6..8b2f6ad 100644
  
      /// Whether this failure was a TLS trust problem rather than a wrong
 diff --git a/src/ios/Views/Settings/SettingsSheet.swift b/src/ios/Views/Settings/SettingsSheet.swift
-index 247e7f9..841d9e0 100644
+index 247e7f9..5fae6a2 100644
 --- a/src/ios/Views/Settings/SettingsSheet.swift
 +++ b/src/ios/Views/Settings/SettingsSheet.swift
 @@ -23,6 +23,8 @@ private enum SettingsDestination: Hashable {
@@ -723591,7 +723641,7 @@ index 247e7f9..841d9e0 100644
          case .memory:
              navPath.append(SettingsDestination.memory)
          case .storage:
-@@ -638,6 +692,71 @@ struct SettingsSheet: View {
+@@ -638,6 +692,117 @@ struct SettingsSheet: View {
      }
  }
  
@@ -723661,6 +723711,52 @@ index 247e7f9..841d9e0 100644
 +                .frame(width: 25, height: 25)
 +                .compatBackground(color, in: Circle())
 +        }
++    }
++}
++
++/// [T-settings-plain-icons] The colored-disc icon tile used across the
++/// settings sub-pages, honouring Appearance → Settings Icons: Plain draws the
++/// glyph alone in the text color. The status-colored tiles (backup history,
++/// server type) keep their color as the glyph tint, since there it carries
++/// meaning.
++struct SettingsIconChrome: ViewModifier {
++    let color: Color
++    var font: Font? = nil
++    let width: CGFloat
++    let height: CGFloat
++    /// nil = circle.
++    var cornerRadius: CGFloat? = nil
++    var keepsTint: Bool = false
++    @AppStorage(SettingsIconStyle.key) private var style: String = SettingsIconStyle.colored.rawValue
++
++    @ViewBuilder
++    func body(content: Content) -> some View {
++        if style == SettingsIconStyle.plain.rawValue {
++            content
++                .font(.system(size: max(15, min(width, height) * 0.62), weight: .regular))
++                .foregroundColor(keepsTint ? color : .primary)
++                .frame(width: width, height: height)
++        } else if let cornerRadius {
++            content
++                .font(font)
++                .foregroundColor(.white)
++                .frame(width: width, height: height)
++                .compatBackground(color, in: RoundedRectangle(cornerRadius: cornerRadius))
++        } else {
++            content
++                .font(font)
++                .foregroundColor(.white)
++                .frame(width: width, height: height)
++                .compatBackground(color, in: Circle())
++        }
++    }
++}
++
++extension View {
++    func settingsIconChrome(_ color: Color, font: Font? = nil, width: CGFloat, height: CGFloat,
++                            cornerRadius: CGFloat? = nil, keepsTint: Bool = false) -> some View {
++        modifier(SettingsIconChrome(color: color, font: font, width: width, height: height,
++                                    cornerRadius: cornerRadius, keepsTint: keepsTint))
 +    }
 +}
 diff --git a/src/ios/Views/Settings/SharedFoldersSettingsView.swift b/src/ios/Views/Settings/SharedFoldersSettingsView.swift
@@ -725745,7 +725841,7 @@ index 0548e4d..74ac229 100644
 +    }
 +}
 diff --git a/src/ios/Views/Skills/SkillsManagementView.swift b/src/ios/Views/Skills/SkillsManagementView.swift
-index b5b3a4c..952b486 100644
+index b5b3a4c..2730996 100644
 --- a/src/ios/Views/Skills/SkillsManagementView.swift
 +++ b/src/ios/Views/Skills/SkillsManagementView.swift
 @@ -62,13 +62,13 @@ struct SkillsManagementView: View {
@@ -726019,23 +726115,21 @@ index b5b3a4c..952b486 100644
              } catch {
                  errorMessage = error.localizedDescription
              }
-@@ -441,11 +444,11 @@ private struct SettingsActionIcon: View {
+@@ -441,11 +444,8 @@ private struct SettingsActionIcon: View {
      let color: Color
  
      var body: some View {
 -        Image(systemName: systemImage)
-+        Image(systemName: CompatSymbol.resolve(systemImage))
-             .font(.system(size: 9))
+-            .font(.system(size: 9))
 -            .foregroundStyle(.white)
 -            .frame(width: 21, height: 21)
 -            .background(color, in: Circle())
-+            .foregroundColor(.white)
-+            .frame(width: 25, height: 25)
-+            .compatBackground(color, in: Circle())
++        Image(systemName: CompatSymbol.resolve(systemImage))
++            .settingsIconChrome(color, font: .system(size: 9), width: 25, height: 25)
      }
  }
  
-@@ -465,7 +468,7 @@ private struct SkillDetailView: View {
+@@ -465,7 +465,7 @@ private struct SkillDetailView: View {
      @State private var showForceSyncDone = false
      @State private var showSourceURLCopied = false
      @State private var showDeleteConfirm = false
@@ -726044,7 +726138,7 @@ index b5b3a4c..952b486 100644
      /// Mirrors `SyncV2Bootstrap.isEnabled` so the per-skill Force iCloud
      /// Sync button shows / hides reactively when the user flips the
      /// iCloud Sync toggle in Settings. Same gating predicate used by
-@@ -530,52 +533,52 @@ private struct SkillDetailView: View {
+@@ -530,52 +530,52 @@ private struct SkillDetailView: View {
                          Text(AppLocalized("Name"))
                          Spacer()
                          if isEditingName {
@@ -726111,7 +726205,7 @@ index b5b3a4c..952b486 100644
                          }
                      }
                      // [T-skill-copy-source-url] Long-press the Source row; the
-@@ -587,10 +590,10 @@ private struct SkillDetailView: View {
+@@ -587,10 +587,10 @@ private struct SkillDetailView: View {
                              withAnimation { showSourceURLCopied = false }
                          }
                      })
@@ -726124,7 +726218,7 @@ index b5b3a4c..952b486 100644
                      }
                  }
  
-@@ -599,13 +602,13 @@ private struct SkillDetailView: View {
+@@ -599,13 +599,13 @@ private struct SkillDetailView: View {
                      if case .url = skill.importSource {
                          Button { updateFromURL() } label: {
                              HStack {
@@ -726140,7 +726234,7 @@ index b5b3a4c..952b486 100644
                                          .font(.caption)
                                  }
                              }
-@@ -615,9 +618,9 @@ private struct SkillDetailView: View {
+@@ -615,9 +615,9 @@ private struct SkillDetailView: View {
  
                      Button { showFilePicker = true } label: {
                          Label {
@@ -726152,7 +726246,7 @@ index b5b3a4c..952b486 100644
                          }
                      }
  
-@@ -628,13 +631,13 @@ private struct SkillDetailView: View {
+@@ -628,13 +628,13 @@ private struct SkillDetailView: View {
                      } label: {
                          HStack {
                              Label {
@@ -726169,7 +726263,7 @@ index b5b3a4c..952b486 100644
                              }
                          }
                      }
-@@ -654,11 +657,11 @@ private struct SkillDetailView: View {
+@@ -654,11 +654,11 @@ private struct SkillDetailView: View {
                                  Label {
                                      Text(AppLocalized("Force iCloud Sync"))
                                  } icon: {
@@ -726183,7 +726277,7 @@ index b5b3a4c..952b486 100644
                                  }
                              }
                          }
-@@ -667,16 +670,16 @@ private struct SkillDetailView: View {
+@@ -667,16 +667,16 @@ private struct SkillDetailView: View {
  
                  // ── Body preview ──────────────────────────────────────
                  if !bodyPreview.isEmpty {
@@ -726203,7 +726297,7 @@ index b5b3a4c..952b486 100644
                      ForEach(skillFiles, id: \.self) { relativePath in
                          NavigationLink {
                              SkillFileDetailView(skillId: skillId, relativePath: relativePath)
-@@ -685,8 +688,8 @@ private struct SkillDetailView: View {
+@@ -685,8 +685,8 @@ private struct SkillDetailView: View {
                                  Text(relativePath)
                                      .font(.system(.subheadline, design: .monospaced))
                              } icon: {
@@ -726214,7 +726308,7 @@ index b5b3a4c..952b486 100644
                              }
                          }
                      }
-@@ -694,32 +697,33 @@ private struct SkillDetailView: View {
+@@ -694,32 +694,33 @@ private struct SkillDetailView: View {
  
                  if let updateError {
                      Section {
@@ -726254,7 +726348,7 @@ index b5b3a4c..952b486 100644
                  }
                  .disabled(skill == nil)
              }
-@@ -748,14 +752,17 @@ private struct SkillDetailView: View {
+@@ -748,14 +749,17 @@ private struct SkillDetailView: View {
                  }
              }
          }
@@ -726278,7 +726372,7 @@ index b5b3a4c..952b486 100644
          }
      }
  
-@@ -926,21 +933,21 @@ private struct SkillFileDetailView: View {
+@@ -926,21 +930,21 @@ private struct SkillFileDetailView: View {
              .font(.system(.caption, design: .monospaced))
              .padding(.horizontal, 8)
              .onChange(of: content) { _ in hasChanges = true }
@@ -726306,7 +726400,7 @@ index b5b3a4c..952b486 100644
                          Button(AppLocalized("Save")) { save() }
                      }
                  }
-@@ -966,11 +973,11 @@ private struct SkillFileDetailView: View {
+@@ -966,11 +970,11 @@ private struct SkillFileDetailView: View {
  import WebKit
  
  struct MinisSkillsBrowserView: View {
@@ -726320,7 +726414,7 @@ index b5b3a4c..952b486 100644
              ZStack {
                  SkillBrowserWebView(coordinator: coordinator)
                      .ignoresSafeArea(edges: .bottom)
-@@ -986,26 +993,29 @@ struct MinisSkillsBrowserView: View {
+@@ -986,26 +990,29 @@ struct MinisSkillsBrowserView: View {
                      .animation(.spring(response: 0.3), value: coordinator.hudState)
                  }
              }
@@ -726359,7 +726453,7 @@ index b5b3a4c..952b486 100644
              }
          }
      }
-@@ -1016,26 +1026,26 @@ struct MinisSkillsBrowserView: View {
+@@ -1016,26 +1023,26 @@ struct MinisSkillsBrowserView: View {
              switch coordinator.hudState {
              case .importing:
                  ProgressView()
@@ -726397,7 +726491,7 @@ index b5b3a4c..952b486 100644
                      .lineLimit(2)
              case .hidden:
                  EmptyView()
-@@ -1044,7 +1054,7 @@ struct MinisSkillsBrowserView: View {
+@@ -1044,7 +1051,7 @@ struct MinisSkillsBrowserView: View {
          .font(.subheadline.weight(.medium))
          .padding(.horizontal, 16)
          .padding(.vertical, 10)

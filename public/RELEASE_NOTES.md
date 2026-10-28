@@ -12,7 +12,8 @@
 - 修复：要求创建「后台任务」时 AI 会改为创建子代理；现在命令直接在后台运行，完成后自动唤醒 AI / Fixed: asking for a background task created a sub agent; the command now runs in the background and wakes the agent when it finishes
 - 思考中文字改细；思考暂停输出时显示「· 即将完成思考…」 / Lighter thinking text, with "· Almost done thinking…" when the reasoning pauses before the answer
 - 思考与处理中状态：数字翻滚、文字以模糊渐变出现和消失 / Thinking and working status: rolling numbers, with text blurring in and out
-- 外观新增「设置图标」：可改为不带彩色圆底的简洁线条图标 / New "Settings Icons" option in Appearance: plain line icons without the colored circles
+- 外观新增「设置图标」：设置页及各子页面可改为不带彩色圆底的简洁线条图标 / New "Settings Icons" option in Appearance: plain line icons without the colored circles, on the settings page and its sub-pages
+- 运行中的工具调用文字有一道半透明光带循环扫过 / A translucent band sweeps through the text of running tool calls
 
 ## 上一版 / Previous build (50)
 

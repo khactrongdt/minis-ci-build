@@ -105,7 +105,9 @@
 3. 思考状态：`ClaudeThinkingHeader` 改 regular 字重；传入 block，思考 ≥3s 且 1.5s 内文本没增长时显示「· 即将完成思考…」（启发式：流在推理和正文切换前的停顿）。隐藏思考时页脚复用同一 header。
 4. 状态动效：`AnyTransition.blurFade`（模糊+透明+微缩），数字 `.compat14ContentTransition(.numericText())`；ClaudeWorkingIndicator / ClaudeThinkingHeader 的 tick 和动词切换包在 withAnimation 里（单元格禁用了隐式动画），header 用 `shownStreaming` 让「思考中」模糊过渡到「已思考 N 秒」。
 5. 设置图标样式（外观 → 设置图标：彩色/简洁，key `settings.iconStyle`）：SettingsSheet 里 19 个图标链和 3 个 Label 换成 `SettingsRowIcon`；简洁 = 去掉 circle/fill 组件的线条图标、primary 色、无底。
-- 重新生成 patch：最新提交 wip22，`git diff --binary HEAD~23 HEAD`。
+6. 子页面彩色圆底图标：`.settingsIconChrome(color, font:, width:, height:, cornerRadius:, keepsTint:)`（SettingsSheet.swift 末尾），用于技能详情、模型分组详情、挂载详情、rclone 服务器类型、备份历史状态（后两者 keepsTint）；About / 后台权限的 circle.fill Label 改用 SettingsRowIcon(classic:)。
+7. 运行中文字光带：`.runningTextSweep(active)`（mask 渐变带 1.6s 循环），用于单调用行、「正在运行：」、编辑行、技能行、子代理控制行和子代理状态行。
+- 重新生成 patch：最新提交 wip23，`git diff --binary HEAD~24 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
