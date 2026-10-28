@@ -688794,7 +688794,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..83c9360 100644
+index 37adac1..f6f6ab1 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -689525,13 +689525,13 @@ index 37adac1..83c9360 100644
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
 -                            .foregroundStyle(.blue.opacity(0.6))
 +                            .foregroundColor(ThinkingPlainStyle.accent.opacity(0.6))
-+                    }
+                     }
+-                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
 +                    if ThinkingExpandStyle.current == .inline {
 +                        ThinkingExpandButton(block: block)
 +                    } else {
 +                        ThinkingSheetButton(text: { fullThinkingText })
-                     }
--                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
++                    }
 +                    Image(systemName: CompatSymbol.resolve(isExpanded.wrappedValue ? "chevron.up" : "chevron.down"))
                          .font(.system(size: 11, weight: .medium))
 -                        .foregroundStyle(.blue.opacity(0.5))
@@ -689658,7 +689658,7 @@ index 37adac1..83c9360 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1690,219 @@ struct TypingIndicator: View {
+@@ -1335,6 +1690,260 @@ struct TypingIndicator: View {
      }
  }
  
@@ -689711,17 +689711,17 @@ index 37adac1..83c9360 100644
 +    @State private var phase: CGFloat = 0
 +
 +    var body: some View {
-+        // [T-claude-spinner-wave] Three dots that orbit (speeding up and
-+        // easing off through each turn), gather in and spread out, swell in
-+        // turn and bob as a group. Everything is a whole-number multiple of
-+        // one phase, so the loop is seamless; the phase drives one animatable
-+        // Shape, so it runs at display rate on iOS 14 too (no TimelineView).
++        // [T-claude-spinner-wave] Three dots that cycle through four moves —
++        // an eased orbit that gathers and spreads, a hopping wave, a spinning
++        // triangle that breathes, and a figure-eight juggle — each melting
++        // into the next. One phase drives one animatable Shape, so it runs at
++        // display rate on iOS 14 too (no TimelineView).
 +        SpinnerWaveShape(phase: phase)
 +            .fill(color)
 +            .frame(width: size * 1.15, height: size * 1.15)
 +            .onAppear {
 +                phase = 0
-+                withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false)) {
++                withAnimation(.linear(duration: SpinnerWaveShape.loopSeconds).repeatForever(autoreverses: false)) {
 +                    phase = 1
 +                }
 +            }
@@ -689729,35 +689729,76 @@ index 37adac1..83c9360 100644
 +    }
 +}
 +
-+/// The three orbiting dots of `ClaudeSpinner` at loop position `phase` (0…1).
++/// The three dots of `ClaudeSpinner` at loop position `phase` (0…1).
 +private struct SpinnerWaveShape: Shape {
 +    var phase: CGFloat
++
++    static let moveSeconds: Double = 1.6
++    static let moveCount = 4
++    static var loopSeconds: Double { moveSeconds * Double(moveCount) }
++    /// Last share of each move spent blending into the next one.
++    static let blendShare: CGFloat = 0.25
 +
 +    var animatableData: CGFloat {
 +        get { phase }
 +        set { phase = newValue }
 +    }
 +
++    /// One dot: position in a unit box (−1…1, y down) and a size factor.
++    private struct Dot { var x: CGFloat; var y: CGFloat; var s: CGFloat }
++
++    private static let twoPi = 2 * CGFloat.pi
++
++    private static func smooth(_ x: CGFloat) -> CGFloat {
++        let t = min(1, max(0, x))
++        return t * t * (3 - 2 * t)
++    }
++
++    /// Move `k` at local time `u` (one move = 1). Defined for any u, so the
++    /// blend can read the next move at u − 1.
++    private static func pose(_ k: Int, _ u: CGFloat, _ i: Int) -> Dot {
++        let third = CGFloat(i) / 3
++        switch k {
++        case 0:
++            // Orbit, fast through the middle of the turn; gathers and spreads.
++            let angle = twoPi * (u - 0.08 * sin(twoPi * u)) + twoPi * third - .pi / 2
++            let r = 0.32 + 0.4 * (0.5 + 0.5 * cos(2 * twoPi * u))
++            let pulse = 0.5 + 0.5 * sin(3 * twoPi * u - twoPi * third)
++            return Dot(x: cos(angle) * r, y: sin(angle) * r, s: 0.75 + 0.35 * pulse)
++        case 1:
++            // A row hopping in a wave, two hops each.
++            let hop = smooth(max(0, sin(2 * twoPi * u - CGFloat(i) * 0.9)))
++            return Dot(x: (CGFloat(i) - 1) * 0.62, y: 0.25 - 0.6 * hop, s: 0.82 + 0.3 * hop)
++        case 2:
++            // A triangle spinning back the other way, breathing in and out.
++            let angle = -twoPi * u / 3 + twoPi * third - .pi / 2
++            let r = 0.45 + 0.25 * sin(2 * twoPi * u)
++            let s = 0.8 + 0.3 * (0.5 - 0.5 * sin(2 * twoPi * u))
++            return Dot(x: cos(angle) * r, y: sin(angle) * r, s: s)
++        default:
++            // Juggled along a figure eight; the "nearer" dot is larger.
++            let t = twoPi * (u + third)
++            return Dot(x: 0.72 * sin(t), y: 0.38 * sin(2 * t), s: 0.8 + 0.28 * cos(t))
++        }
++    }
++
 +    func path(in rect: CGRect) -> Path {
 +        var path = Path()
-+        let twoPi = 2 * CGFloat.pi
 +        let side = min(rect.width, rect.height)
-+        let dot = side * 0.26
-+        // Orbit with an ease: fast through the middle of each turn, slow at its ends.
-+        let angle = twoPi * phase - 0.55 * sin(twoPi * phase)
-+        // Gather and spread twice per loop.
-+        let spread = 0.5 + 0.5 * cos(2 * twoPi * phase)
-+        let radius = (side - dot) / 2 * 0.82 * (0.42 + 0.58 * spread)
-+        // The group rises and settles twice per loop.
-+        let bob = side * 0.07 * sin(2 * twoPi * phase + .pi / 2)
-+        let center = CGPoint(x: rect.midX, y: rect.midY - bob)
++        let reach = side * 0.36
++        let base = side * 0.24
++        let t = phase * CGFloat(Self.moveCount)
++        let k = min(Self.moveCount - 1, max(0, Int(t)))
++        let u = t - CGFloat(k)
++        let next = (k + 1) % Self.moveCount
++        let w = Self.smooth((u - (1 - Self.blendShare)) / Self.blendShare)
 +        for i in 0..<3 {
-+            let offset = twoPi * CGFloat(i) / 3
-+            let a = angle + offset - .pi / 2
-+            // Each dot swells in turn, three beats per loop.
-+            let pulse = 0.5 + 0.5 * sin(3 * twoPi * phase - offset)
-+            let d = dot * (0.7 + 0.42 * pulse)
-+            let c = CGPoint(x: center.x + cos(a) * radius, y: center.y + sin(a) * radius)
++            let a = Self.pose(k, u, i)
++            let b = Self.pose(next, u - 1, i)
++            let x = a.x + (b.x - a.x) * w
++            let y = a.y + (b.y - a.y) * w
++            let d = base * (a.s + (b.s - a.s) * w)
++            let c = CGPoint(x: rect.midX + x * reach, y: rect.midY + y * reach)
 +            path.addEllipse(in: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
 +        }
 +        return path
@@ -689878,7 +689919,7 @@ index 37adac1..83c9360 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +1911,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +1952,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -689887,7 +689928,7 @@ index 37adac1..83c9360 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +1920,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +1961,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -689896,7 +689937,7 @@ index 37adac1..83c9360 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +1935,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +1976,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -689912,7 +689953,7 @@ index 37adac1..83c9360 100644
                  }
              }
          }
-@@ -1381,6 +1948,151 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +1989,181 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -690021,11 +690062,10 @@ index 37adac1..83c9360 100644
 +    /// Evaluated when the sheet opens / the copy button is tapped, so a block
 +    /// that is still streaming shows its latest text rather than a snapshot.
 +    let text: () -> String
-+    @State private var showFull = false
 +
 +    var body: some View {
 +        Button {
-+            showFull = true
++            Self.present(text: text)
 +        } label: {
 +            Image(systemName: CompatSymbol.resolve("arrow.up.left.and.arrow.down.right"))
 +                .font(.system(size: 10, weight: .semibold))
@@ -690035,26 +690075,57 @@ index 37adac1..83c9360 100644
 +        }
 +        .buttonStyle(.plain)
 +        .accessibilityLabel(LKey("View full thinking"))
-+        .sheet(isPresented: $showFull) {
-+            CompatNavigationStack {
-+                ScrollView {
-+                    Text(text())
-+                        .font(.system(size: 13))
-+                        .compatTextSelection(.enabled)
-+                        .frame(maxWidth: .infinity, alignment: .leading)
-+                        .padding(16)
++    }
++
++    /// Presented from UIKit, not a SwiftUI `.sheet` on this button: the button
++    /// lives in a list cell whose hosting tree (and `@State`) is recycled and
++    /// whose transactions disable animations, so the `.sheet` often never
++    /// appeared — the tap did nothing.
++    @MainActor
++    static func present(text: @escaping () -> String) {
++        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
++            .first { $0.activationState == .foregroundActive }
++            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
++        var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
++        while let presented = top?.presentedViewController { top = presented }
++        guard let top else { return }
++        weak var hostRef: UIViewController?
++        let host = UIHostingController(rootView: ThinkingFullTextSheet(text: text()) {
++            hostRef?.dismiss(animated: true)
++        })
++        hostRef = host
++        if #available(iOS 15.0, *), let sheet = host.sheetPresentationController {
++            sheet.detents = [.medium(), .large()]
++            sheet.prefersGrabberVisible = true
++        }
++        top.present(host, animated: true)
++    }
++}
++
++/// The full-text reader opened by `ThinkingSheetButton`.
++private struct ThinkingFullTextSheet: View {
++    let text: String
++    let onClose: () -> Void
++
++    var body: some View {
++        CompatNavigationStack {
++            ScrollView {
++                Text(text)
++                    .font(.system(size: 13))
++                    .compatTextSelection(.enabled)
++                    .frame(maxWidth: .infinity, alignment: .leading)
++                    .padding(16)
++            }
++            .navigationTitle(LKey("Deep Thinking"))
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .compatTopBarLeading) {
++                    Button(AppLocalized("Copy All")) {
++                        UIPasteboard.general.string = text
++                    }
 +                }
-+                .navigationTitle(LKey("Deep Thinking"))
-+                .navigationBarTitleDisplayMode(.inline)
-+                .toolbar {
-+                    ToolbarItem(placement: .compatTopBarLeading) {
-+                        Button(AppLocalized("Copy All")) {
-+                            UIPasteboard.general.string = text()
-+                        }
-+                    }
-+                    ToolbarItem(placement: .compatTopBarTrailing) {
-+                        Button(AppLocalized("Done")) { showFull = false }
-+                    }
++                ToolbarItem(placement: .compatTopBarTrailing) {
++                    Button(AppLocalized("Done"), action: onClose)
 +                }
 +            }
 +        }
@@ -690064,7 +690135,7 @@ index 37adac1..83c9360 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +2106,204 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +2177,204 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {

@@ -79,10 +79,11 @@
 ## 第 49 次编译包含
 1. 深度思考样式改为三选一 Picker（`ThinkingPlainStyle` 枚举 card/plain/hidden，key `chat.thinkingBlockStyle`；旧 key `chat.thinkingPlainStyle`=true 视为 plain）。hidden 时 Snapshot 构建不为 thinking 块生成行（含展开的折叠组成员）。
 2. 修复完整展开（inline）后「收起」只去掉按钮：收起按钮和缩小按钮现在同时清 isThinkingFullyExpanded 与 isThinkingExpanded。
-3. `ClaudeSpinner`：三点环绕（带缓动）、聚散、整体起伏、依次放大，2.2s 一周期，全部整数倍频率无缝循环。
+3. `ClaudeSpinner`：四段动作循环（环绕聚散 / 波浪跳跃 / 三角反转呼吸 / 8 字抛接），每段 1.6s，末 25% 平滑过渡到下一段（读下一段 u−1 处的姿态），一圈 6.4s 无缝。
+5. 深度思考全屏按钮（`ThinkingSheetButton`）点了没反应：列表单元格里的 SwiftUI `.sheet` 不可靠，改为 UIKit 从最上层控制器 present（iOS 15+ 半屏/全屏 detent）。
 4. 流式输出（外观 → 流式输出：分批/逐字平滑，key `chat.smoothStreaming`，默认分批）：`SmoothTextDrip` + `startTextDrip`（SSEStream）每 45ms 揭示积压的 16%，3000 字以上回到原节流；只增不减（不会覆盖最终 flush）；正常结束时等待揭示追平。
 - 用户的用户发来的崩溃（.ips）是原版 Minis 1.14（com.aztut.app），不是本项目（com.openminis.app，1.7）：启动时恢复的工具调用在主线程做 String.contains 超 10 秒被看门狗杀掉。
-- 重新生成 patch：最新提交 wip16，`git diff --binary HEAD~17 HEAD`。
+- 重新生成 patch：最新提交 wip17，`git diff --binary HEAD~18 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
