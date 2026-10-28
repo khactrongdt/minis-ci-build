@@ -670166,10 +670166,10 @@ index 5a418c6..264954c 100644
        }
 diff --git a/src/ios/Minis-TrollStore.entitlements b/src/ios/Minis-TrollStore.entitlements
 new file mode 100644
-index 0000000..aa6e789
+index 0000000..892388a
 --- /dev/null
 +++ b/src/ios/Minis-TrollStore.entitlements
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 +<plist version="1.0">
@@ -670188,13 +670188,14 @@ index 0000000..aa6e789
 +	                                      for the executable-memory routes below
 +	    com.apple.private.security.no-sandbox - read paths outside the container
 +	                                      (system file reading, plan §2.4)
-+	    (NO dynamic-codesigning: iOS 15+ on A12+ bans it — "apps signed
++	    (NO dynamic-codesigning here — the CI adds it only to the iOS 14
++	     package, Minis-iOS14-TrollStore.tipa. iOS 15+ on A12+ bans it — "apps signed
 +	     with them will crash on launch" (TrollStore README, Banned
 +	     entitlements), together with com.apple.private.cs.debugger and
 +	     com.apple.private.skip-library-validation. It made the TrollStore
 +	     build die instantly, with no crash log, on iOS 15 / 16 while iOS 14
-+	     and sideloaded builds ran. JIT without a debugger is therefore not
-+	     available; the self-map test simply answers "unavailable".)
++	     and sideloaded builds ran. On 15/16 JIT comes from TrollStore's
++	     "Open with JIT" (CS_DEBUGGED), which needs only get-task-allow.)
 +	    com.apple.security.cs.allow-jit - same, via the public spelling
 +	    allow-unsigned-executable-memory- legacy alias some jailbreaks still check
 +	    disable-library-validation      - load the bundled dylibs/frameworks
@@ -732269,7 +732270,7 @@ index a70cd20..3b0a7e8 100644
  /// instead of the gadget engine for the guest modules they cover. On by
  /// default (an unset key reads YES; a stored value wins). Persisted under `AOJITEnabledDefaultsKey`; applied before the
 diff --git a/src/ios/iSH/ISHKernel.m b/src/ios/iSH/ISHKernel.m
-index be9078c..a5637c3 100644
+index be9078c..6dbdf2f 100644
 --- a/src/ios/iSH/ISHKernel.m
 +++ b/src/ios/iSH/ISHKernel.m
 @@ -44,6 +44,10 @@ static NSString *const AOJITEnabledDefaultsKey = @"aojitEnabled";
@@ -732600,7 +732601,7 @@ index be9078c..a5637c3 100644
      // [T-ish-anon-cap-dynamic] Derive the guest anonymous-memory cap from what
      // THIS device can actually spare, instead of one compile-time number that
      // is decorative on big phones and useless on small ones. os_proc_
-@@ -2939,3 +3246,68 @@ void ish_cpu_top_start(void) {
+@@ -2939,3 +3246,80 @@ void ish_cpu_top_start(void) {
  }
  
  @end
@@ -732627,13 +732628,25 @@ index be9078c..a5637c3 100644
 +}
 +
 ++ (BOOL)jitSelfMapAvailable {
++    // [T-trollstore-jit-launch] Re-tested once the process becomes debugged.
++    // On iOS 15/16 (A12+) dynamic-codesigning is banned, so a TrollStore
++    // install gets executable memory only after TrollStore's "Open with JIT" /
++    // enable-jit marks it CS_DEBUGGED. A "no" measured before that (Settings
++    // opened first) used to stick for the whole run.
 +    static BOOL available = NO;
-+    static dispatch_once_t once;
-+    dispatch_once(&once, ^{
-+        available = ish_ios_self_map_selftest();
-+        NSLog(@"[JIT] self-mapped executable memory %@", available ? @"available" : @"unavailable");
-+    });
-+    return available;
++    static BOOL tested = NO;
++    static BOOL testedWhileDebugged = NO;
++    @synchronized (self) {
++        BOOL debugged = ish_cs_debugged();
++        if (!tested || (!available && debugged && !testedWhileDebugged)) {
++            available = ish_ios_self_map_selftest();
++            tested = YES;
++            testedWhileDebugged = debugged;
++            NSLog(@"[JIT] self-mapped executable memory %@ (debugged=%d)",
++                  available ? @"available" : @"unavailable", debugged);
++        }
++        return available;
++    }
 +}
 +
 ++ (BOOL)installJITRegionIfEnabled {

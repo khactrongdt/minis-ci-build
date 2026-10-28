@@ -349,10 +349,25 @@ jobs:
           cd tipa
           zip -qry ../out/Minis-TrollStore.tipa Payload
           ls -lh ../out/Minis-TrollStore.tipa
-          # One TrollStore package for iOS 14 and up (the separate iOS 14/15
-          # variant is gone): the Live Activity widget is built for iOS 14 and
-          # exits by itself below 16.2. The Files extension still needs iOS 16;
-          # on 14/15 it is only listed if the user turns it on in Files.
+          # iOS 14 package: the same app plus dynamic-codesigning (JIT without a
+          # debugger). iOS 15+ on A12+ bans that entitlement and kills the app
+          # at launch, so the main package (iOS 15+) must not carry it. No Files
+          # extension here (it needs iOS 16; on 14 Files hangs on it). The
+          # widget stays: it is built for iOS 14 and exits below 16.2.
+          cd ..
+          rm -rf tipa14 && mkdir -p tipa14
+          cp -R tipa/Payload tipa14/
+          APP14=$(find tipa14/Payload -maxdepth 1 -name '*.app' | head -1)
+          rm -rf "$APP14"/PlugIns/*FileProvider*.appex
+          cp "$ENT_DIR/Minis-TrollStore.entitlements" ent14.plist
+          /usr/libexec/PlistBuddy -c "Add :dynamic-codesigning bool true" ent14.plist
+          ldid -Sent14.plist "$APP14/$exe"
+          echo "== iOS 14 main binary entitlements =="
+          ldid -e "$APP14/$exe" | grep -A1 dynamic-codesigning
+          ls "$APP14/PlugIns" || true
+          cd tipa14
+          zip -qry ../out/Minis-iOS14-TrollStore.tipa Payload
+          ls -lh ../out/Minis-iOS14-TrollStore.tipa
 
       - name: Symbolicate known crash offsets
         run: |
@@ -387,11 +402,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="ipa-run-${{ github.run_id }}"
-          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa \
+          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa out/Minis-iOS14-TrollStore.tipa \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root). One TrollStore package covers iOS 14 and up."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root). Minis-TrollStore.tipa is for iOS 15+; Minis-iOS14-TrollStore.tipa is for iOS 14 (adds dynamic-codesigning for JIT without a debugger, no Files extension)."
 
   # Copy the packages to the public download repository.
   publish-public:

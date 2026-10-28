@@ -186,7 +186,8 @@
 
 ## 第 54 次编译包含
 - 巨魔版 iOS 15/16 秒退无日志的真正原因：`Minis-TrollStore.entitlements` 带 `dynamic-codesigning`。TrollStore README「Banned entitlements」：iOS 15 起 A12+ 禁止 `com.apple.private.cs.debugger` / `dynamic-codesigning` / `com.apple.private.skip-library-validation`，带了就启动即崩。iOS 14 不受影响，自签版没有这些私有权限所以不崩。已删除该键；build.yml 打包时若权限文件含这三个键直接失败。
-- 代价：无调试器 JIT（自映射可执行内存）在巨魔版上不可用（iOS 15+ A12+ 本来也拿不到），`jitSelfMapAvailable` 会如实返回不可用；调试器（StikDebug 等）路线不受影响。
+- 用户要求 iOS 14 保留无调试器 JIT：又拆回两个巨魔包。`Minis-TrollStore.tipa`（iOS 15+，无 dynamic-codesigning，含 FileProvider）；`Minis-iOS14-TrollStore.tipa`（CI 复制后用 PlistBuddy 给权限加 dynamic-codesigning 再 ldid 重签主程序，删 FileProvider，widget 保留）。
+- iOS 15/16 的 JIT：巨魔「JIT 启动」/ App 内「Enable with TrollStore」（apple-magnifier://enable-jit）让进程 CS_DEBUGGED，之后自映射可执行内存可用。`+[ISHKernel jitSelfMapAvailable]` 改为：结果为否且进程变为 debugged 时重测一次（原来 dispatch_once 永久缓存）。
 - 第 53 次的 widget 修复（部署 14.0、弱链、16.2 以下 exit）保留，它修的是扩展自身的 dyld 崩溃日志。
 
 ## 公开发布（第 43 次起）
