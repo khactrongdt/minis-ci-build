@@ -2,12 +2,13 @@
 
 ## 下载 / Download
 
-- `Minis-iOS14-TrollStore.tipa` — iOS 14 / 15，TrollStore 安装（不含「文件」App 扩展和灵动岛小组件）/ iOS 14–15 via TrollStore (without the Files extension and the Live Activity widget)
-- `Minis-TrollStore.tipa` — iOS 16 及以上，TrollStore 安装 / iOS 16+ via TrollStore
+- `Minis-TrollStore.tipa` — iOS 14 及以上，TrollStore 安装（合并为一个包）/ iOS 14+ via TrollStore (one package for all versions)
 - `Minis-unsigned.ipa` — 未签名，用自签工具安装 / Unsigned, for sideload signers
 
 ## 更新内容 / What's new
 
+- 修复 iOS 15 / 16 上巨魔版崩溃：灵动岛小组件扩展在 iOS 16.2 以下会因缺少系统库（ActivityKit、AppIntents）崩溃，现在它在旧系统上直接安静退出 / Fixed the TrollStore build crashing on iOS 15 / 16: the Live Activity widget extension crashed on missing system libraries (ActivityKit, AppIntents) below iOS 16.2; it now exits quietly there
+- 巨魔安装包合并为一个，iOS 14 及以上通用；iOS 14 / 15 请不要在「文件」App 里启用「Minis Files」（需要 iOS 16）/ One TrollStore package for iOS 14 and up; on iOS 14 / 15 do not enable "Minis Files" in the Files app (it needs iOS 16)
 - 后台任务完成即通知：命令跑完后 AI 立刻知道（正在工作时并入下一个工具结果，空闲时以「后台任务」卡片出现，不再伪装成用户消息）；AI 不再自己设倒计时去轮询 / Background tasks report the moment they finish: folded into the next tool result while the agent works, or shown as a "Background task" card when idle (no longer a fake user message); the agent no longer sets timers to poll
 - 「N 个正在运行的任务」统计所有正在运行的任务（命令、后台任务、子代理）：有思考动画时接在动画后面，没有时单独一行；点按可查看并单独停止每个任务 / "N running tasks" now counts every running task (commands, background tasks, sub agents): shown after the working animation, or on its own line when there is none; tap to see and stop each one
 - 修复已完成的对话仍显示「正在运行的任务」 / Fixed finished chats still showing running tasks

@@ -324,6 +324,17 @@ jobs:
             if [ -n "$ent" ] && [ -f "$ent" ]; then ldid -S"$ent" "$appex/$exe"; else ldid -S "$appex/$exe"; fi
             echo "signed $(basename "$appex") with ${ent:-no entitlements}"
           done
+          # The widget must load on iOS 14-16.1 (it exits there): ActivityKit
+          # has to be a weak import and its minimum OS 14.0.
+          W="$APP/PlugIns/AgentWidgetExtension.appex/AgentWidgetExtension"
+          if [ -f "$W" ]; then
+            otool -l "$W" | grep -A4 LC_BUILD_VERSION | grep minos || true
+            for fw in ActivityKit AppIntents _AppIntents_SwiftUI; do
+              if otool -l "$W" | grep -B2 "/$fw.framework/" | grep -q 'LC_LOAD_DYLIB'; then
+                echo "::error::AgentWidgetExtension links $fw strongly; it would crash on iOS 15"; exit 1
+              fi
+            done
+          fi
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           ldid -S"$ENT_DIR/Minis-TrollStore.entitlements" "$APP/$exe"
           echo "== main binary entitlements =="
@@ -331,21 +342,10 @@ jobs:
           cd tipa
           zip -qry ../out/Minis-TrollStore.tipa Payload
           ls -lh ../out/Minis-TrollStore.tipa
-          # iOS 14/15: the Files extension is an iOS 16 replicated provider. It
-          # cannot run there, yet Files still lists it ("Minis Files") once the
-          # user enables it, and opening it leaves Files unresponsive. This
-          # variant drops it. The Live Activity widget goes too: iOS 15 still
-          # launches widget extensions and dyld aborts on the missing
-          # ActivityKit ("Library missing", AgentWidgetExtension crash log).
-          cd ..
-          rm -rf tipa14 && mkdir -p tipa14
-          cp -R tipa/Payload tipa14/
-          APP14=$(find tipa14/Payload -maxdepth 1 -name '*.app' | head -1)
-          rm -rf "$APP14"/PlugIns/*FileProvider*.appex "$APP14"/PlugIns/*Widget*.appex
-          ls "$APP14/PlugIns" || true
-          cd tipa14
-          zip -qry ../out/Minis-iOS14-TrollStore.tipa Payload
-          ls -lh ../out/Minis-iOS14-TrollStore.tipa
+          # One TrollStore package for iOS 14 and up (the separate iOS 14/15
+          # variant is gone): the Live Activity widget is built for iOS 14 and
+          # exits by itself below 16.2. The Files extension still needs iOS 16;
+          # on 14/15 it is only listed if the user turns it on in Files.
 
       - name: Symbolicate known crash offsets
         run: |
@@ -380,11 +380,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="ipa-run-${{ github.run_id }}"
-          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa out/Minis-iOS14-TrollStore.tipa \
+          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). Minis-iOS14-TrollStore.tipa: the same for iOS 14/15, without the Files extension and the Live Activity widget (both need iOS 16)."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). One TrollStore package covers iOS 14 and up."
 
   # Copy the packages to the public download repository.
   publish-public:

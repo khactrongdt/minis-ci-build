@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.8.0，第 52 次编译）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 53 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 53）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 54）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -178,6 +178,11 @@
 17. 「N 个正在运行的任务」（用户澄清：要一行，不是逐条列）：数量 = `RunningTasks.items(includeForeground: true)`（前台命令+后台任务+子代理）；有「思考中」行时接在其后，没有时页脚单独一行，点按打开 RunningTasksSheet。sheet 副标题只写时长（子代理加「子代理 ·」）。
 16. 重载修复：工具结果行里带可见文字（并入的后台任务结果）时，Persistence 先把结果应用到当前助手消息再断链，否则这些调用重载后显示为已取消。
 - 重新生成 patch：工作副本最新提交 "build52 work"，`git diff --binary 6eda552 HEAD`。
+
+## 第 53 次编译包含
+- 巨魔版 iOS 15/16「秒崩」：真正崩的是 AgentWidgetExtension（日志都是它，namespace DYLD "Library missing"）。自签工具一般不注册扩展，所以自签版不崩。第 52 次虽弱链了 ActivityKit，但 widget 仍强链 AppIntents（iOS 16+）且 minos 16.2（新 WidgetKit 符号强绑定）。修法：widget 部署目标改 14.0，弱链 ActivityKit/AppIntents/_AppIntents_SwiftUI；`AgentWidgetBundle.swift` 改为自定义 `@main enum AgentWidgetMain`，16.2 以下 `exit(0)`。CI 打包时检查 widget 不得强链这三个框架。
+- 巨魔包合并：只出 `Minis-TrollStore.tipa`（iOS 14+），删掉 iOS14 变体。FileProvider 扩展 minos 16.0，iOS 14/15 只有用户在「文件」里手动启用才会出问题（发布说明已提示）。
+- 排查记录：用公开 Release 地址（无需 token）下载 tipa，`llvm-objdump --macho --dylibs-used / --private-headers` 可查链接与 minos。第 43 与 52 次主程序链接完全一致。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。

@@ -311033,6 +311033,42 @@ index b202689..1ea096c 100644
 +                          value: "%lld doing", comment: "Live Activity badge: tasks running")
 +    }
  }
+diff --git a/src/ios/AgentWidget/AgentWidgetBundle.swift b/src/ios/AgentWidget/AgentWidgetBundle.swift
+index d0b85de..67d12d3 100644
+--- a/src/ios/AgentWidget/AgentWidgetBundle.swift
++++ b/src/ios/AgentWidget/AgentWidgetBundle.swift
+@@ -1,11 +1,28 @@
++import Foundation
+ import SwiftUI
+ import WidgetKit
+ 
++/// [T-widget-old-ios] One TrollStore package for iOS 14 and up: TrollStore
++/// installs this extension everywhere and iOS 14–16.1 still launch it, but
++/// Live Activities need 16.2. The extension is built for iOS 14 (so ActivityKit
++/// and the 16.2 WidgetKit symbols are weak imports dyld can leave unbound)
++/// and, below 16.2, leaves at once instead of loading widget content the
++/// system cannot run (the AgentWidgetExtension "Library missing" crash on
++/// iOS 15.3 / 15.5).
+ @main
+-struct AgentWidgetBundle: WidgetBundle {
+-    var body: some Widget {
++enum AgentWidgetMain {
++    static func main() {
+         if #available(iOSApplicationExtension 16.2, *) {
+-            AgentLiveActivityWidget()
++            AgentWidgetBundle.main()
++        } else {
++            exit(0)
+         }
+     }
+ }
++
++@available(iOSApplicationExtension 16.2, *)
++struct AgentWidgetBundle: WidgetBundle {
++    var body: some Widget {
++        AgentLiveActivityWidget()
++    }
++}
 diff --git a/src/ios/Debug/BrowserBenchTestView.swift b/src/ios/Debug/BrowserBenchTestView.swift
 index d68e8ae..85ef6d4 100644
 --- a/src/ios/Debug/BrowserBenchTestView.swift
@@ -670192,7 +670228,7 @@ index 0000000..902c0b8
 +</dict>
 +</plist>
 diff --git a/src/ios/Minis.xcodeproj/project.pbxproj b/src/ios/Minis.xcodeproj/project.pbxproj
-index b338001..73c269d 100644
+index b338001..0a8cd7c 100644
 --- a/src/ios/Minis.xcodeproj/project.pbxproj
 +++ b/src/ios/Minis.xcodeproj/project.pbxproj
 @@ -7,6 +7,20 @@
@@ -670738,7 +670774,7 @@ index b338001..73c269d 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.FileProvider;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4229,7 +4327,7 @@
+@@ -4229,19 +4327,28 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -670747,7 +670783,12 @@ index b338001..73c269d 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
-@@ -4241,7 +4339,12 @@
+ 				INFOPLIST_KEY_CFBundleDisplayName = "Agent Activity";
+ 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
++				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+ 				LD_RUNPATH_SEARCH_PATHS = (
+ 					"$(inherited)",
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -670757,11 +670798,15 @@ index b338001..73c269d 100644
 +					"$(inherited)",
 +					"-weak_framework",
 +					"ActivityKit",
++					"-weak_framework",
++					"AppIntents",
++					"-weak_framework",
++					"_AppIntents_SwiftUI",
 +				);
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.AgentWidget;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4256,7 +4359,7 @@
+@@ -4256,19 +4363,28 @@
  			buildSettings = {
  				CODE_SIGN_ENTITLEMENTS = AgentWidget/AgentWidget.entitlements;
  				CODE_SIGN_STYLE = Automatic;
@@ -670770,7 +670815,12 @@ index b338001..73c269d 100644
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = AgentWidget/Info.plist;
-@@ -4268,7 +4371,12 @@
+ 				INFOPLIST_KEY_CFBundleDisplayName = "Agent Activity";
+ 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
++				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+ 				LD_RUNPATH_SEARCH_PATHS = (
+ 					"$(inherited)",
  					"@executable_path/Frameworks",
  					"@executable_path/../../Frameworks",
  				);
@@ -670780,11 +670830,15 @@ index b338001..73c269d 100644
 +					"$(inherited)",
 +					"-weak_framework",
 +					"ActivityKit",
++					"-weak_framework",
++					"AppIntents",
++					"-weak_framework",
++					"_AppIntents_SwiftUI",
 +				);
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app.AgentWidget;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
-@@ -4282,18 +4390,18 @@
+@@ -4282,18 +4398,18 @@
  			isa = XCBuildConfiguration;
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
@@ -670806,7 +670860,7 @@ index b338001..73c269d 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.MinisTestHost;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SDKROOT = iphoneos;
-@@ -4307,18 +4415,18 @@
+@@ -4307,18 +4423,18 @@
  			isa = XCBuildConfiguration;
  			buildSettings = {
  				CODE_SIGN_STYLE = Automatic;
@@ -670828,7 +670882,7 @@ index b338001..73c269d 100644
  				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.MinisTestHost;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SDKROOT = iphoneos;
-@@ -4405,23 +4513,14 @@
+@@ -4405,23 +4521,14 @@
  		};
  /* End XCConfigurationList section */
  
@@ -670859,7 +670913,7 @@ index b338001..73c269d 100644
  		E5M000020 /* XCRemoteSwiftPackageReference "swift-cmark" */ = {
  			isa = XCRemoteSwiftPackageReference;
  			repositoryURL = "https://github.com/swiftlang/swift-cmark";
-@@ -4441,14 +4540,9 @@
+@@ -4441,14 +4548,9 @@
  /* End XCRemoteSwiftPackageReference section */
  
  /* Begin XCSwiftPackageProductDependency section */
