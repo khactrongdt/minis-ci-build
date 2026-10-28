@@ -305861,10 +305861,10 @@ index 2dbd8e0..5396771 100644
      // MARK: - Compact Marker (Phase B)
      /// Cached latest compact marker for this session. Phase B agent loop uses this
 diff --git a/src/ios/Agent/Chat/ChatModels.swift b/src/ios/Agent/Chat/ChatModels.swift
-index 7fa2377..066ecd9 100644
+index 7fa2377..b3bfd5a 100644
 --- a/src/ios/Agent/Chat/ChatModels.swift
 +++ b/src/ios/Agent/Chat/ChatModels.swift
-@@ -198,6 +198,19 @@ final class ChatMessage: Identifiable, ObservableObject {
+@@ -198,6 +198,23 @@ final class ChatMessage: Identifiable, ObservableObject {
      /// THIS round has started producing.
      var shouldShowTypingIndicator: Bool {
          if blocks.isEmpty { return true }
@@ -305876,7 +305876,11 @@ index 7fa2377..066ecd9 100644
 +        // the model is writing its reply (or its own thinking header shows).
 +        if ThinkingIndicatorStyle.persistsThroughTools, let last = blocks.last {
 +            switch last.kind {
-+            case .text: return !last.content.contains(where: { !$0.isWhitespace })
++            // The text block is created the moment the reply text starts and
++            // fills in later; its content changing does not re-run this, so
++            // waiting for non-empty content kept the line up until the turn
++            // ended (iOS 26 report). The block existing is the signal.
++            case .text: return false
 +            case .thinking: return false
 +            default: return true
 +            }
@@ -305884,7 +305888,7 @@ index 7fa2377..066ecd9 100644
          guard isAwaitingModelResponse else { return false }
          return !blocks.contains { block in
              switch block.toolStatus {
-@@ -572,6 +585,12 @@ final class AssistantBlock: Identifiable, ObservableObject {
+@@ -572,6 +589,12 @@ final class AssistantBlock: Identifiable, ObservableObject {
      }
      /// Status for tool blocks (nil for text blocks).
      @Published var toolStatus: ToolBlockStatus?
@@ -305897,7 +305901,7 @@ index 7fa2377..066ecd9 100644
      /// Local file path for an image (e.g. browser screenshot).
      @Published var imageFilePath: String?
      /// URL associated with browser tool calls (for display in preview).
-@@ -629,6 +648,9 @@ final class AssistantBlock: Identifiable, ObservableObject {
+@@ -629,6 +652,9 @@ final class AssistantBlock: Identifiable, ObservableObject {
      /// `isThinkingExpanded` alone so a tap on an earlier (frozen) block can't
      /// be silently undone by a streaming sibling's recomposition.
      @Published var thinkingUserToggled: Bool = false
@@ -305907,7 +305911,7 @@ index 7fa2377..066ecd9 100644
  
      init(kind: AssistantBlockKind, content: String, toolStatus: ToolBlockStatus? = nil, toolUseId: String? = nil) {
          self.kind = kind
-@@ -782,3 +804,150 @@ struct InputAttachment: Identifiable {
+@@ -782,3 +808,150 @@ struct InputAttachment: Identifiable {
      }
  }
  
@@ -307027,7 +307031,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..6388d92 100644
+index b24b606..3c59d35 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -24,6 +24,13 @@ struct BridgedAssistantFooterV3: View {
@@ -307109,7 +307113,7 @@ index b24b606..6388d92 100644
 +                                               dissolveOnExit: { [message] in
 +                                                   // Leaving because the reply text started.
 +                                                   guard let last = message.blocks.last, case .text = last.kind else { return false }
-+                                                   return last.content.contains(where: { !$0.isWhitespace })
++                                                   return true
 +                                               })
 +                    } else {
 +                        TypingIndicator()
@@ -731382,7 +731386,7 @@ index 8b34e85..bb95c58 100644
          case .memory:       return .pink
          }
 diff --git a/src/ios/Views/Sync/SyncMigrationDetailView.swift b/src/ios/Views/Sync/SyncMigrationDetailView.swift
-index ef46cfb..6e8f2ec 100644
+index ef46cfb..a81e23b 100644
 --- a/src/ios/Views/Sync/SyncMigrationDetailView.swift
 +++ b/src/ios/Views/Sync/SyncMigrationDetailView.swift
 @@ -111,7 +111,7 @@ struct SyncMigrationDetailView: View {
@@ -731394,7 +731398,7 @@ index ef46cfb..6e8f2ec 100644
                          // Zero out the Form Section's default cell
                          // insets so the banner sits flush against the
                          // sheet edges. Banner provides its own 16pt
-@@ -123,36 +123,36 @@ struct SyncMigrationDetailView: View {
+@@ -123,36 +123,48 @@ struct SyncMigrationDetailView: View {
              if vm == nil {
                  Section {
                      HStack {
@@ -731410,12 +731414,25 @@ index ef46cfb..6e8f2ec 100644
 -            Section("Status") {
 -                LabeledContent("iCloud Sync") {
 +            Section(header: Text(LKey("Status"))) {
++                // [T-cloudkit-entitlement-guard] The switch may be on from an
++                // earlier install, but this signature cannot reach iCloud:
++                // say so instead of "On" + an engine stuck on "Starting…".
++                if !CloudKitAvailability.isAvailable {
++                    CompatLabeledContent("iCloud Sync") {
++                        Text(AppLocalized("Unavailable")).foregroundColor(.secondary)
++                    }
++                    Text(AppLocalized("iCloud is not available in this install (its signature has no iCloud permission)."))
++                        .font(.footnote)
++                        .foregroundColor(.secondary)
++                } else {
 +                CompatLabeledContent("iCloud Sync") {
                      Text(vm.v2Enabled ? "On" : "Off")
 -                        .foregroundStyle(vm.v2Enabled ? .green : .secondary)
 +                        .foregroundColor(vm.v2Enabled ? .green : .secondary)
                  }
-                 if vm.v2Enabled {
+-                if vm.v2Enabled {
++                }
++                if vm.v2Enabled && CloudKitAvailability.isAvailable {
                      HStack {
 -                        Text("Engine")
 +                        Text(AppLocalized("Engine"))
@@ -731442,7 +731459,7 @@ index ef46cfb..6e8f2ec 100644
                          }
                          if vm.isRunning {
                              Spacer().frame(width: 12)
-@@ -161,67 +161,67 @@ struct SyncMigrationDetailView: View {
+@@ -161,67 +173,67 @@ struct SyncMigrationDetailView: View {
                                      if #available(iOS 17.0, *) { SyncCore.shared.resume() }
                                      Task { await refresh() }
                                  } label: {
@@ -731532,7 +731549,7 @@ index ef46cfb..6e8f2ec 100644
                  }
              }
  
-@@ -240,22 +240,22 @@ struct SyncMigrationDetailView: View {
+@@ -240,22 +252,22 @@ struct SyncMigrationDetailView: View {
                 vm.lastFailureMessage == nil, !vm.isCanceledByUser,
                 vm.unmigratedHistoryCount > 0 {
                  Section {
@@ -731561,7 +731578,7 @@ index ef46cfb..6e8f2ec 100644
                          .font(.caption)
                  }
              }
-@@ -269,17 +269,17 @@ struct SyncMigrationDetailView: View {
+@@ -269,17 +281,17 @@ struct SyncMigrationDetailView: View {
                  Section {
                      if let err = vm.lastFailureMessage {
                          VStack(alignment: .leading, spacing: 4) {
@@ -731585,7 +731602,7 @@ index ef46cfb..6e8f2ec 100644
                      }
                      Button {
                          showRequestMigrationConfirm = true
-@@ -288,14 +288,14 @@ struct SyncMigrationDetailView: View {
+@@ -288,14 +300,14 @@ struct SyncMigrationDetailView: View {
                              .frame(maxWidth: .infinity, alignment: .center)
                      }
                  } header: {
@@ -731603,7 +731620,7 @@ index ef46cfb..6e8f2ec 100644
                      progressRow(
                          title: AppLocalized("Records pushed"),
                          done: m.pushDone, total: m.pushTotal
-@@ -314,11 +314,11 @@ struct SyncMigrationDetailView: View {
+@@ -314,11 +326,11 @@ struct SyncMigrationDetailView: View {
                      // letting a throttled wait read as "stuck".
                      if m.isSuspended {
                          HStack(alignment: .top, spacing: 8) {
@@ -731618,7 +731635,7 @@ index ef46cfb..6e8f2ec 100644
                          }
                          Button {
                              Task { await MigrationEngine.shared.resumeIfSuspended(trigger: "continueButton", force: true) }
-@@ -332,15 +332,15 @@ struct SyncMigrationDetailView: View {
+@@ -332,15 +344,15 @@ struct SyncMigrationDetailView: View {
                          }
                      } else {
                          if let line = migrationActivityLine(m.activity) {
@@ -731639,7 +731656,7 @@ index ef46cfb..6e8f2ec 100644
                              .frame(maxWidth: .infinity, alignment: .center)
                      }
                      // [T-icloud-migration-reset] Escape hatch for a migration
-@@ -350,19 +350,19 @@ struct SyncMigrationDetailView: View {
+@@ -350,19 +362,19 @@ struct SyncMigrationDetailView: View {
                      Button {
                          showResetMigrationConfirm = true
                      } label: {
@@ -731664,7 +731681,7 @@ index ef46cfb..6e8f2ec 100644
                      if v1ZoneForceDeletedAtTs > 0 {
                          // Permanent confirmation row — once the user has
                          // force-deleted, the destructive action is no
-@@ -370,28 +370,28 @@ struct SyncMigrationDetailView: View {
+@@ -370,28 +382,28 @@ struct SyncMigrationDetailView: View {
                          // the button and show a green confirmation
                          // instead. Survives relaunches via @AppStorage.
                          HStack(spacing: 8) {
@@ -731702,7 +731719,7 @@ index ef46cfb..6e8f2ec 100644
                                  }
                              }
                              .frame(maxWidth: .infinity, alignment: .center)
-@@ -400,19 +400,19 @@ struct SyncMigrationDetailView: View {
+@@ -400,19 +412,19 @@ struct SyncMigrationDetailView: View {
                          if let status = forceDeleteV1Status {
                              Text(status)
                                  .font(.caption)
@@ -731727,7 +731744,7 @@ index ef46cfb..6e8f2ec 100644
                      }
                  }
              }
-@@ -423,8 +423,11 @@ struct SyncMigrationDetailView: View {
+@@ -423,8 +435,11 @@ struct SyncMigrationDetailView: View {
              // deleting whole zones they no longer need.
              iCloudZonesSection
          }
@@ -731741,7 +731758,7 @@ index ef46cfb..6e8f2ec 100644
                  if #available(iOS 17.0, *) {
                      MigrationEngine.shared.requestMigration()
                      Task {
-@@ -432,45 +435,51 @@ struct SyncMigrationDetailView: View {
+@@ -432,45 +447,51 @@ struct SyncMigrationDetailView: View {
                          await refresh()
                      }
                  }
@@ -731813,7 +731830,7 @@ index ef46cfb..6e8f2ec 100644
                  if #available(iOS 17.0, *) {
                      forceDeleteV1InProgress = true
                      forceDeleteV1Status = nil
-@@ -487,10 +496,11 @@ struct SyncMigrationDetailView: View {
+@@ -487,10 +508,11 @@ struct SyncMigrationDetailView: View {
                          await refresh()
                      }
                  }
@@ -731828,7 +731845,7 @@ index ef46cfb..6e8f2ec 100644
          }
          .sheet(isPresented: $showPauseDialog) {
              PauseSyncSheet { hours in
-@@ -503,12 +513,12 @@ struct SyncMigrationDetailView: View {
+@@ -503,12 +525,12 @@ struct SyncMigrationDetailView: View {
                  showPauseDialog = false
              } pauseLabel: { pauseLabel(hours: $0) }
          }
@@ -731843,7 +731860,7 @@ index ef46cfb..6e8f2ec 100644
  #if !os(macOS)
          .navigationBarTitleDisplayMode(.inline)
  #endif
-@@ -517,7 +527,7 @@ struct SyncMigrationDetailView: View {
+@@ -517,7 +539,7 @@ struct SyncMigrationDetailView: View {
          // SwiftUI owns this Task by view identity and cancels it deterministically on
          // teardown, so there is no graph-bound Combine sink to be released
          // mid-transaction (the crash that pattern caused — see refreshIntervalSeconds).
@@ -731852,7 +731869,7 @@ index ef46cfb..6e8f2ec 100644
          .onAppear {
              if #available(iOS 17.0, *) { SyncCore.shared.userOnSyncSheet = true }
              updateIdleTimer()
-@@ -539,19 +549,20 @@ struct SyncMigrationDetailView: View {
+@@ -539,19 +561,20 @@ struct SyncMigrationDetailView: View {
          .onChange(of: vm?.pendingPush ?? 0) { _ in
              updateIdleTimer()
          }
@@ -731878,7 +731895,7 @@ index ef46cfb..6e8f2ec 100644
                  let captured = row
                  pendingZoneDelete = nil
                  // Defer to next runloop so the first sheet is fully
-@@ -560,28 +571,31 @@ struct SyncMigrationDetailView: View {
+@@ -560,28 +583,31 @@ struct SyncMigrationDetailView: View {
                  DispatchQueue.main.async {
                      zoneSecondConfirm = captured
                  }
@@ -731920,7 +731937,7 @@ index ef46cfb..6e8f2ec 100644
          }
      }
  
-@@ -603,13 +617,13 @@ struct SyncMigrationDetailView: View {
+@@ -603,13 +629,13 @@ struct SyncMigrationDetailView: View {
          Section {
              if zonesLoading && zonesList.isEmpty {
                  HStack {
@@ -731938,7 +731955,7 @@ index ef46cfb..6e8f2ec 100644
              } else {
                  ForEach(zonesList) { row in
                      zoneRowView(row)
-@@ -621,12 +635,12 @@ struct SyncMigrationDetailView: View {
+@@ -621,12 +647,12 @@ struct SyncMigrationDetailView: View {
              // row silently stayed and the user was left retrying forever.
              if let zoneDeleteError {
                  HStack(alignment: .top, spacing: 6) {
@@ -731954,7 +731971,7 @@ index ef46cfb..6e8f2ec 100644
                          .fixedSize(horizontal: false, vertical: true)
                  }
              }
-@@ -635,19 +649,19 @@ struct SyncMigrationDetailView: View {
+@@ -635,19 +661,19 @@ struct SyncMigrationDetailView: View {
              } label: {
                  HStack(spacing: 6) {
                      if zonesLoading {
@@ -731979,7 +731996,7 @@ index ef46cfb..6e8f2ec 100644
                  .font(.caption)
          }
      }
-@@ -662,7 +676,7 @@ struct SyncMigrationDetailView: View {
+@@ -662,7 +688,7 @@ struct SyncMigrationDetailView: View {
                  .padding(.horizontal, 6)
                  .padding(.vertical, 2)
                  .background(badgeColor(for: row.kind).opacity(0.18))
@@ -731988,7 +732005,7 @@ index ef46cfb..6e8f2ec 100644
                  .clipShape(RoundedRectangle(cornerRadius: 4))
              VStack(alignment: .leading, spacing: 2) {
                  HStack(spacing: 4) {
-@@ -671,24 +685,24 @@ struct SyncMigrationDetailView: View {
+@@ -671,24 +697,24 @@ struct SyncMigrationDetailView: View {
                          .lineLimit(1)
                          .truncationMode(.middle)
                      if row.isOwn {
@@ -732019,7 +732036,7 @@ index ef46cfb..6e8f2ec 100644
                  }
                  .buttonStyle(.borderless)
                  // The default _defaultZone is system-managed and can't
-@@ -878,24 +892,24 @@ struct SyncMigrationDetailView: View {
+@@ -878,24 +904,24 @@ struct SyncMigrationDetailView: View {
      @ViewBuilder
      private var upgradeTipsBanner: some View {
          HStack(alignment: .top, spacing: 10) {
@@ -732051,7 +732068,7 @@ index ef46cfb..6e8f2ec 100644
                      .frame(width: 20, height: 20)
              }
              .buttonStyle(.plain)
-@@ -917,13 +931,13 @@ struct SyncMigrationDetailView: View {
+@@ -917,13 +943,13 @@ struct SyncMigrationDetailView: View {
          titleColor: Color? = nil
      ) -> some View {
          HStack(spacing: 10) {
@@ -732069,7 +732086,7 @@ index ef46cfb..6e8f2ec 100644
          }
          .frame(maxWidth: .infinity, alignment: .center)
      }
-@@ -935,9 +949,9 @@ struct SyncMigrationDetailView: View {
+@@ -935,9 +961,9 @@ struct SyncMigrationDetailView: View {
                  Spacer()
                  if total > 0 {
                      let pct = Int(Double(min(done, total)) * 100 / Double(total))
@@ -732081,7 +732098,7 @@ index ef46cfb..6e8f2ec 100644
                  }
              }
              if total > 0 {
-@@ -1030,7 +1044,7 @@ struct SyncMigrationDetailView: View {
+@@ -1030,7 +1056,7 @@ struct SyncMigrationDetailView: View {
      /// doing; nil when there is nothing to add to the status row.
      private func migrationActivityLine(_ activity: MigrationDrain.Activity?) -> String? {
          guard let activity else { return nil }
@@ -732090,7 +732107,7 @@ index ef46cfb..6e8f2ec 100644
          switch activity {
          case .pushing(let window):
              return String(format: AppLocalized("Pushing (window %lld)"), window)
-@@ -1122,12 +1136,12 @@ private struct PauseSyncSheet: View {
+@@ -1122,12 +1148,12 @@ private struct PauseSyncSheet: View {
      let onPick: (Int) -> Void
      let onCancel: () -> Void
      let pauseLabel: (Int) -> String
@@ -732105,7 +732122,7 @@ index ef46cfb..6e8f2ec 100644
              List {
                  Section {
                      ForEach(hoursOptions, id: \.self) { hours in
-@@ -1136,29 +1150,30 @@ private struct PauseSyncSheet: View {
+@@ -1136,29 +1162,30 @@ private struct PauseSyncSheet: View {
                          } label: {
                              HStack {
                                  Text(pauseLabel(hours))

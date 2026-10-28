@@ -8,6 +8,8 @@
 
 ## 更新内容 / What's new
 
+- 修复开启「工具调用时保持思考中显示」后，AI 开始输出正文时思考中动画不消失、要等输出完才消失 / Fixed the working indicator (with "Keep Indicator During Tool Calls" on) staying up while the reply was being written; it now disappears as soon as the text starts
+- iCloud 同步状态页在没有 iCloud 权限的安装方式下显示「不可用」，不再显示「开启 / 正在启动…」/ The iCloud Sync status page now says "Unavailable" on installs without iCloud permission instead of "On / Starting…"
 - 修复打开 iCloud 同步页、点按状态或打开 iCloud 同步开关时闪退（开关打开后每次启动都闪退）：巨魔 / 自签安装没有 iCloud 权限，现在会提示不可用并禁用开关 / Fixed crashes when opening the iCloud Sync page, tapping its status or turning sync on (and at every launch once it was on): TrollStore and sideloaded installs have no iCloud permission; the page now says so and the switch is disabled
 - 巨魔版补充 AppDataContainers 权限，修复 iOS 15 / 16 启动即退出的可能原因 / TrollStore build: added the AppDataContainers entitlement, the likely cause of the instant exit on iOS 15 / 16
 - 修复 iOS 15 / 16 上巨魔版一打开就闪退（无崩溃日志）：iOS 15 起 A12 及更新机型禁止 dynamic-codesigning 权限，iOS 15+ 安装包已去掉它。iOS 15 / 16 请用巨魔的「JIT 启动」（或 App 内「用 TrollStore 开启」）获得 JIT；iOS 14 继续用单独的 iOS 14 安装包，保留无调试器 JIT / Fixed the TrollStore build closing instantly (no crash log) on iOS 15 / 16: iOS 15+ bans the dynamic-codesigning entitlement on A12 and later, so the iOS 15+ package no longer carries it. On iOS 15 / 16 get JIT with TrollStore's "Open with JIT" (or "Enable with TrollStore" in the app); iOS 14 keeps its own package with JIT without a debugger
