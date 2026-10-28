@@ -107,7 +107,8 @@
 5. 设置图标样式（外观 → 设置图标：彩色/简洁，key `settings.iconStyle`）：SettingsSheet 里 19 个图标链和 3 个 Label 换成 `SettingsRowIcon`；简洁 = 去掉 circle/fill 组件的线条图标、primary 色、无底。
 6. 子页面彩色圆底图标：`.settingsIconChrome(color, font:, width:, height:, cornerRadius:, keepsTint:)`（SettingsSheet.swift 末尾），用于技能详情、模型分组详情、挂载详情、rclone 服务器类型、备份历史状态（后两者 keepsTint）；About / 后台权限的 circle.fill Label 改用 SettingsRowIcon(classic:)。
 7. 运行中文字光带：`.runningTextSweep(active)`（mask 渐变带 1.6s 循环），用于单调用行、「正在运行：」、编辑行、技能行、子代理控制行和子代理状态行。
-- 重新生成 patch：最新提交 wip23，`git diff --binary HEAD~24 HEAD`。
+8. 压缩中提示：已有的 isCompactLoading systemInfo 行在思考中显示样式 = Claude 时改画 `ClaudeCompactingRow`（橙色三点 + 流光「正在自动压缩对话…」+ 用时）。
+- 重新生成 patch：最新提交 wip24，`git diff --binary HEAD~25 HEAD`。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
