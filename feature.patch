@@ -306763,7 +306763,7 @@ index 6598731..5d262cf 100644
      }
  }
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
-index 2bb3dd5..e3e3615 100644
+index 2bb3dd5..ffd2e6c 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
 @@ -31,6 +31,15 @@ final class ToolSheetPresenter: ObservableObject {
@@ -306782,7 +306782,7 @@ index 2bb3dd5..e3e3615 100644
      var onDismiss: (() -> Void)?
      var onBrowserTakeover: (() -> Void)?
      var onTakeoverDone: (() -> Void)?
-@@ -68,7 +77,7 @@ struct SheetOverlayView: View {
+@@ -68,17 +77,16 @@ struct SheetOverlayView: View {
              // page) that hides the page's bar for good. Pin visible so the
              // bridged state can never be "hidden"; a no-op where the bar is
              // already shown.
@@ -306791,7 +306791,21 @@ index 2bb3dd5..e3e3615 100644
              .sheet(item: $toolPresenter.sheetData) { data in
                  // [T-agent-tool-sheet-unified] Every tool block — the agent
                  // block included — opens the same live sheet (this is the
-@@ -88,6 +97,17 @@ struct SheetOverlayView: View {
+                 // path a tap in the collection view actually takes), with
+                 // human takeover wired through.
+-                ToolLiveSheet(
+-                    toolBlocks: data.toolBlocks,
+-                    initialIdx: data.toolBlocks.firstIndex(where: { $0.id == data.block.id }) ?? 0,
+-                    toolSnapshots: data.toolSnapshots,
+-                    browserPool: data.browserPool,
++                // [T-claude-tool-detail] The Claude-style detail first; the
++                // Minis Computer view behind its top-right button.
++                ToolDetailRouter(
++                    data: data,
+                     onBrowserTakeover: toolPresenter.onBrowserTakeover,
+                     onTakeoverDone: toolPresenter.onTakeoverDone
+                 )
+@@ -88,6 +96,17 @@ struct SheetOverlayView: View {
                      toolPresenter.onDismiss?()
                  }
              }
@@ -306809,7 +306823,7 @@ index 2bb3dd5..e3e3615 100644
              .sheet(isPresented: Binding(
                  get: { compactPresenter.summary != nil },
                  set: { if !$0 { compactPresenter.summary = nil } }
-@@ -99,3 +119,138 @@ struct SheetOverlayView: View {
+@@ -99,3 +118,138 @@ struct SheetOverlayView: View {
              }
      }
  }
@@ -306889,7 +306903,7 @@ index 2bb3dd5..e3e3615 100644
 +    private var verb: String {
 +        switch block.toolStatus {
 +        case .streaming, .running: return AppLocalized("Running")
-+        case .failed: return AppLocalized("Failed")
++        case .failed: return AppLocalized("Tool Failed")
 +        case .cancelled: return AppLocalized("Cancelled")
 +        default: break
 +        }
@@ -309937,7 +309951,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..8bec2b2 100644
+index 5a418c6..cb6fd29 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316057,7 +316071,7 @@ index 5a418c6..8bec2b2 100644
            }
          }
        }
-@@ -4520,278139 +5181,292354 @@
+@@ -4520,278139 +5181,292388 @@
          }
        }
      },
@@ -637761,29 +637775,25 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "Classic"
            }
          },
--        "en" : {
 +        "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Ultra"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "经典"
-           }
--        },
--        "es" : {
++          }
 +        }
 +      }
 +    },
 +    "Claude" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
+         "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Ultra"
 +            "value" : "Claude"
            }
          },
--        "fil" : {
+-        "es" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637791,7 +637801,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "Claude"
            }
 -        },
--        "fr" : {
+-        "fil" : {
 +        }
 +      }
 +    },
@@ -637805,7 +637815,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "App"
            }
          },
--        "hr" : {
+-        "fr" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637813,7 +637823,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "App"
            }
 -        },
--        "id" : {
+-        "hr" : {
 +        }
 +      }
 +    },
@@ -637827,15 +637837,15 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "Tool Call Style"
            }
          },
--        "ja" : {
+-        "id" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ウルトラ"
+-            "value" : "Ultra"
 +            "value" : "工具调用显示风格"
            }
 -        },
--        "ko" : {
+-        "ja" : {
 +        }
 +      }
 +    },
@@ -637845,11 +637855,11 @@ index 5a418c6..8bec2b2 100644
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "울트라"
+-            "value" : "ウルトラ"
 +            "value" : "每次回复前的工具调用合并为一行，并实时显示正在运行的那一步。点按可查看全部调用。"
            }
 -        },
--        "ms" : {
+-        "ko" : {
 +        }
 +      }
 +    },
@@ -637859,11 +637869,11 @@ index 5a418c6..8bec2b2 100644
 +        "en" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ultra"
+-            "value" : "울트라"
 +            "value" : "Messages During a Reply"
            }
          },
--        "pl" : {
+-        "ms" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637871,7 +637881,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "对话中发送信息"
            }
 -        },
--        "pt-BR" : {
+-        "pl" : {
 +        }
 +      }
 +    },
@@ -637885,7 +637895,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "After the Turn"
            }
          },
--        "ro" : {
+-        "pt-BR" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -637893,7 +637903,7 @@ index 5a418c6..8bec2b2 100644
 +            "value" : "本轮结束后发送"
            }
 -        },
--        "ru" : {
+-        "ro" : {
 +        }
 +      }
 +    },
@@ -637903,11 +637913,11 @@ index 5a418c6..8bec2b2 100644
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Ультра"
+-            "value" : "Ultra"
 +            "value" : "AI 输出时发送的信息会排队，等本轮结束后再发送（与 Claude App 相同）。"
            }
 -        },
--        "th" : {
+-        "ru" : {
 +        }
 +      }
 +    },
@@ -637917,11 +637927,9 @@ index 5a418c6..8bec2b2 100644
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "สูงพิเศษ"
+-            "value" : "Ультра"
 +            "value" : "AI 输出时发送的信息会在当前工具调用结束后插入，AI 立即回应它。"
-           }
--        },
--        "tr" : {
++          }
 +        }
 +      }
 +    },
@@ -637929,17 +637937,54 @@ index 5a418c6..8bec2b2 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Detected a %@-compatible endpoint; the provider will be created in that format."
+           }
+         },
+-        "th" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "สูงพิเศษ"
++            "value" : "检测到 %@ 兼容端点，将按该格式创建服务商。"
++          }
++        }
++      }
++    },
++    "Content" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Content"
+           }
+         },
+-        "tr" : {
++        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Ultra"
-+            "value" : "Detected a %@-compatible endpoint; the provider will be created in that format."
++            "value" : "内容"
++          }
++        }
++      }
++    },
++    "Tool Failed" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Failed"
            }
          },
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "极限"
-+            "value" : "检测到 %@ 兼容端点，将按该格式创建服务商。"
++            "value" : "运行失败"
 +          }
 +        }
 +      }
@@ -641556,16 +641601,20 @@ index 5a418c6..8bec2b2 100644
 -    "Upload (This Device)" : {
 +    "Weekly" : {
 +      "extractionState" : "manual",
-+      "localizations" : {
+       "localizations" : {
+-        "de" : {
 +        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Upload (dieses Gerät)"
 +            "value" : "Weekly"
-+          }
-+        },
+           }
+         },
+-        "en" : {
 +        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Upload (This Device)"
 +            "value" : "每周"
 +          }
 +        },
@@ -641578,18 +641627,16 @@ index 5a418c6..8bec2b2 100644
 +      }
 +    },
 +    "Welcome to Minis" : {
-       "localizations" : {
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Upload (dieses Gerät)"
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Willkommen bei Minis"
-           }
-         },
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Upload (This Device)"
++          }
++        },
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Welcome to Minis Pro"
            }
          },
@@ -693021,7 +693068,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..db721c8 100644
+index e1b5472..74f23a2 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -693161,6 +693208,15 @@ index e1b5472..db721c8 100644
  
              // Content area — `blockUpdateTick` dependency ensures live refresh
              let _ = blockUpdateTick
+@@ -1051,7 +1058,7 @@ struct ToolLiveSheet: View {
+         // distribute space between the fixed chrome and the flexible content.
+         // On iPhone `.infinity` just fills the sheet detent as before.
+         .frame(maxWidth: .infinity, maxHeight: .infinity)
+-        .background(Color(UIColor.systemGroupedBackground))
++        .background(Color(UIColor.systemBackground))
+         .onAppear {
+             startBrowserTimer()
+             if isLive && isCurrentShell { resourceMonitor.start() }
 @@ -1084,11 +1091,11 @@ struct ToolLiveSheet: View {
          .onReceive(block.objectWillChange) { _ in
              blockUpdateTick += 1
@@ -693175,30 +693231,41 @@ index e1b5472..db721c8 100644
              if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
                  activeSheet = .linkPreview(url)
                  return .handled
-@@ -1143,10 +1150,10 @@ struct ToolLiveSheet: View {
+@@ -1143,14 +1150,15 @@ struct ToolLiveSheet: View {
      private var sheetNavBar: some View {
          VStack(spacing: 0) {
              HStack {
 -                Button { dismiss() } label: {
 -                    Image(systemName: "xmark")
+-                        .font(.system(size: 14, weight: .semibold))
+-                        .foregroundStyle(ChatColors.primaryText)
+-                        .frame(width: 32, height: 32)
+-                        .background(ChatColors.secondaryBg)
+-                        .clipShape(Circle())
 +                Button { presentationMode.wrappedValue.dismiss() } label: {
 +                    Image(systemName: CompatSymbol.resolve("xmark"))
-                         .font(.system(size: 14, weight: .semibold))
--                        .foregroundStyle(ChatColors.primaryText)
++                        .font(.system(size: 17, weight: .medium))
 +                        .foregroundColor(ChatColors.primaryText)
-                         .frame(width: 32, height: 32)
-                         .background(ChatColors.secondaryBg)
-                         .clipShape(Circle())
-@@ -1159,7 +1166,7 @@ struct ToolLiveSheet: View {
++                        .frame(width: 44, height: 44)
++                        .background(Circle().fill(Color(UIColor.secondarySystemBackground)))
++                        .overlay(Circle().stroke(Color(UIColor.separator).opacity(0.4), lineWidth: 0.5))
+                 }
++                .buttonStyle(.plain)
+ 
+                 Spacer()
+ 
+@@ -1159,8 +1167,8 @@ struct ToolLiveSheet: View {
                  // out to the step pill's trailing column (under the
                  // elapsed-duration "5s" text) so it lives next to where the
                  // user is already scanning timing info.
 -                Text("Minis Computer")
+-                    .font(.system(size: 15, weight: .semibold))
 +                Text(AppLocalized("Minis Computer"))
-                     .font(.system(size: 15, weight: .semibold))
++                    .font(.system(size: 18, weight: .semibold))
  
                  Spacer()
-@@ -1170,14 +1177,14 @@ struct ToolLiveSheet: View {
+ 
+@@ -1170,14 +1178,14 @@ struct ToolLiveSheet: View {
                          activeSheet = .takeoverBrowser
                      } label: {
                          ZStack {
@@ -693216,7 +693283,7 @@ index e1b5472..db721c8 100644
                          .frame(width: 32, height: 32)
                          .background(ChatColors.secondaryBg)
                          .clipShape(Circle())
-@@ -1186,7 +1193,7 @@ struct ToolLiveSheet: View {
+@@ -1186,7 +1194,7 @@ struct ToolLiveSheet: View {
                      Button { activeSheet = .takeoverBrowser } label: {
                          toolIcon
                              .font(.system(size: 14))
@@ -693225,7 +693292,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1200,9 +1207,9 @@ struct ToolLiveSheet: View {
+@@ -1200,9 +1208,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -693237,7 +693304,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1213,9 +1220,9 @@ struct ToolLiveSheet: View {
+@@ -1213,9 +1221,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -693249,7 +693316,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1228,9 +1235,9 @@ struct ToolLiveSheet: View {
+@@ -1228,9 +1236,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -693261,7 +693328,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1243,9 +1250,9 @@ struct ToolLiveSheet: View {
+@@ -1243,9 +1251,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -693273,7 +693340,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1257,9 +1264,9 @@ struct ToolLiveSheet: View {
+@@ -1257,9 +1265,9 @@ struct ToolLiveSheet: View {
                          navCopyDone = true
                          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { navCopyDone = false }
                      } label: {
@@ -693285,7 +693352,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1276,21 +1283,21 @@ struct ToolLiveSheet: View {
+@@ -1276,21 +1284,21 @@ struct ToolLiveSheet: View {
                              guard let childId, let sid = sessionId,
                                    let parent = ViewModelCache.shared.get(for: sid) else { return }
                              AppLogger(category: "ToolLiveSheet").info("[agent] resume tapped child=\(childId.prefix(8))")
@@ -693311,7 +693378,7 @@ index e1b5472..db721c8 100644
                      }
                      // [T-agent-detail-buttons] An agent block has no shell
                      // command to prefill; its top-right action is the child's
-@@ -1323,20 +1330,20 @@ struct ToolLiveSheet: View {
+@@ -1323,20 +1331,20 @@ struct ToolLiveSheet: View {
                          let title = block.toolSummary ?? block.toolDescription
                          activeSheet = .agentTranscript(HelperSheetTarget(id: childId, title: title))
                      } label: {
@@ -693336,7 +693403,7 @@ index e1b5472..db721c8 100644
                              .frame(width: 32, height: 32)
                              .background(ChatColors.secondaryBg)
                              .clipShape(Circle())
-@@ -1349,7 +1356,7 @@ struct ToolLiveSheet: View {
+@@ -1349,7 +1357,7 @@ struct ToolLiveSheet: View {
          .padding(.vertical, 10)
          .background(Color(UIColor.systemBackground))
          .fullScreenCover(isPresented: $showTerminal) {
@@ -693345,7 +693412,7 @@ index e1b5472..db721c8 100644
                  // Pre-fill the shell command the tool is currently running,
                  // WITHOUT a trailing newline — the user can review/edit and
                  // press Enter themselves (intentional, not auto-run).
-@@ -1408,17 +1415,17 @@ struct ToolLiveSheet: View {
+@@ -1408,17 +1416,17 @@ struct ToolLiveSheet: View {
      @ViewBuilder
      private var toolIcon: some View {
          switch block.kind {
@@ -693374,7 +693441,7 @@ index e1b5472..db721c8 100644
          case .thinking: Image("ThinkingIcon")
          }
      }
-@@ -1553,7 +1560,7 @@ struct ToolLiveSheet: View {
+@@ -1553,7 +1561,7 @@ struct ToolLiveSheet: View {
                          if !action.isEmpty {
                              Text(action)
                                  .font(.system(size: 12, weight: .semibold))
@@ -693383,7 +693450,7 @@ index e1b5472..db721c8 100644
                                  .padding(.horizontal, 10)
                                  .padding(.vertical, 5)
                                  .background(Color.blue)
-@@ -1589,7 +1596,7 @@ struct ToolLiveSheet: View {
+@@ -1589,7 +1597,7 @@ struct ToolLiveSheet: View {
                      .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 3)
                      .contextMenu {
                          Button { UIPasteboard.general.image = image } label: {
@@ -693392,7 +693459,7 @@ index e1b5472..db721c8 100644
                          }
                      }
                      .padding(.horizontal, 12)
-@@ -1600,12 +1607,12 @@ struct ToolLiveSheet: View {
+@@ -1600,12 +1608,12 @@ struct ToolLiveSheet: View {
                          VStack(spacing: 0) {
                              // Title bar
                              HStack(spacing: 6) {
@@ -693409,7 +693476,7 @@ index e1b5472..db721c8 100644
                                      .lineLimit(1)
                              }
                              .frame(maxWidth: .infinity)
-@@ -1622,12 +1629,12 @@ struct ToolLiveSheet: View {
+@@ -1622,12 +1630,12 @@ struct ToolLiveSheet: View {
                                  LazyRevealChunks(chunks: Self.chunkedLines(text), resetKey: block.id) { t in
                                      Text(t)
                                          .font(.system(size: 13, design: .monospaced))
@@ -693424,7 +693491,7 @@ index e1b5472..db721c8 100644
                              .padding(.vertical, 14)
                          }
                          .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -1657,7 +1664,7 @@ struct ToolLiveSheet: View {
+@@ -1657,7 +1665,7 @@ struct ToolLiveSheet: View {
                          if !action.isEmpty {
                              Text(action)
                                  .font(.system(size: 12, weight: .semibold))
@@ -693433,7 +693500,7 @@ index e1b5472..db721c8 100644
                                  .padding(.horizontal, 10)
                                  .padding(.vertical, 5)
                                  .background(Color.blue)
-@@ -1681,12 +1688,12 @@ struct ToolLiveSheet: View {
+@@ -1681,12 +1689,12 @@ struct ToolLiveSheet: View {
                      VStack(spacing: 0) {
                          // Title bar
                          HStack(spacing: 6) {
@@ -693450,7 +693517,7 @@ index e1b5472..db721c8 100644
                                  .lineLimit(1)
                          }
                          .frame(maxWidth: .infinity)
-@@ -1701,12 +1708,12 @@ struct ToolLiveSheet: View {
+@@ -1701,12 +1709,12 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: Self.chunkedLines(text), resetKey: block.id) { t in
                                  Text(t)
                                      .font(.system(size: 13, design: .monospaced))
@@ -693465,24 +693532,67 @@ index e1b5472..db721c8 100644
                          .padding(.vertical, 14)
                      }
                      .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -1746,14 +1753,14 @@ struct ToolLiveSheet: View {
-                                 .padding(.top, 14)
- 
-                             LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
+@@ -1737,30 +1745,38 @@ struct ToolLiveSheet: View {
+                     let output = text.hasPrefix(cmdPrefix) ? String(text.dropFirst(cmdPrefix.count)) : text
+                     let chunks = Self.chunkedLines(output.isEmpty ? " " : output)
+                     ScrollView {
+-                        VStack(alignment: .leading, spacing: 0) {
+-                            Text("$ \(cmd)")
+-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+-                                .foregroundColor(.white)
++                        // [T-claude-tool-detail] Labelled cards, as in the live view.
++                        VStack(alignment: .leading, spacing: 10) {
++                            Text(AppLocalized("Command"))
++                                .font(.system(size: 15))
++                                .foregroundColor(.secondary)
++                            Text(verbatim: cmd)
++                                .font(.system(size: 14, design: .monospaced))
++                                .foregroundColor(.primary)
++                                .compatTextSelection(.enabled)
+                                 .frame(maxWidth: .infinity, alignment: .leading)
+-                                .padding(.horizontal, 14)
+-                                .padding(.top, 14)
+-
+-                            LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
 -                                Text(attributedShellLine(text))
-+                                attributedShellLine(text)
-                                     .font(.system(size: 13, design: .monospaced))
-                                     .foregroundColor(accentColor)
-                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                     .padding(.horizontal, 14)
+-                                    .font(.system(size: 13, design: .monospaced))
+-                                    .foregroundColor(accentColor)
+-                                    .frame(maxWidth: .infinity, alignment: .leading)
+-                                    .padding(.horizontal, 14)
++                                .padding(14)
++                                .modifier(ComputerCardSurface())
++                            Text(AppLocalized("Output"))
++                                .font(.system(size: 15))
++                                .foregroundColor(.secondary)
++                                .padding(.top, 8)
++                            VStack(alignment: .leading, spacing: 0) {
++                                LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
++                                    attributedShellLine(text)
++                                        .font(.system(size: 14, design: .monospaced))
++                                        .foregroundColor(.primary)
++                                        .frame(maxWidth: .infinity, alignment: .leading)
++                                        .padding(.horizontal, 14)
++                                }
                              }
++                            .compatTextSelection(.enabled)
++                            .padding(.vertical, 14)
++                            .frame(maxWidth: .infinity, minHeight: cardMinHeight * 0.6, alignment: .topLeading)
++                            .modifier(ComputerCardSurface())
                          }
 -                        .textSelection(.enabled)
-+                        .compatTextSelection(.enabled)
-                         .padding(.bottom, 14)
-                         .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
-                         .background(Color.black)
-@@ -1769,7 +1776,7 @@ struct ToolLiveSheet: View {
+-                        .padding(.bottom, 14)
+-                        .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
+-                        .background(Color.black)
+-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.25, alpha: 1) : UIColor(white: 0.82, alpha: 1) }), lineWidth: 0.5))
+-                        .padding(.horizontal, 12)
+-                        .padding(.top, 12)
++                        .padding(.horizontal, 16)
++                        .padding(.top, 14)
+                         .padding(.bottom, 16)
+                     }
+                 } else {
+@@ -1769,7 +1785,7 @@ struct ToolLiveSheet: View {
                              if !contentHeader.isEmpty {
                                  Text(contentHeader)
                                      .font(.system(size: 12, weight: .medium))
@@ -693491,12 +693601,14 @@ index e1b5472..db721c8 100644
                                      .padding(.horizontal, 16)
                                      .padding(.top, 16)
                                      .padding(.bottom, 8)
-@@ -1784,13 +1791,13 @@ struct ToolLiveSheet: View {
+@@ -1783,18 +1799,17 @@ struct ToolLiveSheet: View {
+                             VStack(alignment: .leading, spacing: 0) {
                                  LazyRevealChunks(chunks: Self.chunkedLines(text.isEmpty ? " " : text), resetKey: block.id) { t in
                                      Text(t)
-                                         .font(.system(size: 13, design: .monospaced))
+-                                        .font(.system(size: 13, design: .monospaced))
 -                                        .foregroundStyle(accentColor)
-+                                        .foregroundColor(accentColor)
++                                        .font(.system(size: 14, design: .monospaced))
++                                        .foregroundColor(.primary)
                                          .frame(maxWidth: .infinity, alignment: .leading)
                                          .padding(.horizontal, 14)
                                  }
@@ -693505,9 +693617,15 @@ index e1b5472..db721c8 100644
 -                            .textSelection(.enabled)
 +                            .compatTextSelection(.enabled)
                              .padding(.vertical, 14)
-                             .background(Color(white: 0.12))
-                             .clipShape(RoundedRectangle(cornerRadius: 10))
-@@ -1806,16 +1813,16 @@ struct ToolLiveSheet: View {
+-                            .background(Color(white: 0.12))
+-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+-                            .padding(.horizontal, 12)
++                            .modifier(ComputerCardSurface())
++                            .padding(.horizontal, 16)
+                         }
+                         .padding(.bottom, 16)
+                     }
+@@ -1806,16 +1821,16 @@ struct ToolLiveSheet: View {
      /// Minimal info stub for file_read in snapshot view — avoids duplicating content already shown in chat.
      private func fileReadInfoView(fileName: String, charCount: Int) -> some View {
          HStack(spacing: 6) {
@@ -693528,7 +693646,7 @@ index e1b5472..db721c8 100644
          }
          .frame(maxWidth: .infinity, alignment: .leading)
          .padding(.horizontal, 16)
-@@ -1887,16 +1894,16 @@ struct ToolLiveSheet: View {
+@@ -1887,16 +1902,16 @@ struct ToolLiveSheet: View {
                              VStack(spacing: 0) {
                              // Title bar — filename + byte size only
                              HStack(spacing: 6) {
@@ -693549,7 +693667,7 @@ index e1b5472..db721c8 100644
                                      .lineLimit(1)
                              }
                              .frame(maxWidth: .infinity)
-@@ -1918,7 +1925,7 @@ struct ToolLiveSheet: View {
+@@ -1918,7 +1933,7 @@ struct ToolLiveSheet: View {
                                      LazyRevealChunks(chunks: oldChunks, resetKey: block.id) { text in
                                          Text(text)
                                              .font(.system(size: 13, design: .monospaced))
@@ -693558,7 +693676,7 @@ index e1b5472..db721c8 100644
                                              .frame(maxWidth: .infinity, alignment: .leading)
                                              .padding(.horizontal, 14)
                                              .padding(.vertical, 2)
-@@ -1931,7 +1938,7 @@ struct ToolLiveSheet: View {
+@@ -1931,7 +1946,7 @@ struct ToolLiveSheet: View {
                                      LazyRevealChunks(chunks: newChunks, resetKey: block.id) { text in
                                          Text(text)
                                              .font(.system(size: 13, design: .monospaced))
@@ -693567,7 +693685,7 @@ index e1b5472..db721c8 100644
                                              .frame(maxWidth: .infinity, alignment: .leading)
                                              .padding(.horizontal, 14)
                                              .padding(.vertical, 2)
-@@ -1939,7 +1946,7 @@ struct ToolLiveSheet: View {
+@@ -1939,7 +1954,7 @@ struct ToolLiveSheet: View {
                                      }
                                  }
                              }
@@ -693576,7 +693694,7 @@ index e1b5472..db721c8 100644
  
                              // Result info section (inside the card, separated by divider).
                              // Spacer pushes the footer to the bottom of the card when
-@@ -1970,10 +1977,10 @@ struct ToolLiveSheet: View {
+@@ -1970,10 +1985,10 @@ struct ToolLiveSheet: View {
                                      HStack(spacing: 4) {
                                          Text(label)
                                              .font(.system(size: 13, weight: .semibold))
@@ -693589,7 +693707,7 @@ index e1b5472..db721c8 100644
                                              .lineLimit(1)
                                              .truncationMode(.middle)
                                          Spacer()
-@@ -1986,14 +1993,14 @@ struct ToolLiveSheet: View {
+@@ -1986,14 +2001,14 @@ struct ToolLiveSheet: View {
                                          // lines to keep the card height bounded.
                                          Text(Self.trimmedErrorMessage(errText))
                                              .font(.system(size: 12, design: .monospaced))
@@ -693607,7 +693725,7 @@ index e1b5472..db721c8 100644
                                      }
                                  }
                                  .padding(.horizontal, 14)
-@@ -2086,17 +2093,17 @@ struct ToolLiveSheet: View {
+@@ -2086,17 +2101,17 @@ struct ToolLiveSheet: View {
          VStack(spacing: 0) {
              // Title bar
              HStack(spacing: 6) {
@@ -693630,7 +693748,7 @@ index e1b5472..db721c8 100644
              }
              .padding(.horizontal, 12)
              .padding(.vertical, 10)
-@@ -2110,12 +2117,12 @@ struct ToolLiveSheet: View {
+@@ -2110,12 +2125,12 @@ struct ToolLiveSheet: View {
                  LazyRevealChunks(chunks: Self.chunkedLines(script), resetKey: block.id) { t in
                      Text(t)
                          .font(.system(size: 12, design: .monospaced))
@@ -693645,7 +693763,7 @@ index e1b5472..db721c8 100644
              .padding(.vertical, 12)
          }
          .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2136,16 +2143,16 @@ struct ToolLiveSheet: View {
+@@ -2136,16 +2151,16 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -693666,7 +693784,7 @@ index e1b5472..db721c8 100644
                      }
                      .frame(maxWidth: .infinity)
                      .padding(.vertical, 10)
-@@ -2161,7 +2168,7 @@ struct ToolLiveSheet: View {
+@@ -2161,7 +2176,7 @@ struct ToolLiveSheet: View {
                              ForEach(Self.liveChunkedLines(memoryContent.isEmpty ? " " : memoryContent), id: \.id) { chunk in
                                  Text(chunk.text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -693675,7 +693793,7 @@ index e1b5472..db721c8 100644
                                      .frame(maxWidth: .infinity, alignment: .leading)
                                      .padding(.horizontal, 14)
                              }
-@@ -2169,13 +2176,13 @@ struct ToolLiveSheet: View {
+@@ -2169,13 +2184,13 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: Self.chunkedLines(memoryContent.isEmpty ? " " : memoryContent), resetKey: block.id) { text in
                                  Text(text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -693691,7 +693809,7 @@ index e1b5472..db721c8 100644
                      .padding(.vertical, 14)
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2211,17 +2218,17 @@ struct ToolLiveSheet: View {
+@@ -2211,17 +2226,17 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -693713,7 +693831,7 @@ index e1b5472..db721c8 100644
                          }
                      }
                      .frame(maxWidth: .infinity)
-@@ -2232,11 +2239,11 @@ struct ToolLiveSheet: View {
+@@ -2232,11 +2247,11 @@ struct ToolLiveSheet: View {
  
                      Text(body)
                          .font(.system(size: 13, design: .monospaced))
@@ -693727,7 +693845,7 @@ index e1b5472..db721c8 100644
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
                  .clipShape(RoundedRectangle(cornerRadius: 10))
-@@ -2246,12 +2253,12 @@ struct ToolLiveSheet: View {
+@@ -2246,12 +2261,12 @@ struct ToolLiveSheet: View {
  
                  if !path.isEmpty {
                      HStack(spacing: 6) {
@@ -693743,7 +693861,7 @@ index e1b5472..db721c8 100644
                              .lineLimit(1)
                              .truncationMode(.middle)
                      }
-@@ -2292,16 +2299,16 @@ struct ToolLiveSheet: View {
+@@ -2292,16 +2307,16 @@ struct ToolLiveSheet: View {
                  VStack(spacing: 0) {
                      // Title bar
                      HStack(spacing: 6) {
@@ -693764,7 +693882,7 @@ index e1b5472..db721c8 100644
                      }
                      .frame(maxWidth: .infinity)
                      .padding(.vertical, 10)
-@@ -2317,7 +2324,7 @@ struct ToolLiveSheet: View {
+@@ -2317,7 +2332,7 @@ struct ToolLiveSheet: View {
                              ForEach(chunks, id: \.id) { chunk in
                                  Text(chunk.text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -693773,7 +693891,7 @@ index e1b5472..db721c8 100644
                                      .frame(maxWidth: .infinity, alignment: .leading)
                                      .padding(.horizontal, 14)
                              }
-@@ -2325,13 +2332,13 @@ struct ToolLiveSheet: View {
+@@ -2325,13 +2340,13 @@ struct ToolLiveSheet: View {
                              LazyRevealChunks(chunks: chunks, resetKey: block.id) { text in
                                  Text(text)
                                      .font(.system(size: 13, design: .monospaced))
@@ -693789,7 +693907,7 @@ index e1b5472..db721c8 100644
                      .padding(.vertical, 14)
                  }
                  .background(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.94, alpha: 1) }))
-@@ -2349,18 +2356,18 @@ struct ToolLiveSheet: View {
+@@ -2349,18 +2364,18 @@ struct ToolLiveSheet: View {
                  }()
                  if let fullPath = footerPath {
                      HStack(spacing: 6) {
@@ -693812,7 +693930,7 @@ index e1b5472..db721c8 100644
                      }
                      .padding(.horizontal, 12)
                      .padding(.vertical, 10)
-@@ -2435,13 +2442,13 @@ struct ToolLiveSheet: View {
+@@ -2435,13 +2450,13 @@ struct ToolLiveSheet: View {
                  Button {
                      revealedChunkCount = min(revealedChunkCount + Self.lazyRenderBatchChunks, totalChunks)
                  } label: {
@@ -693828,46 +693946,104 @@ index e1b5472..db721c8 100644
                          .font(.system(size: 13, weight: .medium))
                  }
              }
-@@ -2519,7 +2526,7 @@ struct ToolLiveSheet: View {
-                             .padding(.top, 14)
- 
-                         ForEach(chunks, id: \.id) { chunk in
+@@ -2510,51 +2525,57 @@ struct ToolLiveSheet: View {
+                     // [T-ios-tool-result-lazy-render] In the detail (non-live)
+                     // view reveal only an initial window and grow on scroll.
+                     let chunks = isLive ? allChunks : Array(allChunks.prefix(max(revealedChunkCount, 1)))
+-                    VStack(alignment: .leading, spacing: 0) {
+-                        Text("$ \(cmd)")
+-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+-                            .foregroundColor(.white)
++                    // [T-claude-tool-detail] Same look as the tool detail:
++                    // labelled, rounded cards instead of a black terminal.
++                    VStack(alignment: .leading, spacing: 10) {
++                        Text(AppLocalized("Command"))
++                            .font(.system(size: 15))
++                            .foregroundColor(.secondary)
++                        Text(verbatim: cmd)
++                            .font(.system(size: 14, design: .monospaced))
++                            .foregroundColor(.primary)
++                            .compatTextSelection(.enabled)
+                             .frame(maxWidth: .infinity, alignment: .leading)
+-                            .padding(.horizontal, 14)
+-                            .padding(.top, 14)
+-
+-                        ForEach(chunks, id: \.id) { chunk in
 -                            Text(attributedShellLine(chunk.text))
-+                            attributedShellLine(chunk.text)
-                                 .font(.system(size: 13, design: .monospaced))
-                                 .foregroundColor(accentColor)
-                                 .frame(maxWidth: .infinity, alignment: .leading)
-@@ -2533,24 +2540,24 @@ struct ToolLiveSheet: View {
-                         Color.clear.frame(height: 1).id("end")
-                     }
-                     .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
--                    .textSelection(.enabled)
-+                    .compatTextSelection(.enabled)
-                     .padding(.bottom, isLive ? 24 : 14)
-                     .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
-                     .background(Color.black)
--                    .overlay(alignment: .bottom) {
-+                    .overlay(Group {
-                         if isLive {
-                             HStack(spacing: 12) {
-                                 Text(resourceMonitor.formattedCPU)
--                                    .foregroundStyle(.green)
-+                                    .foregroundColor(.green)
-                                 Text(resourceMonitor.formattedMem())
--                                    .foregroundStyle(.green)
-+                                    .foregroundColor(.green)
-                             }
-                             .font(.system(size: 11, weight: .medium, design: .monospaced))
-                             .frame(maxWidth: .infinity)
-                             .padding(.vertical, 5)
-                             .background(Color(white: 0.08))
+-                                .font(.system(size: 13, design: .monospaced))
+-                                .foregroundColor(accentColor)
+-                                .frame(maxWidth: .infinity, alignment: .leading)
+-                                .padding(.horizontal, 14)
+-                        }
+-
+-                        if !isLive {
+-                            loadMoreFooter(totalChunks: allChunks.count)
++                            .padding(14)
++                            .modifier(ComputerCardSurface())
++                        HStack {
++                            Text(AppLocalized("Output"))
++                                .font(.system(size: 15))
++                                .foregroundColor(.secondary)
++                            Spacer()
++                            if isLive {
++                                HStack(spacing: 10) {
++                                    Text(resourceMonitor.formattedCPU)
++                                    Text(resourceMonitor.formattedMem())
++                                }
++                                .font(.system(size: 11, weight: .medium, design: .monospaced))
++                                .foregroundColor(.secondary)
++                            }
                          }
++                        .padding(.top, 8)
++                        VStack(alignment: .leading, spacing: 0) {
++                            ForEach(chunks, id: \.id) { chunk in
++                                attributedShellLine(chunk.text)
++                                    .font(.system(size: 14, design: .monospaced))
++                                    .foregroundColor(.primary)
++                                    .frame(maxWidth: .infinity, alignment: .leading)
++                                    .padding(.horizontal, 14)
++                            }
+ 
+-                        Color.clear.frame(height: 1).id("end")
 -                    }
-+                    }, alignment: .bottom)
-                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.25, alpha: 1) : UIColor(white: 0.82, alpha: 1) }), lineWidth: 0.5))
-                     .padding(.horizontal, 12)
-@@ -2562,7 +2569,7 @@ struct ToolLiveSheet: View {
+-                    .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
+-                    .textSelection(.enabled)
+-                    .padding(.bottom, isLive ? 24 : 14)
+-                    .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
+-                    .background(Color.black)
+-                    .overlay(alignment: .bottom) {
+-                        if isLive {
+-                            HStack(spacing: 12) {
+-                                Text(resourceMonitor.formattedCPU)
+-                                    .foregroundStyle(.green)
+-                                Text(resourceMonitor.formattedMem())
+-                                    .foregroundStyle(.green)
++                            if !isLive {
++                                loadMoreFooter(totalChunks: allChunks.count)
+                             }
+-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+-                            .frame(maxWidth: .infinity)
+-                            .padding(.vertical, 5)
+-                            .background(Color(white: 0.08))
++
++                            Color.clear.frame(height: 1).id("end")
+                         }
++                        .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
++                        .compatTextSelection(.enabled)
++                        .padding(.vertical, 14)
++                        .frame(maxWidth: .infinity, minHeight: cardMinHeight * 0.6, alignment: .topLeading)
++                        .modifier(ComputerCardSurface())
+                     }
+-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.25, alpha: 1) : UIColor(white: 0.82, alpha: 1) }), lineWidth: 0.5))
+-                    .padding(.horizontal, 12)
+-                    .padding(.top, 12)
++                    .padding(.horizontal, 16)
++                    .padding(.top, 14)
+                     .padding(.bottom, 16)
+                 } else {
+                     // Non-shell: header + chunked content card
+@@ -2562,7 +2583,7 @@ struct ToolLiveSheet: View {
                          if !contentHeader.isEmpty {
                              Text(contentHeader)
                                  .font(.system(size: 12, weight: .medium))
@@ -693876,16 +694052,35 @@ index e1b5472..db721c8 100644
                                  .padding(.horizontal, 16)
                                  .padding(.top, 16)
                                  .padding(.bottom, 8)
-@@ -2589,7 +2596,7 @@ struct ToolLiveSheet: View {
+@@ -2578,8 +2599,8 @@ struct ToolLiveSheet: View {
+                         VStack(alignment: .leading, spacing: 0) {
+                             ForEach(chunks, id: \.id) { chunk in
+                                 Text(chunk.text)
+-                                    .font(.system(size: 13, design: .monospaced))
+-                                    .foregroundColor(accentColor)
++                                    .font(.system(size: 14, design: .monospaced))
++                                    .foregroundColor(.primary)
+                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                     .padding(.horizontal, 14)
+                             }
+@@ -2589,12 +2610,11 @@ struct ToolLiveSheet: View {
                              Color.clear.frame(height: 1).id("end")
                          }
                          .onAppear { if !isLive { resetRevealWindow(for: allChunks) } }
 -                        .textSelection(.enabled)
 +                        .compatTextSelection(.enabled)
                          .padding(.vertical, 14)
-                         .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
-                         .background(Color(white: 0.12))
-@@ -2634,7 +2641,7 @@ struct ToolLiveSheet: View {
+-                        .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .topLeading)
+-                        .background(Color(white: 0.12))
+-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+-                        .padding(.horizontal, 12)
++                        .frame(maxWidth: .infinity, minHeight: cardMinHeight * 0.6, alignment: .topLeading)
++                        .modifier(ComputerCardSurface())
++                        .padding(.horizontal, 16)
+                     }
+                     .padding(.bottom, 16)
+                 }
+@@ -2634,7 +2654,7 @@ struct ToolLiveSheet: View {
                                  if !action.isEmpty {
                                      Text(action)
                                          .font(.system(size: 12, weight: .semibold))
@@ -693894,7 +694089,7 @@ index e1b5472..db721c8 100644
                                          .padding(.horizontal, 10)
                                          .padding(.vertical, 5)
                                          .background(Color.blue)
-@@ -2668,7 +2675,7 @@ struct ToolLiveSheet: View {
+@@ -2668,7 +2688,7 @@ struct ToolLiveSheet: View {
                              .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 3)
                              .contextMenu {
                                  Button { UIPasteboard.general.image = img } label: {
@@ -693903,7 +694098,7 @@ index e1b5472..db721c8 100644
                                  }
                              }
                              .padding(.horizontal, 12)
-@@ -2683,7 +2690,7 @@ struct ToolLiveSheet: View {
+@@ -2683,7 +2703,7 @@ struct ToolLiveSheet: View {
                              if !action.isEmpty {
                                  Text(action)
                                      .font(.system(size: 12, weight: .semibold))
@@ -693912,7 +694107,7 @@ index e1b5472..db721c8 100644
                                      .padding(.horizontal, 10)
                                      .padding(.vertical, 5)
                                      .background(Color.blue)
-@@ -2704,12 +2711,12 @@ struct ToolLiveSheet: View {
+@@ -2704,12 +2724,12 @@ struct ToolLiveSheet: View {
                      }
                      Spacer()
                      VStack(spacing: 8) {
@@ -693929,7 +694124,7 @@ index e1b5472..db721c8 100644
                      }
                      Spacer()
                  }
-@@ -2734,11 +2741,11 @@ struct ToolLiveSheet: View {
+@@ -2734,11 +2754,11 @@ struct ToolLiveSheet: View {
                  VStack(alignment: .leading, spacing: 1) {
                      Text(toolTitle)
                          .font(.system(size: 13, weight: .semibold))
@@ -693943,7 +694138,7 @@ index e1b5472..db721c8 100644
                          .lineLimit(1)
                          .truncationMode(.tail)
                  }
-@@ -2755,12 +2762,12 @@ struct ToolLiveSheet: View {
+@@ -2755,12 +2775,12 @@ struct ToolLiveSheet: View {
                          if let dur {
                              Text(Self.formatDuration(dur))
                                  .font(.system(size: 11, design: .monospaced))
@@ -693958,7 +694153,7 @@ index e1b5472..db721c8 100644
                          }
                      }
                  }
-@@ -2773,9 +2780,9 @@ struct ToolLiveSheet: View {
+@@ -2773,9 +2793,9 @@ struct ToolLiveSheet: View {
                  Button {
                      if currentIdx > 0 { withAnimation { currentIdx -= 1 } }
                  } label: {
@@ -693970,7 +694165,7 @@ index e1b5472..db721c8 100644
                  }
                  .disabled(currentIdx <= 0)
  
-@@ -2786,14 +2793,14 @@ struct ToolLiveSheet: View {
+@@ -2786,14 +2806,14 @@ struct ToolLiveSheet: View {
                          Circle()
                              .fill(.green)
                              .frame(width: 7, height: 7)
@@ -693988,7 +694183,7 @@ index e1b5472..db721c8 100644
                  }
  
                  Spacer()
-@@ -2801,9 +2808,9 @@ struct ToolLiveSheet: View {
+@@ -2801,9 +2821,9 @@ struct ToolLiveSheet: View {
                  Button {
                      if currentIdx < toolBlocks.count - 1 { withAnimation { currentIdx += 1 } }
                  } label: {
@@ -694000,7 +694195,7 @@ index e1b5472..db721c8 100644
                  }
                  .disabled(currentIdx >= toolBlocks.count - 1)
              }
-@@ -2823,17 +2830,17 @@ struct ToolLiveSheet: View {
+@@ -2823,17 +2843,17 @@ struct ToolLiveSheet: View {
                  .scaleEffect(0.7)
                  .frame(width: 20, height: 20)
          case .success:
@@ -694024,7 +694219,7 @@ index e1b5472..db721c8 100644
          case nil:
              EmptyView()
          }
-@@ -2850,9 +2857,9 @@ struct ToolLiveSheet: View {
+@@ -2850,9 +2870,9 @@ struct ToolLiveSheet: View {
          case .memoryTool: return "Minis is using Memory"
          case .delegateTool: return "Minis is using an Agent"
          case .userAskTool: return "Minis is asking you"
@@ -694037,7 +694232,7 @@ index e1b5472..db721c8 100644
          }
      }
  
-@@ -3018,7 +3025,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3018,7 +3038,7 @@ private struct ToolPreviewThumbnail: View {
          // The gradient reaches in from the edges rather than tinting the whole
          // tile: the preview underneath is the content, and a flat wash over a
          // live page or a text snapshot would hurt legibility for no gain.
@@ -694046,7 +694241,7 @@ index e1b5472..db721c8 100644
              if isSubAgentTool {
                  // A ring hugging the edge, not a wash over the tile: an inset
                  // stroke blurred just enough to read as a glow. At ~6pt on a
-@@ -3041,17 +3048,17 @@ private struct ToolPreviewThumbnail: View {
+@@ -3041,17 +3061,17 @@ private struct ToolPreviewThumbnail: View {
              RoundedRectangle(cornerRadius: 8)
                  .stroke(Color(UIColor.separator).opacity(0.4), lineWidth: 0.5)
          )
@@ -694068,7 +694263,7 @@ index e1b5472..db721c8 100644
          .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 3)
          .contentShape(Rectangle())
          .onTapGesture(perform: onTap)
-@@ -3069,7 +3076,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3069,7 +3089,7 @@ private struct ToolPreviewThumbnail: View {
          VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold, design: isShell ? .monospaced : .default))
@@ -694077,7 +694272,7 @@ index e1b5472..db721c8 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3077,7 +3084,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3077,7 +3097,7 @@ private struct ToolPreviewThumbnail: View {
  
              Text(lastLines(text, count: 12))
                  .font(.system(size: 4, design: .monospaced))
@@ -694086,7 +694281,7 @@ index e1b5472..db721c8 100644
                  .lineLimit(12)
                  .frame(maxWidth: .infinity, alignment: .leading)
                  .padding(.horizontal, 4)
-@@ -3123,7 +3130,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3123,7 +3143,7 @@ private struct ToolPreviewThumbnail: View {
          return VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold, design: isShell ? .monospaced : .default))
@@ -694095,7 +694290,7 @@ index e1b5472..db721c8 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3131,7 +3138,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3131,7 +3151,7 @@ private struct ToolPreviewThumbnail: View {
  
              Text(lastLines(displayText, count: 12))
                  .font(.system(size: 4, design: .monospaced))
@@ -694104,7 +694299,7 @@ index e1b5472..db721c8 100644
                  .lineLimit(12)
                  .frame(maxWidth: .infinity, alignment: .leading)
                  .padding(.horizontal, 4)
-@@ -3158,7 +3165,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3158,7 +3178,7 @@ private struct ToolPreviewThumbnail: View {
          return VStack(alignment: .leading, spacing: 0) {
              Text(previewHeader)
                  .font(.system(size: 6, weight: .bold))
@@ -694113,7 +694308,7 @@ index e1b5472..db721c8 100644
                  .lineLimit(1)
                  .padding(.horizontal, 4)
                  .padding(.top, 4)
-@@ -3167,7 +3174,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3167,7 +3187,7 @@ private struct ToolPreviewThumbnail: View {
              if !oldText.isEmpty {
                  Text(lastLines(oldText, count: 6).split(separator: "\n", omittingEmptySubsequences: false).map { "- " + $0 }.joined(separator: "\n"))
                      .font(.system(size: 4, design: .monospaced))
@@ -694122,7 +694317,7 @@ index e1b5472..db721c8 100644
                      .lineLimit(6)
                      .frame(maxWidth: .infinity, alignment: .leading)
                      .padding(.horizontal, 4)
-@@ -3175,7 +3182,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3175,7 +3195,7 @@ private struct ToolPreviewThumbnail: View {
              if !newText.isEmpty {
                  Text(lastLines(newText, count: 6).split(separator: "\n", omittingEmptySubsequences: false).map { "+ " + $0 }.joined(separator: "\n"))
                      .font(.system(size: 4, design: .monospaced))
@@ -694131,7 +694326,7 @@ index e1b5472..db721c8 100644
                      .lineLimit(6)
                      .frame(maxWidth: .infinity, alignment: .leading)
                      .padding(.horizontal, 4)
-@@ -3197,9 +3204,9 @@ private struct ToolPreviewThumbnail: View {
+@@ -3197,9 +3217,9 @@ private struct ToolPreviewThumbnail: View {
              } else {
                  ZStack {
                      Color(red: 0.12, green: 0.12, blue: 0.14)
@@ -694143,7 +694338,7 @@ index e1b5472..db721c8 100644
                  }
                  .frame(width: 100, height: 65)
              }
-@@ -3288,7 +3295,7 @@ private struct ToolPreviewThumbnail: View {
+@@ -3288,7 +3308,7 @@ private struct ToolPreviewThumbnail: View {
      private var accentColor: Color {
          switch block.kind {
          case .shellTool: return .green
@@ -694152,7 +694347,7 @@ index e1b5472..db721c8 100644
          case .fileWriteTool: return .blue
          case .fileEditTool: return .orange
          case .browserTool: return .blue
-@@ -3372,7 +3379,7 @@ private struct ToolStatusBar: View {
+@@ -3372,7 +3392,7 @@ private struct ToolStatusBar: View {
  
                  Text(title)
                      .font(.system(size: 13, weight: .medium))
@@ -694161,7 +694356,7 @@ index e1b5472..db721c8 100644
                      .lineLimit(1)
                      .truncationMode(.tail)
                      .contentShape(Rectangle())
-@@ -3387,9 +3394,9 @@ private struct ToolStatusBar: View {
+@@ -3387,9 +3407,9 @@ private struct ToolStatusBar: View {
              // them would fire on the same hold. The preview is an opaque card
              // because the bar's glass does not survive the lift snapshot.
              .contentShape(Rectangle())
@@ -694173,7 +694368,7 @@ index e1b5472..db721c8 100644
                  }
              } preview: {
                  MessageContextMenuPreview(text: title)
-@@ -3416,7 +3423,7 @@ private struct ToolStatusBar: View {
+@@ -3416,7 +3436,7 @@ private struct ToolStatusBar: View {
                      // spells out what the count means, so it has to stay.
                      Text("\(displayedIdx + 1)/\(toolBlocks.count)")
                          .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -694182,7 +694377,7 @@ index e1b5472..db721c8 100644
                          .accessibilityLabel(
                              AppLocalized("Tool call") + " \(displayedIdx + 1) / \(toolBlocks.count)")
  
-@@ -3477,9 +3484,9 @@ private struct ToolStatusBar: View {
+@@ -3477,9 +3497,9 @@ private struct ToolStatusBar: View {
                               enabled: Bool,
                               step: @escaping () -> Void,
                               jump: @escaping () -> Void) -> some View {
@@ -694194,7 +694389,7 @@ index e1b5472..db721c8 100644
              .frame(width: 20, height: 20)
              .contentShape(Rectangle())
              .onTapGesture { if enabled { step() } }
-@@ -3493,7 +3500,7 @@ private struct ToolStatusBar: View {
+@@ -3493,7 +3513,7 @@ private struct ToolStatusBar: View {
                  jump()
              }
              .accessibilityAddTraits(.isButton)
@@ -694203,7 +694398,7 @@ index e1b5472..db721c8 100644
      }
  
      @ViewBuilder
-@@ -3504,17 +3511,17 @@ private struct ToolStatusBar: View {
+@@ -3504,17 +3524,17 @@ private struct ToolStatusBar: View {
                  .scaleEffect(0.6)
                  .frame(width: 16, height: 16)
          case .success:
@@ -694227,6 +694422,331 @@ index e1b5472..db721c8 100644
          case nil:
              EmptyView()
          }
+@@ -3581,3 +3601,324 @@ struct ChildToolTarget: Identifiable {
+     let block: AssistantBlock
+     var id: String { block.toolUseId ?? block.id.uuidString }
+ }
++
++// MARK: - Claude-style tool detail [T-claude-tool-detail]
++
++/// What a tap on a tool call opens: the call laid out like the Claude app's
++/// tool detail — a close button and the tool's name, then "Description",
++/// "Command" (or path / arguments) and "Output" as rounded, monospaced,
++/// copyable cards. Follows a running call live. The full "Minis Computer"
++/// view stays one tap away (top right) and is still what opens directly for
++/// the tools whose detail is a live surface (browser, sub agents, questions).
++struct ToolDetailRouter: View {
++    let data: ToolSheetPresenter.SheetData
++    let onBrowserTakeover: (() -> Void)?
++    let onTakeoverDone: (() -> Void)?
++    @State private var showComputer = false
++
++    static func needsComputer(_ block: AssistantBlock) -> Bool {
++        switch block.kind {
++        case .browserTool, .delegateTool, .userAskTool: return true
++        default: return false
++        }
++    }
++
++    var body: some View {
++        if showComputer || Self.needsComputer(data.block) {
++            ToolLiveSheet(
++                toolBlocks: data.toolBlocks,
++                initialIdx: data.toolBlocks.firstIndex(where: { $0.id == data.block.id }) ?? 0,
++                toolSnapshots: data.toolSnapshots,
++                browserPool: data.browserPool,
++                onBrowserTakeover: onBrowserTakeover,
++                onTakeoverDone: onTakeoverDone
++            )
++        } else {
++            ClaudeToolDetailSheet(block: data.block) { showComputer = true }
++        }
++    }
++}
++
++struct ClaudeToolDetailSheet: View {
++    @ObservedObject var block: AssistantBlock
++    let onOpenComputer: () -> Void
++    @Environment(\.presentationMode) private var presentationMode
++
++    /// One SwiftUI Text this long already costs noticeable layout time; the
++    /// copy button still copies everything.
++    static let maxShownChars = 30_000
++
++    private var title: String {
++        switch block.kind {
++        case .shellTool: return "Bash"
++        case .fileReadTool: return "Read"
++        case .fileWriteTool: return "Write"
++        case .fileEditTool: return "Edit"
++        case .readImageTool: return "Read Image"
++        case .memoryTool: return "Memory"
++        case .browserTool: return "Browser"
++        case .delegateTool: return "Agent"
++        default: return AppLocalized("Tool")
++        }
++    }
++
++    private var descriptionText: String? {
++        if let s = block.toolSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { return s }
++        switch block.kind {
++        case .shellTool, .fileReadTool, .fileWriteTool, .fileEditTool, .readImageTool:
++            return nil  // the input card below already says it
++        default:
++            let d = block.toolDescription
++            return d.isEmpty ? nil : d
++        }
++    }
++
++    private var inputArgs: [String: Any]? {
++        guard let json = block.toolInputArgs, let data = json.data(using: .utf8) else { return nil }
++        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
++    }
++
++    /// (label, text) for the input card.
++    private var inputCard: (String, String)? {
++        switch block.kind {
++        case .shellTool(let cmd):
++            let c = cmd.isEmpty ? block.toolDescription : cmd
++            return c.isEmpty ? nil : (AppLocalized("Command"), c)
++        case .fileReadTool(let p), .fileWriteTool(let p), .fileEditTool(let p), .readImageTool(let p):
++            return p.isEmpty ? nil : (AppLocalized("Path"), p)
++        default:
++            guard let json = block.toolInputArgs, !json.isEmpty else { return nil }
++            if let obj = inputArgs,
++               let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
++               let text = String(data: pretty, encoding: .utf8) {
++                return (AppLocalized("Arguments"), text)
++            }
++            return (AppLocalized("Arguments"), json)
++        }
++    }
++
++    private var outputText: String {
++        var text = block.content
++        if case .shellTool(let cmd) = block.kind {
++            let prefix = "$ \(cmd)\n"
++            if text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
++        }
++        return text
++    }
++
++    private var isRunning: Bool {
++        switch block.toolStatus {
++        case .streaming, .running: return true
++        default: return false
++        }
++    }
++
++    private var failureMessage: String? {
++        if case .failed(let message) = block.toolStatus { return message }
++        return nil
++    }
++
++    var body: some View {
++        VStack(spacing: 0) {
++            header
++            ScrollView {
++                VStack(alignment: .leading, spacing: 22) {
++                    statusRow
++                    if let d = descriptionText {
++                        section(AppLocalized("Description")) {
++                            Text(d)
++                                .font(.system(size: 16))
++                                .foregroundColor(.primary)
++                                .compatTextSelection(.enabled)
++                                .frame(maxWidth: .infinity, alignment: .leading)
++                                .padding(14)
++                                .modifier(DetailCardSurface())
++                        }
++                    }
++                    if let card = inputCard {
++                        section(card.0) { DetailCodeCard(text: card.1) }
++                    }
++                    if case .fileWriteTool = block.kind,
++                       let written = (block.streamingFileContent ?? (inputArgs?["content"] as? String)),
++                       !written.isEmpty {
++                        section(AppLocalized("Content")) { DetailCodeCard(text: written) }
++                    }
++                    if case .fileEditTool = block.kind,
++                       let old = inputArgs?["old_string"] as? String,
++                       let new = inputArgs?["new_string"] as? String {
++                        section(AppLocalized("Changes")) { DetailDiffCard(old: old, new: new) }
++                    }
++                    if case .readImageTool = block.kind,
++                       let img = block.imageFilePath.flatMap({ UIImage(contentsOfFile: $0) }) {
++                        section(AppLocalized("Output")) {
++                            Image(uiImage: img)
++                                .resizable()
++                                .scaledToFit()
++                                .clipShape(RoundedRectangle(cornerRadius: 14))
++                        }
++                    } else if !outputText.isEmpty {
++                        section(AppLocalized("Output")) { DetailCodeCard(text: outputText) }
++                    }
++                }
++                .padding(.horizontal, 18)
++                .padding(.top, 6)
++                .padding(.bottom, 28)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++        .background(Color(UIColor.systemBackground))
++    }
++
++    private var header: some View {
++        ZStack {
++            Text(title)
++                .font(.system(size: 18, weight: .semibold))
++                .lineLimit(1)
++                .padding(.horizontal, 64)
++            HStack {
++                Button { presentationMode.wrappedValue.dismiss() } label: {
++                    Image(systemName: CompatSymbol.resolve("xmark"))
++                        .font(.system(size: 17, weight: .medium))
++                        .foregroundColor(.primary)
++                        .frame(width: 44, height: 44)
++                        .background(Circle().fill(Color(UIColor.secondarySystemBackground)))
++                        .overlay(Circle().stroke(Color(UIColor.separator).opacity(0.4), lineWidth: 0.5))
++                }
++                .buttonStyle(.plain)
++                .accessibilityLabel(AppLocalized("Close"))
++                Spacer()
++                Button(action: onOpenComputer) {
++                    Image(systemName: CompatSymbol.resolve("desktopcomputer"))
++                        .font(.system(size: 16, weight: .medium))
++                        .foregroundColor(.primary)
++                        .frame(width: 44, height: 44)
++                        .background(Circle().fill(Color(UIColor.secondarySystemBackground)))
++                }
++                .buttonStyle(.plain)
++                .accessibilityLabel(AppLocalized("Minis Computer"))
++            }
++        }
++        .padding(.horizontal, 16)
++        .padding(.top, 14)
++        .padding(.bottom, 10)
++    }
++
++    @ViewBuilder
++    private var statusRow: some View {
++        if isRunning {
++            HStack(spacing: 8) {
++                ProgressView()
++                Text(AppLocalized("Running"))
++                    .font(.system(size: 14))
++                    .foregroundColor(.secondary)
++            }
++        } else if let message = failureMessage {
++            Text(message.isEmpty ? AppLocalized("Tool Failed") : message)
++                .font(.system(size: 14))
++                .foregroundColor(.red)
++                .compatTextSelection(.enabled)
++        } else if let duration = block.toolDuration {
++            Text(ToolGroupRowView.durationText(duration))
++                .font(.system(size: 14))
++                .foregroundColor(.secondary)
++        }
++    }
++
++    private func section<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
++        VStack(alignment: .leading, spacing: 10) {
++            Text(label)
++                .font(.system(size: 15))
++                .foregroundColor(.secondary)
++            content()
++        }
++    }
++}
++
++/// Rounded card surface shared by the detail cards.
++private struct DetailCardSurface: ViewModifier {
++    func body(content: Content) -> some View {
++        content
++            .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemBackground)))
++            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(UIColor.separator).opacity(0.35), lineWidth: 0.5))
++    }
++}
++
++/// Monospaced, selectable text with a copy button in the top right corner.
++private struct DetailCodeCard: View {
++    let text: String
++    @State private var copied = false
++
++    var body: some View {
++        let shown = text.count > ClaudeToolDetailSheet.maxShownChars
++            ? String(text.prefix(ClaudeToolDetailSheet.maxShownChars)) + "\n…"
++            : text
++        ZStack(alignment: .topTrailing) {
++            Text(verbatim: shown)
++                .font(.system(size: 14, design: .monospaced))
++                .foregroundColor(.primary)
++                .lineSpacing(3)
++                .compatTextSelection(.enabled)
++                .frame(maxWidth: .infinity, alignment: .leading)
++                .padding(.vertical, 14)
++                .padding(.leading, 14)
++                .padding(.trailing, 44)
++            Button {
++                UIPasteboard.general.string = text
++                copied = true
++                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
++            } label: {
++                Image(systemName: CompatSymbol.resolve(copied ? "checkmark" : "doc.on.doc"))
++                    .font(.system(size: 15))
++                    .foregroundColor(copied ? .green : .secondary)
++                    .frame(width: 40, height: 40)
++            }
++            .buttonStyle(.plain)
++            .accessibilityLabel(AppLocalized("Copy"))
++        }
++        .modifier(DetailCardSurface())
++    }
++}
++
++/// An edit's old and new text as removed / added lines.
++private struct DetailDiffCard: View {
++    let old: String
++    let new: String
++
++    var body: some View {
++        let removed = old.components(separatedBy: "\n").prefix(1500)
++        let added = new.components(separatedBy: "\n").prefix(1500)
++        VStack(alignment: .leading, spacing: 0) {
++            ForEach(Array(removed.enumerated()), id: \.offset) { _, line in
++                diffLine("- " + line, color: .red)
++            }
++            ForEach(Array(added.enumerated()), id: \.offset) { _, line in
++                diffLine("+ " + line, color: .green)
++            }
++        }
++        .padding(.vertical, 10)
++        .compatTextSelection(.enabled)
++        .modifier(DetailCardSurface())
++    }
++
++    private func diffLine(_ text: String, color: Color) -> some View {
++        Text(verbatim: text)
++            .font(.system(size: 13, design: .monospaced))
++            .foregroundColor(color)
++            .frame(maxWidth: .infinity, alignment: .leading)
++            .padding(.horizontal, 14)
++            .padding(.vertical, 1)
++            .background(color.opacity(0.08))
++    }
++}
++
++
++/// [T-claude-tool-detail] Card surface for the Minis Computer view, matching
++/// the tool detail's cards.
++private struct ComputerCardSurface: ViewModifier {
++    func body(content: Content) -> some View {
++        content
++            .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemBackground)))
++            .clipShape(RoundedRectangle(cornerRadius: 14))
++            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(UIColor.separator).opacity(0.35), lineWidth: 0.5))
++    }
++}
 diff --git a/src/ios/Views/Chat/UsageStatsView.swift b/src/ios/Views/Chat/UsageStatsView.swift
 index 3d47f6c..da901dd 100644
 --- a/src/ios/Views/Chat/UsageStatsView.swift

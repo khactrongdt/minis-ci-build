@@ -40,6 +40,8 @@
 2. 端点识别：`ProviderEndpointDetector`（ProviderTypes.swift）。添加 API Key 服务商时按 URL 决定格式（路径含 anthropic/claude 或 /v1/messages → Anthropic；/chat/completions → OpenAI；/responses → Responses），表单里实时提示；启动时 `repairMisdetectedEndpointFormats()` 把已建错的 OpenAI 实例改成 Anthropic（id/密钥/模型保留）。
 3. iPad 收起键点两次：`PastableUITextView` 外部收起后 1 秒内只允许真实触摸重新聚焦，其它来源被拒绝并写日志 `[HideKeyRefocus] refused focus ... caller: ...`（分类 PastableTV）。用户若仍复现，让其导出日志看 caller。
 
+4. 工具详情页：点工具调用打开 `ClaudeToolDetailSheet`（ToolLiveSheet.swift 末尾，经 `ToolDetailRouter`），关闭按钮 + 工具名，描述/命令(路径/参数)/内容/修改/输出卡片；右上角按钮切到原 Minis Computer（ToolLiveSheet）。浏览器、子 Agent、提问卡直接开 Minis Computer。Minis Computer 的终端黑底与深灰卡片改为浅色圆角卡片（`ComputerCardSurface`），加「命令/输出」标签。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
