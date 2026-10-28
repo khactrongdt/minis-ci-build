@@ -7,7 +7,8 @@
 
 ## 更新内容 / What's new
 
-- 修复 iOS 15 / 16 上巨魔版崩溃：灵动岛小组件扩展在 iOS 16.2 以下会因缺少系统库（ActivityKit、AppIntents）崩溃，现在它在旧系统上直接安静退出 / Fixed the TrollStore build crashing on iOS 15 / 16: the Live Activity widget extension crashed on missing system libraries (ActivityKit, AppIntents) below iOS 16.2; it now exits quietly there
+- 修复 iOS 15 / 16 上巨魔版一打开就闪退（无崩溃日志）：去掉了 iOS 15 起在 A12 及更新机型上被系统禁止的 dynamic-codesigning 权限。影响：巨魔版不再支持「无调试器 JIT」（iOS 14 上原本可用），可改用调试器方式开启 JIT / Fixed the TrollStore build closing instantly (no crash log) on iOS 15 / 16: removed the dynamic-codesigning entitlement, which iOS 15+ bans on A12 and later. As a result JIT without a debugger is no longer offered (it worked on iOS 14); JIT through a debugger still works
+- 灵动岛小组件扩展在 iOS 16.2 以下不再因缺少系统库（ActivityKit、AppIntents）崩溃，会直接安静退出 / The Live Activity widget extension no longer crashes on missing system libraries (ActivityKit, AppIntents) below iOS 16.2; it exits quietly there
 - 巨魔安装包合并为一个，iOS 14 及以上通用；iOS 14 / 15 请不要在「文件」App 里启用「Minis Files」（需要 iOS 16）/ One TrollStore package for iOS 14 and up; on iOS 14 / 15 do not enable "Minis Files" in the Files app (it needs iOS 16)
 - 后台任务完成即通知：命令跑完后 AI 立刻知道（正在工作时并入下一个工具结果，空闲时以「后台任务」卡片出现，不再伪装成用户消息）；AI 不再自己设倒计时去轮询 / Background tasks report the moment they finish: folded into the next tool result while the agent works, or shown as a "Background task" card when idle (no longer a fake user message); the agent no longer sets timers to poll
 - 「N 个正在运行的任务」统计所有正在运行的任务（命令、后台任务、子代理）：有思考动画时接在动画后面，没有时单独一行；点按可查看并单独停止每个任务 / "N running tasks" now counts every running task (commands, background tasks, sub agents): shown after the working animation, or on its own line when there is none; tap to see and stop each one

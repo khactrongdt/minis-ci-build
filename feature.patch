@@ -670166,10 +670166,10 @@ index 5a418c6..264954c 100644
        }
 diff --git a/src/ios/Minis-TrollStore.entitlements b/src/ios/Minis-TrollStore.entitlements
 new file mode 100644
-index 0000000..902c0b8
+index 0000000..aa6e789
 --- /dev/null
 +++ b/src/ios/Minis-TrollStore.entitlements
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 +<plist version="1.0">
@@ -670188,8 +670188,13 @@ index 0000000..902c0b8
 +	                                      for the executable-memory routes below
 +	    com.apple.private.security.no-sandbox - read paths outside the container
 +	                                      (system file reading, plan §2.4)
-+	    dynamic-codesigning             - honour mmap/mprotect PROT_EXEC without a
-+	                                      debugger (TrollStore path)
++	    (NO dynamic-codesigning: iOS 15+ on A12+ bans it — "apps signed
++	     with them will crash on launch" (TrollStore README, Banned
++	     entitlements), together with com.apple.private.cs.debugger and
++	     com.apple.private.skip-library-validation. It made the TrollStore
++	     build die instantly, with no crash log, on iOS 15 / 16 while iOS 14
++	     and sideloaded builds ran. JIT without a debugger is therefore not
++	     available; the self-map test simply answers "unavailable".)
 +	    com.apple.security.cs.allow-jit - same, via the public spelling
 +	    allow-unsigned-executable-memory- legacy alias some jailbreaks still check
 +	    disable-library-validation      - load the bundled dylibs/frameworks
@@ -670206,8 +670211,6 @@ index 0000000..902c0b8
 +	<key>platform-application</key>
 +	<true/>
 +	<key>com.apple.private.security.no-sandbox</key>
-+	<true/>
-+	<key>dynamic-codesigning</key>
 +	<true/>
 +	<key>com.apple.security.cs.allow-jit</key>
 +	<true/>

@@ -335,6 +335,13 @@ jobs:
               fi
             done
           fi
+          # iOS 15+ on A12+ kills apps carrying these at launch, with no crash
+          # log (TrollStore README, "Banned entitlements").
+          for banned in dynamic-codesigning com.apple.private.cs.debugger com.apple.private.skip-library-validation; do
+            if grep -q "<key>$banned</key>" "$ENT_DIR/Minis-TrollStore.entitlements"; then
+              echo "::error::Minis-TrollStore.entitlements carries $banned; the app would crash on iOS 15/16"; exit 1
+            fi
+          done
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           ldid -S"$ENT_DIR/Minis-TrollStore.entitlements" "$APP/$exe"
           echo "== main binary entitlements =="
@@ -384,7 +391,7 @@ jobs:
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \
-            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root, JIT without a debugger). One TrollStore package covers iOS 14 and up."
+            --notes "Minis-unsigned.ipa: unsigned IPA for sideload signers. Minis-TrollStore.tipa: signed with Minis-TrollStore.entitlements for TrollStore (system file access, device shell, root). One TrollStore package covers iOS 14 and up."
 
   # Copy the packages to the public download repository.
   publish-public:
