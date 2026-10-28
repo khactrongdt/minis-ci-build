@@ -9,7 +9,7 @@
 ## 更新内容 / What's new
 
 - 后台任务完成即通知：命令跑完后 AI 立刻知道（正在工作时并入下一个工具结果，空闲时以「后台任务」卡片出现，不再伪装成用户消息）；AI 不再自己设倒计时去轮询 / Background tasks report the moment they finish: folded into the next tool result while the agent works, or shown as a "Background task" card when idle (no longer a fake user message); the agent no longer sets timers to poll
-- 正在运行的任务逐条显示在回复下方：每个任务显示自己的名称、已运行时间和停止按钮；点标题或「思考中」一行可打开完整列表（含正在运行的命令） / Running tasks are listed one by one under the reply, each with its own name, running time and stop button; tap the header or the working line for the full list (including running commands)
+- 「N 个正在运行的任务」统计所有正在运行的任务（命令、后台任务、子代理）：有思考动画时接在动画后面，没有时单独一行；点按可查看并单独停止每个任务 / "N running tasks" now counts every running task (commands, background tasks, sub agents): shown after the working animation, or on its own line when there is none; tap to see and stop each one
 - 修复已完成的对话仍显示「正在运行的任务」 / Fixed finished chats still showing running tasks
 - 任务拆解更完整：AI 会把多条需求逐条列成任务清单，一次只进行一项、完成即勾选；Claude 风格下清单直接显示在对话里 / Better task breakdown: every request becomes its own checklist item, one in progress at a time, checked off as soon as it is done; shown inline in the Claude style
 - 修复思考强度关闭时「深度思考」偶尔闪现又消失 / Fixed the thinking header flashing briefly with thinking turned off
