@@ -64,6 +64,8 @@
 
 - 技能/MCP 显示（Claude 风格）：`ToolCallMeaning`（AssistantBlockView.swift）识别读取 `/var/minis/skills/<id>/SKILL.md`（→ `ClaudeSkillRow`「已加载技能 名称」，不折叠）和 `minis-mcp-cli call <server> <tool>`（折叠摘要里算工具不算命令；列表显示「已调用 MCP · server · tool」；详情标题「MCP · server」）。技能/MCP 本来就按设置写进系统提示（SkillStore.skillPromptFragment / MCPStore.systemPromptSnippet）。
 
+- 编译修复：`ToolCallMeaning.skillName` 读 SkillStore（MainActor）只能在主线程，planner 等非隔离调用改用 `skillID`。
+
 - 版本号：第 47 次起 MARKETING_VERSION 从 1.6.0 升为 1.7（14 个目标全部改），公开 Release 标题读 `public/VERSION`（「Minis Pro 1.7 — Build N」）。
 
 ## 公开发布（第 43 次起）

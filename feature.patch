@@ -307014,7 +307014,7 @@ index 6598731..5d262cf 100644
      }
  }
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
-index 2bb3dd5..c56db63 100644
+index 2bb3dd5..78269c9 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift
 @@ -31,6 +31,15 @@ final class ToolSheetPresenter: ObservableObject {
@@ -307140,7 +307140,7 @@ index 2bb3dd5..c56db63 100644
 +
 +    private var icon: String {
 +        if ToolCallMeaning.isMCP(block) { return "puzzlepiece.extension" }
-+        if ToolCallMeaning.skillName(block) != nil { return "book.closed" }
++        if ToolCallMeaning.skillID(block) != nil { return "book.closed" }
 +        switch block.kind {
 +        case .shellTool: return "terminal"
 +        case .fileReadTool: return "doc.text"
@@ -307161,7 +307161,7 @@ index 2bb3dd5..c56db63 100644
 +        default: break
 +        }
 +        if ToolCallMeaning.isMCP(block) { return AppLocalized("Used MCP") }
-+        if ToolCallMeaning.skillName(block) != nil { return AppLocalized("Loaded skill") }
++        if ToolCallMeaning.skillID(block) != nil { return AppLocalized("Loaded skill") }
 +        switch block.kind {
 +        case .shellTool: return AppLocalized("Ran")
 +        case .fileReadTool, .readImageTool: return AppLocalized("Read")
@@ -307346,7 +307346,7 @@ index 3359d80..45c1134 100644
              .background(color.opacity(0.12))
              .clipShape(Capsule())
 diff --git a/src/ios/Agent/MessageList/ToolFoldPlanner.swift b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
-index 88f3c9b..98031ed 100644
+index 88f3c9b..51246cc 100644
 --- a/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 +++ b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 @@ -48,7 +48,9 @@ enum ToolFoldPlanner {
@@ -307413,7 +307413,7 @@ index 88f3c9b..98031ed 100644
 +                switch block.kind {
 +                case .fileEditTool, .fileWriteTool: raw[i] = .barrier
 +                // [T-claude-skill-mcp] Loading a skill is its own row too.
-+                case .fileReadTool where ToolCallMeaning.skillName(block) != nil: raw[i] = .barrier
++                case .fileReadTool where ToolCallMeaning.skillID(block) != nil: raw[i] = .barrier
 +                default: break
 +                }
 +            }
@@ -688422,7 +688422,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..8ef57f0 100644
+index 37adac1..c3b5d1c 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -689147,13 +689147,13 @@ index 37adac1..8ef57f0 100644
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
 -                            .foregroundStyle(.blue.opacity(0.6))
 +                            .foregroundColor(.blue.opacity(0.6))
-                     }
--                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
++                    }
 +                    if ThinkingExpandStyle.current == .inline {
 +                        ThinkingExpandButton(block: block)
 +                    } else {
 +                        ThinkingSheetButton(text: { fullThinkingText })
-+                    }
+                     }
+-                    Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
 +                    Image(systemName: CompatSymbol.resolve(isExpanded.wrappedValue ? "chevron.up" : "chevron.down"))
                          .font(.system(size: 11, weight: .medium))
 -                        .foregroundStyle(.blue.opacity(0.5))
@@ -689560,7 +689560,7 @@ index 37adac1..8ef57f0 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,11 +1992,197 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +1992,204 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -689688,12 +689688,19 @@ index 37adac1..8ef57f0 100644
 +/// skill's SKILL.md is "loading a skill", and a `minis-mcp-cli call` command
 +/// is an MCP tool call, not a shell command.
 +enum ToolCallMeaning {
-+    /// The skill's display name when this block reads a SKILL.md.
-+    static func skillName(_ block: AssistantBlock) -> String? {
++    /// The skill id when this block reads a SKILL.md. Safe off the main actor.
++    static func skillID(_ block: AssistantBlock) -> String? {
 +        guard case .fileReadTool(let path) = block.kind,
 +              path.hasPrefix("/var/minis/skills/"), path.hasSuffix("/SKILL.md") else { return nil }
 +        let id = String(path.dropFirst("/var/minis/skills/".count).dropLast("/SKILL.md".count))
 +        guard !id.isEmpty, !id.contains("/") else { return nil }
++        return id
++    }
++
++    /// The skill's display name when this block reads a SKILL.md.
++    @MainActor
++    static func skillName(_ block: AssistantBlock) -> String? {
++        guard let id = skillID(block) else { return nil }
 +        let name = SkillStore.shared.skills.first(where: { $0.id == id })?.name ?? id
 +        return name.isEmpty ? id : name
 +    }
@@ -694417,7 +694424,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..98f9198 100644
+index e1b5472..22da382 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -695845,7 +695852,7 @@ index e1b5472..98f9198 100644
 +        if let mcp = ToolCallMeaning.mcpCall(block) {
 +            return mcp.server.isEmpty ? "MCP" : "MCP · \(mcp.server)"
 +        }
-+        if ToolCallMeaning.skillName(block) != nil { return AppLocalized("Skill") }
++        if ToolCallMeaning.skillID(block) != nil { return AppLocalized("Skill") }
 +        switch block.kind {
 +        case .shellTool: return "Bash"
 +        case .fileReadTool: return "Read"
