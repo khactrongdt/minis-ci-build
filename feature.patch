@@ -307334,7 +307334,7 @@ index 3359d80..45c1134 100644
              .background(color.opacity(0.12))
              .clipShape(Capsule())
 diff --git a/src/ios/Agent/MessageList/ToolFoldPlanner.swift b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
-index 88f3c9b..e2820bb 100644
+index 88f3c9b..1548594 100644
 --- a/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 +++ b/src/ios/Agent/MessageList/ToolFoldPlanner.swift
 @@ -48,7 +48,9 @@ enum ToolFoldPlanner {
@@ -307386,20 +307386,30 @@ index 88f3c9b..e2820bb 100644
              switch block {
              case .tool(.unfinished), .barrier:
                  closeAtSoftEnd()
-@@ -237,8 +257,10 @@ enum ToolFoldPlanner {
+@@ -237,8 +257,20 @@ enum ToolFoldPlanner {
  extension ToolFoldPlanner {
      /// [T-fold-tool-notes] The planner's view of one message's blocks, with
      /// the one-line remarks between tool calls marked as notes.
 -    static func inputs(for blocks: [AssistantBlock]) -> [Input] {
 -        markingNotes(blocks.map(input(for:))) { isSingleLine(blocks[$0].content) }
 +    static func inputs(for blocks: [AssistantBlock], markNotes: Bool = true) -> [Input] {
-+        let raw = blocks.map(input(for:))
++        var raw = blocks.map(input(for:))
++        // [T-claude-edit-row] Claude style (markNotes off): a file change is its
++        // own "Edited file +N -M" row, never folded with the other calls.
++        if !markNotes {
++            for (i, block) in blocks.enumerated() {
++                switch block.kind {
++                case .fileEditTool, .fileWriteTool: raw[i] = .barrier
++                default: break
++                }
++            }
++        }
 +        guard markNotes else { return raw }
 +        return markingNotes(raw) { isSingleLine(blocks[$0].content) }
      }
  
      /// The planner's view of a live block.
-@@ -285,8 +307,14 @@ extension ToolFoldPlanner {
+@@ -285,8 +317,14 @@ extension ToolFoldPlanner {
      /// [T-share-fold-tools] The runs `blocks` fold into (`plan` over
      /// `inputs(for:)`), with what drawing them needs. Shared by the message
      /// list and the share export so a shared image folds exactly like the chat.
@@ -307416,7 +307426,7 @@ index 88f3c9b..e2820bb 100644
              let members = blocks[group.range]
              let firstTool = members.first { $0.toolUseId != nil } ?? members[members.startIndex]
              let durations = members.compactMap(\.toolDuration)
-@@ -304,7 +332,8 @@ extension ToolFoldPlanner {
+@@ -304,7 +342,8 @@ extension ToolFoldPlanner {
      @MainActor
      static func foldHorizon(for message: ChatMessage, runningMessageId: UUID?,
                              separators: [UUID: Set<UUID>]) -> Int {
@@ -307426,7 +307436,7 @@ index 88f3c9b..e2820bb 100644
          return foldHorizon(blockIds: message.blocks.map(\.id), separators: separators[message.id] ?? [])
      }
  
-@@ -312,6 +341,23 @@ extension ToolFoldPlanner {
+@@ -312,6 +351,23 @@ extension ToolFoldPlanner {
      static let settingsKey = "chat.foldConsecutiveTools"
  
      static var isEnabled: Bool {
@@ -310216,7 +310226,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..acfe3ca 100644
+index 5a418c6..2c9e9aa 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -316336,7 +316346,7 @@ index 5a418c6..acfe3ca 100644
            }
          }
        }
-@@ -4520,278139 +5181,292847 @@
+@@ -4520,278139 +5181,292864 @@
          }
        }
      },
@@ -638787,9 +638797,7 @@ index 5a418c6..acfe3ca 100644
              "state" : "translated",
 -            "value" : "알 수 없음"
 +            "value" : "构思中"
-           }
--        },
--        "ms" : {
++          }
 +        }
 +      }
 +    },
@@ -638797,17 +638805,16 @@ index 5a418c6..acfe3ca 100644
 +      "extractionState" : "manual",
 +      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Tidak diketahui"
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Still working"
            }
          },
--        "pl" : {
+-        "ms" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Nieznane"
+-            "value" : "Tidak diketahui"
 +            "value" : "仍在处理"
 +          }
 +        }
@@ -638822,11 +638829,11 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "Long-Running Tools"
            }
          },
--        "pt-BR" : {
+-        "pl" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Desconhecido"
+-            "value" : "Nieznane"
 +            "value" : "耗时工具"
 +          }
 +        }
@@ -638841,11 +638848,11 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "Run in Background"
            }
          },
--        "ro" : {
+-        "pt-BR" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Necunoscut"
+-            "value" : "Desconhecido"
 +            "value" : "转入后台"
 +          }
 +        }
@@ -638860,11 +638867,11 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "Move to Background After"
            }
          },
--        "ru" : {
+-        "ro" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Неизвестно"
+-            "value" : "Necunoscut"
 +            "value" : "转入后台时间"
 +          }
 +        }
@@ -638879,11 +638886,11 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "A command still running after this time keeps running in the background. The reply ends right away, and when the command finishes its output is sent to the agent, which continues on its own."
            }
          },
--        "th" : {
+-        "ru" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "ไม่ทราบ"
+-            "value" : "Неизвестно"
 +            "value" : "命令运行超过这个时间后会转入后台继续运行，本轮回复先结束；命令完成后输出会自动发给 AI，AI 接着工作。"
 +          }
 +        }
@@ -638898,11 +638905,11 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "The reply waits until every command has finished."
            }
          },
--        "tr" : {
+-        "th" : {
 +        "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
--            "value" : "Bilinmiyor"
+-            "value" : "ไม่ทราบ"
 +            "value" : "回复会一直等到所有命令运行完成。"
 +          }
 +        }
@@ -638917,11 +638924,30 @@ index 5a418c6..acfe3ca 100644
 +            "value" : "Read aloud is paused while the microphone is recording."
            }
          },
+-        "tr" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Bilinmiyor"
++            "value" : "麦克风正在录音，暂时无法朗读。"
++          }
++        }
++      }
++    },
++    "Editing" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Editing"
+           }
+         },
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "未知"
-+            "value" : "麦克风正在录音，暂时无法朗读。"
++            "value" : "正在编辑"
 +          }
 +        }
 +      }
@@ -650798,18 +650824,19 @@ index 5a418c6..acfe3ca 100644
              "state" : "translated",
 -            "value" : "Warte auf Autorisierung…"
 +            "value" : "Ihr Schlüssel wird sicher im iOS-Schlüsselbund gespeichert und verlässt das Gerät nie."
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Your key is stored securely in the iOS Keychain and never leaves the device."
            }
          },
-         "es" : {
+-        "es" : {
++        "en" : {
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "Esperando la autorización…"
++            "value" : "Your key is stored securely in the iOS Keychain and never leaves the device."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "Tu clave se guarda de forma segura en el Keychain de iOS y nunca sale del dispositivo."
            }
          },
@@ -656755,33 +656782,25 @@ index 5a418c6..acfe3ca 100644
            "stringUnit" : {
              "state" : "translated",
 -            "value" : "是"
--          }
--        },
--        "es" : {
--          "stringUnit" : {
--            "state" : "translated",
--            "value" : "Sí"
 +            "value" : "model-id"
-           }
-         }
-       }
-     },
--    "Yesterday" : {
--      "extractionState" : "stale",
++          }
++        }
++      }
++    },
 +    "musl is the C library that almost every installed program is linked against." : {
 +      "extractionState" : "manual",
-       "localizations" : {
--        "de" : {
++      "localizations" : {
 +        "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Gestern"
-+            "value" : "musl is the C library that almost every installed program is linked against."
-+          }
-+        },
-+        "zh-Hans" : {
 +          "stringUnit" : {
 +            "state" : "translated",
++            "value" : "musl is the C library that almost every installed program is linked against."
+           }
+         },
+-        "es" : {
++        "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Sí"
 +            "value" : "musl 是几乎所有已安装程序都链接的 C 库。"
 +          }
 +        },
@@ -656789,15 +656808,18 @@ index 5a418c6..acfe3ca 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "musl 是幾乎所有已安裝程式都連結的 C 函式庫。"
-+          }
-+        }
-+      }
-+    },
+           }
+         }
+       }
+     },
+-    "Yesterday" : {
+-      "extractionState" : "stale",
 +    "name" : {
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Gestern"
 +            "value" : "Name"
            }
          },
@@ -659877,8 +659899,8 @@ index 5a418c6..acfe3ca 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "不可用"
-           }
-         },
++          }
++        },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659890,10 +659912,9 @@ index 5a418c6..acfe3ca 100644
 +    "unknown group %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-         "en" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "查看日程"
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
 +            "value" : "unknown group %@"
 +          }
 +        },
@@ -659901,8 +659922,8 @@ index 5a418c6..acfe3ca 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "未知分组 %@"
-+          }
-+        },
+           }
+         },
 +        "zh-Hant" : {
 +          "stringUnit" : {
 +            "state" : "translated",
@@ -659914,9 +659935,10 @@ index 5a418c6..acfe3ca 100644
 +    "unknown model %@" : {
 +      "extractionState" : "manual",
 +      "localizations" : {
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "查看日程"
 +            "value" : "unknown model %@"
 +          }
 +        },
@@ -688348,7 +688370,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..4e66b9a 100644
+index 37adac1..54b2ce3 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -688394,7 +688416,7 @@ index 37adac1..4e66b9a 100644
          switch block.kind {
          case .text:
              if !block.content.isEmpty {
-@@ -46,7 +73,7 @@ struct AssistantBlockView: View {
+@@ -46,17 +73,25 @@ struct AssistantBlockView: View {
                              commandStartTime: commandStartTime, onStop: onStop, browserPool: browserPool,
                              toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
          case .fileReadTool:
@@ -688403,7 +688425,31 @@ index 37adac1..4e66b9a 100644
                              commandStartTime: commandStartTime, onStop: onStop,
                              toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
          case .fileWriteTool:
-@@ -106,17 +133,17 @@ struct AssistantBlockView: View {
+-            ToolCapsuleView(block: block, icon: "doc.text.fill", accentColor: .blue,
+-                            commandStartTime: commandStartTime, onStop: onStop,
+-                            toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            if ToolCallStyle.current == .claude {
++                ClaudeEditRow(block: block, detailBlock: $detailBlock)
++            } else {
++                ToolCapsuleView(block: block, icon: "doc.text.fill", accentColor: .blue,
++                                commandStartTime: commandStartTime, onStop: onStop,
++                                toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            }
+         case .fileEditTool:
+-            ToolCapsuleView(block: block, icon: "square.and.pencil", accentColor: .orange,
+-                            commandStartTime: commandStartTime, onStop: onStop,
+-                            toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            if ToolCallStyle.current == .claude {
++                ClaudeEditRow(block: block, detailBlock: $detailBlock)
++            } else {
++                ToolCapsuleView(block: block, icon: "square.and.pencil", accentColor: .orange,
++                                commandStartTime: commandStartTime, onStop: onStop,
++                                toolSnapshots: toolSnapshots, detailBlock: $detailBlock)
++            }
+         case .browserTool:
+             ToolCapsuleView(block: block, icon: "globe", accentColor: .blue,
+                             commandStartTime: commandStartTime, onStop: onStop, browserPool: browserPool,
+@@ -106,17 +141,17 @@ struct AssistantBlockView: View {
                  ForEach(Array(displayReasons.enumerated()), id: \.offset) { i, line in
                      SearchHighlightText(line, blockId: block.id, field: .line(i), messageId: message.id)
                          .font(.system(size: 10))
@@ -688425,7 +688471,7 @@ index 37adac1..4e66b9a 100644
                              .lineLimit(2)
                      }
                  }
-@@ -131,7 +158,7 @@ struct AssistantBlockView: View {
+@@ -131,7 +166,7 @@ struct AssistantBlockView: View {
                  Button {
                      UIPasteboard.general.string = block.content
                  } label: {
@@ -688434,7 +688480,7 @@ index 37adac1..4e66b9a 100644
                  }
              }
          }
-@@ -154,6 +181,112 @@ struct AssistantBlockView: View {
+@@ -154,6 +189,112 @@ struct AssistantBlockView: View {
          .fixedSize(horizontal: false, vertical: true)
          .modifier(MinisOpenURLHandler())
      }
@@ -688547,7 +688593,7 @@ index 37adac1..4e66b9a 100644
  }
  
  // MARK: - Shimmer Overlay (continuous diagonal shine via offset animation)
-@@ -379,6 +512,18 @@ struct ToolCapsuleView: View {
+@@ -379,6 +520,18 @@ struct ToolCapsuleView: View {
          }
      }
  
@@ -688566,7 +688612,7 @@ index 37adac1..4e66b9a 100644
      var body: some View {
          HStack {
              HStack(spacing: 8) {
-@@ -401,20 +546,18 @@ struct ToolCapsuleView: View {
+@@ -401,20 +554,18 @@ struct ToolCapsuleView: View {
                          // leaving it in the default colour made these read as
                          // ordinary tool calls that happened to have a purple
                          // glyph, which is what the report is about.
@@ -688592,7 +688638,7 @@ index 37adac1..4e66b9a 100644
                          }
                      }
                  }
-@@ -427,7 +570,19 @@ struct ToolCapsuleView: View {
+@@ -427,7 +578,19 @@ struct ToolCapsuleView: View {
                  if let dur = durationText {
                      Text(dur)
                          .font(.system(size: 11, weight: .regular, design: .monospaced))
@@ -688613,7 +688659,7 @@ index 37adac1..4e66b9a 100644
                  }
  
                  // Stop button for running commands
-@@ -466,6 +621,21 @@ struct ToolCapsuleView: View {
+@@ -466,6 +629,21 @@ struct ToolCapsuleView: View {
                  Capsule()
                      .stroke(ChatColors.toolBorder, lineWidth: 0.5)
              )
@@ -688635,7 +688681,7 @@ index 37adac1..4e66b9a 100644
              .contentShape(Capsule())
              .onTapGesture {
                  detailBlock = block
-@@ -491,14 +661,14 @@ struct ToolCapsuleView: View {
+@@ -491,14 +669,14 @@ struct ToolCapsuleView: View {
                      Button {
                          UIPasteboard.general.string = toolDetailsClipboard
                      } label: {
@@ -688652,7 +688698,7 @@ index 37adac1..4e66b9a 100644
                          }
                      }
                      // [T-ios-retry-hide-when-processing] Only expose the
-@@ -509,7 +679,7 @@ struct ToolCapsuleView: View {
+@@ -509,7 +687,7 @@ struct ToolCapsuleView: View {
                      // trailing separator with nothing under it.
                      if !vm.isProcessing {
                          Divider()
@@ -688661,7 +688707,7 @@ index 37adac1..4e66b9a 100644
                              // Re-run the whole assistant turn that owns this
                              // tool_use. Routed via notification so we don't have
                              // to thread a vm closure through the 4-layer cell
-@@ -522,7 +692,7 @@ struct ToolCapsuleView: View {
+@@ -522,7 +700,7 @@ struct ToolCapsuleView: View {
                                  userInfo: ["blockId": block.id]
                              )
                          } label: {
@@ -688670,7 +688716,7 @@ index 37adac1..4e66b9a 100644
                          }
                      }
                      // [T-ios-memory-write-revoke] Undo the daily-log entry this
-@@ -531,10 +701,10 @@ struct ToolCapsuleView: View {
+@@ -531,10 +709,10 @@ struct ToolCapsuleView: View {
                      // memory_write that carries input args.
                      if isRevocableMemoryWrite {
                          Divider()
@@ -688683,7 +688729,7 @@ index 37adac1..4e66b9a 100644
                          }
                      }
                  }
-@@ -548,9 +718,9 @@ struct ToolCapsuleView: View {
+@@ -548,9 +726,9 @@ struct ToolCapsuleView: View {
                  Button {
                      showBgHintAlert = true
                  } label: {
@@ -688695,7 +688741,7 @@ index 37adac1..4e66b9a 100644
                  }
                  .buttonStyle(.plain)
                  .padding(.leading, 6)
-@@ -558,13 +728,18 @@ struct ToolCapsuleView: View {
+@@ -558,13 +736,18 @@ struct ToolCapsuleView: View {
              }
              Spacer(minLength: 0)
          }
@@ -688718,7 +688764,7 @@ index 37adac1..4e66b9a 100644
                  // Deep-link to Settings → Permissions → Background, nudging the
                  // recommended rows ON — they highlight only while still OFF
                  // (= minis://settings/background?focus=…:true,…:true). Location
-@@ -573,25 +748,25 @@ struct ToolCapsuleView: View {
+@@ -573,25 +756,25 @@ struct ToolCapsuleView: View {
                  DeepLinkCoordinator.shared.setFocus(
                      rawQueryValue: BackgroundInterruptionTracker.enableFocusQuery)
                  DeepLinkCoordinator.shared.pendingSettingsTarget = .background
@@ -688756,7 +688802,7 @@ index 37adac1..4e66b9a 100644
                  // The menu item is gated on the cheap enum+args check, so the
                  // `content` parse can still come back empty here (malformed or
                  // still-streaming args). Report that rather than failing silently.
-@@ -601,12 +776,14 @@ struct ToolCapsuleView: View {
+@@ -601,12 +784,14 @@ struct ToolCapsuleView: View {
                      revokeMemoryResult = AppLocalized("No written content to revoke.")
                  }
                  showRevokeMemoryResultAlert = true
@@ -688775,7 +688821,7 @@ index 37adac1..4e66b9a 100644
          }
          .onChange(of: isStreaming) { streaming in
              dotsActive = streaming
-@@ -622,9 +799,9 @@ struct ToolCapsuleView: View {
+@@ -622,9 +807,9 @@ struct ToolCapsuleView: View {
  
      @ViewBuilder
      private var statusOrIcon: some View {
@@ -688787,7 +688833,7 @@ index 37adac1..4e66b9a 100644
      }
  
      private var iconColor: Color {
-@@ -688,12 +865,27 @@ struct ToolGroupRowView: View {
+@@ -688,12 +873,27 @@ struct ToolGroupRowView: View {
      /// [T-fold-tool-duration] Summed execution time of the folded calls.
      var duration: TimeInterval? = nil
      let isExpanded: Bool
@@ -688818,7 +688864,7 @@ index 37adac1..4e66b9a 100644
      private var failedText: String { AppLocalized("\(failedCount) failed") }
      private var cancelledText: String { AppLocalized("\(cancelledCount) cancelled") }
      private var durationText: String? { duration.map(Self.durationText) }
-@@ -717,19 +909,65 @@ struct ToolGroupRowView: View {
+@@ -717,19 +917,65 @@ struct ToolGroupRowView: View {
      }
  
      var body: some View {
@@ -688887,7 +688933,7 @@ index 37adac1..4e66b9a 100644
                  }
                  if cancelledCount > 0 {
                      Text(verbatim: "·")
-@@ -737,7 +975,7 @@ struct ToolGroupRowView: View {
+@@ -737,7 +983,7 @@ struct ToolGroupRowView: View {
                  }
              }
              .font(.system(size: 13))
@@ -688896,7 +688942,7 @@ index 37adac1..4e66b9a 100644
              .lineLimit(1)
              .padding(.horizontal, 4)
              .frame(height: Self.rowHeight)
-@@ -754,12 +992,43 @@ struct ToolGroupRowView: View {
+@@ -754,12 +1000,43 @@ struct ToolGroupRowView: View {
      }
  }
  
@@ -688940,7 +688986,7 @@ index 37adac1..4e66b9a 100644
      /// Posted when a long-press selection menu's "Add to Chat Input" action
      /// fires. userInfo["text"] is the selected text to append. The active
      /// chat's AIChatView listens and forwards to `vm.appendToInputText`.
-@@ -946,6 +1215,14 @@ struct ThinkingBlockView: View {
+@@ -946,6 +1223,14 @@ struct ThinkingBlockView: View {
          )
      }
  
@@ -688955,7 +689001,7 @@ index 37adac1..4e66b9a 100644
      init(block: AssistantBlock, isStreaming: Bool) {
          self.block = block
          self.isStreaming = isStreaming
-@@ -957,21 +1234,70 @@ struct ThinkingBlockView: View {
+@@ -957,21 +1242,70 @@ struct ThinkingBlockView: View {
          // as "tap an old thinking block, see the streaming block's content."
      }
  
@@ -689037,7 +689083,7 @@ index 37adac1..4e66b9a 100644
                  }
                  Spacer()
                  // [T-thinking-count-beside-chevron] The character count sits at
-@@ -988,11 +1314,16 @@ struct ThinkingBlockView: View {
+@@ -988,11 +1322,16 @@ struct ThinkingBlockView: View {
                          let charCount = max(block.content.count, block.thinkingContentBuffer.count)
                          Text(charCount > 1000 ? "\(charCount / 1000)K" : "\(charCount)")
                              .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -689057,7 +689103,7 @@ index 37adac1..4e66b9a 100644
                  }
              }
              .padding(.horizontal, 12)
-@@ -1009,13 +1340,19 @@ struct ThinkingBlockView: View {
+@@ -1009,13 +1348,19 @@ struct ThinkingBlockView: View {
                  block.thinkingUserToggled = true
                  if !isExpanded.wrappedValue {
                      block.flushThinkingBuffer()
@@ -689079,7 +689125,7 @@ index 37adac1..4e66b9a 100644
                  // [T-thinking-stream-window] While STREAMING, shrink the tail
                  // window 8000 → 2000: every flush re-lays-out the whole Text
                  // on the main thread, and an 8K plain-text relayout per flush
-@@ -1048,7 +1385,7 @@ struct ThinkingBlockView: View {
+@@ -1048,7 +1393,7 @@ struct ThinkingBlockView: View {
                              if isTruncated {
                                  Text("Showing last \(displayContent.count / 1000)K of \(total / 1000)K characters", comment: "Thinking window truncation hint")
                                      .font(.system(size: 11))
@@ -689088,7 +689134,7 @@ index 37adac1..4e66b9a 100644
                                      .padding(.horizontal, 12)
                                      .padding(.bottom, 4)
                              }
-@@ -1059,13 +1396,13 @@ struct ThinkingBlockView: View {
+@@ -1059,13 +1404,13 @@ struct ThinkingBlockView: View {
                              // streaming finished.
                              let thinkingText = Text(displayContent)
                                  .font(.system(size: 13))
@@ -689104,7 +689150,7 @@ index 37adac1..4e66b9a 100644
                                  }
                              }
                                  .frame(maxWidth: .infinity, alignment: .leading)
-@@ -1151,7 +1488,7 @@ struct ThinkingBlockView: View {
+@@ -1151,7 +1496,7 @@ struct ThinkingBlockView: View {
          // tied to the expanded state itself (collapse instantly recovers), so
          // the monitor must also capture expanded-static interactions (list
          // scrolling, new messages arriving) to compare against collapsed.
@@ -689113,7 +689159,7 @@ index 37adac1..4e66b9a 100644
              if isExpanded.wrappedValue {
                  ThinkingHitchMonitor.shared.contentLenProvider = { [weak block] in
                      block?.thinkingContentBuffer.count ?? -1
-@@ -1170,7 +1507,7 @@ struct ThinkingBlockView: View {
+@@ -1170,7 +1515,7 @@ struct ThinkingBlockView: View {
              RoundedRectangle(cornerRadius: 12)
                  .stroke(Color.blue.opacity(0.15), lineWidth: 0.5)
          )
@@ -689122,7 +689168,7 @@ index 37adac1..4e66b9a 100644
              // One-shot per-block auto-expand. Runs when this cell first hosts
              // a given thinking block (block.id is stable across content
              // updates) and only flips state if the user hasn't taken control.
-@@ -1216,6 +1553,11 @@ struct ThinkingBlockView: View {
+@@ -1216,6 +1561,11 @@ struct ThinkingBlockView: View {
                                                  object: block.id)
              } else if !streaming {
                  AppLogger(category: "ThinkingCollapse").info("[ThinkingCollapse] stream-end-skip block=\(block.id.uuidString.prefix(8)) userToggled=\(block.thinkingUserToggled) currentlyExpanded=\(block.isThinkingExpanded)")
@@ -689134,7 +689180,7 @@ index 37adac1..4e66b9a 100644
              }
          }
          .onChange(of: block.isThinkingExpanded) { newValue in
-@@ -1298,7 +1640,7 @@ struct TypingIndicator: View {
+@@ -1298,7 +1648,7 @@ struct TypingIndicator: View {
      /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
      @State private var soulName: String = {
          let n = SoulStore.cachedMetadata.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -689143,7 +689189,7 @@ index 37adac1..4e66b9a 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1652,16 @@ struct TypingIndicator: View {
+@@ -1310,16 +1660,16 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -689163,7 +689209,7 @@ index 37adac1..4e66b9a 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,6 +1677,154 @@ struct TypingIndicator: View {
+@@ -1335,6 +1685,154 @@ struct TypingIndicator: View {
      }
  }
  
@@ -689318,7 +689364,7 @@ index 37adac1..4e66b9a 100644
  // MARK: - Thinking Level Sheet
  
  struct ThinkingLevelSheetView: View {
-@@ -1343,7 +1833,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1343,7 +1841,7 @@ struct ThinkingLevelSheetView: View {
      let onSelect: (ThinkingLevel) -> Void
  
      var body: some View {
@@ -689327,7 +689373,7 @@ index 37adac1..4e66b9a 100644
              List {
                  thinkingRow(level: .off, isSelected: !currentLevel.isEnabled)
                  Section {
-@@ -1352,7 +1842,7 @@ struct ThinkingLevelSheetView: View {
+@@ -1352,7 +1850,7 @@ struct ThinkingLevelSheetView: View {
                      }
                  }
              }
@@ -689336,7 +689382,7 @@ index 37adac1..4e66b9a 100644
              .navigationBarTitleDisplayMode(.inline)
          }
      }
-@@ -1367,12 +1857,11 @@ struct ThinkingLevelSheetView: View {
+@@ -1367,12 +1865,11 @@ struct ThinkingLevelSheetView: View {
                      .frame(width: 16, height: 16)
                      .opacity(level == .off ? 0.4 : 1.0)
                  Text(level.displayName)
@@ -689352,7 +689398,7 @@ index 37adac1..4e66b9a 100644
                  }
              }
          }
-@@ -1381,6 +1870,103 @@ struct ThinkingLevelSheetView: View {
+@@ -1381,6 +1878,103 @@ struct ThinkingLevelSheetView: View {
  
  // MARK: - Tool Copy Button
  
@@ -689456,7 +689502,7 @@ index 37adac1..4e66b9a 100644
  private struct ToolCopyButton: View {
      var accentColor: Color = .green
      let content: () -> String
-@@ -1394,10 +1980,10 @@ private struct ToolCopyButton: View {
+@@ -1394,11 +1988,118 @@ private struct ToolCopyButton: View {
                  copied = false
              }
          } label: {
@@ -689469,6 +689515,114 @@ index 37adac1..4e66b9a 100644
          }
          .animation(.easeInOut(duration: 0.15), value: copied)
      }
+ }
++
++
++// MARK: - Claude-style edit row [T-claude-edit-row]
++
++/// Lines removed / added by a file_edit or file_write call, from its arguments.
++enum EditDiffStats {
++    static func args(_ block: AssistantBlock) -> [String: Any]? {
++        guard let json = block.toolInputArgs, let data = json.data(using: .utf8) else { return nil }
++        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
++    }
++
++    static func lineCount(_ text: String) -> Int {
++        text.isEmpty ? 0 : text.components(separatedBy: "\n").count
++    }
++
++    static func counts(_ block: AssistantBlock) -> (added: Int, removed: Int) {
++        let a = args(block)
++        switch block.kind {
++        case .fileEditTool:
++            return (lineCount(a?["new_string"] as? String ?? ""), lineCount(a?["old_string"] as? String ?? ""))
++        case .fileWriteTool:
++            let written = block.streamingFileContent ?? (a?["content"] as? String) ?? ""
++            return (lineCount(written), 0)
++        default:
++            return (0, 0)
++        }
++    }
++}
++
++/// "Edited AIChatViewModel.swift  +14 -0  ›" — a file change as its own row in
++/// the Claude tool-call style (not folded with the other calls). A tap opens
++/// the call's detail, where the Claude detail style shows the numbered diff.
++struct ClaudeEditRow: View {
++    @ObservedObject var block: AssistantBlock
++    @Binding var detailBlock: AssistantBlock?
++
++    private var path: String {
++        switch block.kind {
++        case .fileEditTool(let p), .fileWriteTool(let p): return p
++        default: return ""
++        }
++    }
++
++    private var isRunning: Bool {
++        switch block.toolStatus {
++        case .streaming, .running: return true
++        default: return false
++        }
++    }
++
++    private var isFailed: Bool {
++        if case .failed = block.toolStatus { return true }
++        return false
++    }
++
++    private var verb: String {
++        if isRunning { return AppLocalized("Editing") }
++        if case .fileWriteTool = block.kind { return AppLocalized("Wrote") }
++        return AppLocalized("Edited")
++    }
++
++    var body: some View {
++        let counts = EditDiffStats.counts(block)
++        let name = (path as NSString).lastPathComponent
++        HStack(spacing: 0) {
++            HStack(spacing: 10) {
++                Image(systemName: CompatSymbol.resolve("pencil"))
++                    .font(.system(size: 16))
++                    .frame(width: 22)
++                Text(verbatim: verb + " " + (name.isEmpty ? path : name))
++                    .font(.system(size: 15))
++                    .lineLimit(1)
++                    .truncationMode(.middle)
++                if isRunning {
++                    ProgressView().compatControlSize(.mini)
++                } else if isFailed {
++                    Text(AppLocalized("Tool Failed"))
++                        .font(.system(size: 13))
++                        .foregroundColor(.red)
++                } else {
++                    HStack(spacing: 0) {
++                        Text(verbatim: "+\(counts.added)")
++                            .foregroundColor(.green)
++                            .padding(.horizontal, 6).padding(.vertical, 2)
++                            .background(Color.green.opacity(0.15))
++                        Text(verbatim: "-\(counts.removed)")
++                            .foregroundColor(.red)
++                            .padding(.horizontal, 6).padding(.vertical, 2)
++                            .background(Color.red.opacity(0.15))
++                    }
++                    .font(.system(size: 13, weight: .medium, design: .monospaced))
++                    .clipShape(RoundedRectangle(cornerRadius: 6))
++                }
++                Image(systemName: CompatSymbol.resolve("chevron.right"))
++                    .font(.system(size: 12, weight: .semibold))
++            }
++            .foregroundColor(ChatColors.secondaryText)
++            .padding(.horizontal, 2)
++            .frame(height: 36)
++            .contentShape(Rectangle())
++            .onTapGesture { detailBlock = block }
++            .accessibilityElement(children: .combine)
++            .accessibilityAddTraits(.isButton)
++            Spacer(minLength: 0)
++        }
++    }
++}
 diff --git a/src/ios/Views/Chat/ChatExportRenderer.swift b/src/ios/Views/Chat/ChatExportRenderer.swift
 index 3a1417e..37c9882 100644
 --- a/src/ios/Views/Chat/ChatExportRenderer.swift
@@ -694126,7 +694280,7 @@ index 680c74c..cac77eb 100644
          displayLink = link
      }
 diff --git a/src/ios/Views/Chat/ToolLiveSheet.swift b/src/ios/Views/Chat/ToolLiveSheet.swift
-index e1b5472..d0a2815 100644
+index e1b5472..cdaa0a4 100644
 --- a/src/ios/Views/Chat/ToolLiveSheet.swift
 +++ b/src/ios/Views/Chat/ToolLiveSheet.swift
 @@ -157,35 +157,42 @@ fileprivate func sanitizeForDisplay(_ text: String) -> String {
@@ -695498,7 +695652,7 @@ index e1b5472..d0a2815 100644
          case nil:
              EmptyView()
          }
-@@ -3581,3 +3682,368 @@ struct ChildToolTarget: Identifiable {
+@@ -3581,3 +3682,488 @@ struct ChildToolTarget: Identifiable {
      let block: AssistantBlock
      var id: String { block.toolUseId ?? block.id.uuidString }
  }
@@ -695585,7 +695739,9 @@ index e1b5472..d0a2815 100644
 +        case .shellTool(let cmd):
 +            let c = cmd.isEmpty ? block.toolDescription : cmd
 +            return c.isEmpty ? nil : (AppLocalized("Command"), c)
-+        case .fileReadTool(let p), .fileWriteTool(let p), .fileEditTool(let p), .readImageTool(let p):
++        case .fileWriteTool(let p), .fileEditTool(let p):
++            return p.isEmpty ? nil : (AppLocalized("File"), p)
++        case .fileReadTool(let p), .readImageTool(let p):
 +            return p.isEmpty ? nil : (AppLocalized("Path"), p)
 +        default:
 +            guard let json = block.toolInputArgs, !json.isEmpty else { return nil }
@@ -695605,6 +695761,34 @@ index e1b5472..d0a2815 100644
 +            if text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
 +        }
 +        return text
++    }
++
++    /// [T-claude-edit-row] The numbered diff for a file edit / write.
++    private var numberedDiff: [NumberedDiffLine]? {
++        switch block.kind {
++        case .fileEditTool(let path):
++            guard let old = inputArgs?["old_string"] as? String,
++                  let new = inputArgs?["new_string"] as? String else { return nil }
++            return NumberedDiffLine.build(old: old, new: new, fileText: Self.readFile(path))
++        case .fileWriteTool:
++            guard let written = block.streamingFileContent ?? (inputArgs?["content"] as? String),
++                  !written.isEmpty else { return nil }
++            return NumberedDiffLine.build(old: "", new: written, fileText: nil, startLine: 1)
++        default:
++            return nil
++        }
++    }
++
++    /// The file as it is now, to place the edit and show context around it.
++    /// Linux paths live under the rootfs; device paths are read directly.
++    static func readFile(_ path: String) -> String? {
++        guard !path.isEmpty else { return nil }
++        let linux = RootfsManager.shared.dataPath.appendingPathComponent(String(path.drop(while: { $0 == "/" })))
++        for url in [linux, URL(fileURLWithPath: path)] {
++            if let data = try? Data(contentsOf: url), data.count < 4_000_000,
++               let text = String(data: data, encoding: .utf8) { return text }
++        }
++        return nil
 +    }
 +
 +    private var isRunning: Bool {
@@ -695639,17 +695823,10 @@ index e1b5472..d0a2815 100644
 +                    if let card = inputCard {
 +                        section(card.0) { DetailCodeCard(text: card.1) }
 +                    }
-+                    if case .fileWriteTool = block.kind,
-+                       let written = (block.streamingFileContent ?? (inputArgs?["content"] as? String)),
-+                       !written.isEmpty {
-+                        section(AppLocalized("Content")) { DetailCodeCard(text: written) }
-+                    }
-+                    if case .fileEditTool = block.kind,
-+                       let old = inputArgs?["old_string"] as? String,
-+                       let new = inputArgs?["new_string"] as? String {
-+                        section(AppLocalized("Changes")) { DetailDiffCard(old: old, new: new) }
-+                    }
-+                    if case .readImageTool = block.kind,
++                    if let diff = numberedDiff {
++                        // [T-claude-edit-row] The change itself, numbered like an editor.
++                        section(AppLocalized("Output")) { NumberedDiffCard(lines: diff) }
++                    } else if case .readImageTool = block.kind,
 +                       let img = block.imageFilePath.flatMap({ UIImage(contentsOfFile: $0) }) {
 +                        section(AppLocalized("Output")) {
 +                            Image(uiImage: img)
@@ -695864,6 +696041,103 @@ index e1b5472..d0a2815 100644
 +                .background(Color(white: 0.12))
 +                .clipShape(RoundedRectangle(cornerRadius: 10))
 +                .padding(.horizontal, 12)
++        }
++    }
++}
++
++
++// MARK: - Numbered diff [T-claude-edit-row]
++
++struct NumberedDiffLine: Identifiable {
++    enum Kind { case context, added, removed }
++    let id: Int
++    let number: Int?
++    let kind: Kind
++    let text: String
++
++    static let contextLines = 3
++    static let maxLines = 2000
++
++    /// Lines for an edit that replaced `old` with `new`. With the current file
++    /// text the edit is located (where `new` now sits) and shown with line
++    /// numbers and a few lines of context; without it, unnumbered.
++    static func build(old: String, new: String, fileText: String?, startLine: Int? = nil) -> [NumberedDiffLine] {
++        let oldLines = old.isEmpty ? [] : old.components(separatedBy: "\n")
++        let newLines = new.isEmpty ? [] : new.components(separatedBy: "\n")
++        var start = startLine
++        var fileLines: [String] = []
++        if start == nil, let fileText, !new.isEmpty, let range = fileText.range(of: new) {
++            start = fileText[..<range.lowerBound].components(separatedBy: "\n").count
++            fileLines = fileText.components(separatedBy: "\n")
++        }
++        var out: [NumberedDiffLine] = []
++        func add(_ number: Int?, _ kind: Kind, _ text: String) {
++            guard out.count < maxLines else { return }
++            out.append(NumberedDiffLine(id: out.count, number: number, kind: kind, text: text))
++        }
++        if let s = start, !fileLines.isEmpty {
++            let before = max(1, s - contextLines)
++            for n in before..<s where n - 1 < fileLines.count { add(n, .context, fileLines[n - 1]) }
++        }
++        for (i, line) in oldLines.enumerated() { add(start.map { $0 + i }, .removed, line) }
++        for (i, line) in newLines.enumerated() { add(start.map { $0 + i }, .added, line) }
++        if let s = start, !fileLines.isEmpty {
++            let afterStart = s + newLines.count
++            let afterEnd = min(fileLines.count, afterStart + contextLines - 1)
++            if afterStart <= afterEnd {
++                for n in afterStart...afterEnd { add(n, .context, fileLines[n - 1]) }
++            }
++        }
++        return out
++    }
++}
++
++/// Editor-like diff: line numbers, green "+" rows with a bar on the left,
++/// red "-" rows, plain context rows.
++private struct NumberedDiffCard: View {
++    let lines: [NumberedDiffLine]
++    @State private var copied = false
++
++    var body: some View {
++        let width = CGFloat(max(2, String(lines.compactMap(\.number).max() ?? 0).count)) * 9 + 14
++        VStack(alignment: .leading, spacing: 0) {
++            ForEach(lines) { line in
++                HStack(alignment: .top, spacing: 8) {
++                    Text(verbatim: line.number.map { (line.kind == .context ? "" : (line.kind == .added ? "+" : "-")) + String($0) }
++                         ?? (line.kind == .added ? "+" : line.kind == .removed ? "-" : ""))
++                        .foregroundColor(.secondary)
++                        .frame(width: width + 8, alignment: .trailing)
++                    Text(verbatim: line.text.isEmpty ? " " : line.text)
++                        .foregroundColor(.primary)
++                        .frame(maxWidth: .infinity, alignment: .leading)
++                }
++                .font(.system(size: 13, design: .monospaced))
++                .padding(.vertical, 2)
++                .padding(.trailing, 10)
++                .background(background(line.kind))
++                .overlay(Rectangle().fill(bar(line.kind)).frame(width: 3), alignment: .leading)
++            }
++        }
++        .padding(.vertical, 6)
++        .compatTextSelection(.enabled)
++        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemBackground)))
++        .clipShape(RoundedRectangle(cornerRadius: 14))
++        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(UIColor.separator).opacity(0.35), lineWidth: 0.5))
++    }
++
++    private func background(_ kind: NumberedDiffLine.Kind) -> Color {
++        switch kind {
++        case .added: return Color.green.opacity(0.12)
++        case .removed: return Color.red.opacity(0.12)
++        case .context: return .clear
++        }
++    }
++
++    private func bar(_ kind: NumberedDiffLine.Kind) -> Color {
++        switch kind {
++        case .added: return .green
++        case .removed: return .red
++        case .context: return .clear
 +        }
 +    }
 +}

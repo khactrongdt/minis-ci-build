@@ -56,6 +56,10 @@
 3. 朗读悬浮球 iOS 14/15：`speechSurface` 在 iOS 15 以下用实心半透明底色，不用 UIKit 模糊视图裁剪。
 - 注意：本会话两次回复被安全分类器拦截（内容被丢弃），原因未知，代码未受影响。
 
+## 第 47 次编译包含
+- Claude 工具调用风格：file_edit / file_write 不再折叠（planner 里视为 barrier），单独渲染 `ClaudeEditRow`（✏️ 已编辑 文件名 [+N][-M] ›，点开详情）。
+- Claude 详情页：编辑/写入显示「文件」卡片 + `NumberedDiffCard`（`NumberedDiffLine.build` 在当前文件里定位 new_string 取行号，前后各 3 行上下文；找不到时不带行号）。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。
