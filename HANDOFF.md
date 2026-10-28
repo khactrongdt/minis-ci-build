@@ -64,6 +64,8 @@
 
 - 技能/MCP 显示（Claude 风格）：`ToolCallMeaning`（AssistantBlockView.swift）识别读取 `/var/minis/skills/<id>/SKILL.md`（→ `ClaudeSkillRow`「已加载技能 名称」，不折叠）和 `minis-mcp-cli call <server> <tool>`（折叠摘要里算工具不算命令；列表显示「已调用 MCP · server · tool」；详情标题「MCP · server」）。技能/MCP 本来就按设置写进系统提示（SkillStore.skillPromptFragment / MCPStore.systemPromptSnippet）。
 
+- 版本号：第 47 次起 MARKETING_VERSION 从 1.6.0 升为 1.7（14 个目标全部改），公开 Release 标题读 `public/VERSION`（「Minis Pro 1.7 — Build N」）。
+
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
 - 编译成功后 `publish-public` 作业（`.github/workflows/publish-public.yml`）把三个安装包发到 minis-pro 的 Release `build-<N>`，说明取自 `public/RELEASE_NOTES.md`，版本号取自 `public/BUILD_NUMBER`。**每次编译前更新这两个文件**。也可手动 dispatch publish-public（输入 source_tag=ipa-run-<run id>）补发。

@@ -1,3 +1,5 @@
+**版本 / Version：1.7**
+
 ## 下载 / Download
 
 - `Minis-iOS14-TrollStore.tipa` — iOS 14 / 15，TrollStore 安装（不含「文件」App 扩展）/ iOS 14–15 via TrollStore (without the Files extension)

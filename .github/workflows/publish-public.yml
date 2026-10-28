@@ -46,13 +46,15 @@ jobs:
             exit 1
           fi
           n=$(tr -dc '0-9' < public/BUILD_NUMBER)
+          v=$(tr -dc '0-9.' < public/VERSION 2>/dev/null || true)
           tag="build-$n"
+          title="Minis Pro${v:+ $v} — Build $n"
           if gh release view "$tag" -R "$PUBLIC_REPO" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* -R "$PUBLIC_REPO" --clobber
-            gh release edit "$tag" -R "$PUBLIC_REPO" --notes-file public/RELEASE_NOTES.md --latest
+            gh release edit "$tag" -R "$PUBLIC_REPO" --title "$title" --notes-file public/RELEASE_NOTES.md --latest
           else
             gh release create "$tag" dist/* -R "$PUBLIC_REPO" \
-              --title "Minis Pro — Build $n" \
+              --title "$title" \
               --notes-file public/RELEASE_NOTES.md --latest
           fi
           echo "published https://github.com/$PUBLIC_REPO/releases/tag/$tag"
