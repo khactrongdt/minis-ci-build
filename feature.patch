@@ -705582,10 +705582,10 @@ index 2f76a8c..6a441f5 100644
      @State var searchDidDrag = false
 diff --git a/src/ios/Views/ContentView/PersonaFiles.swift b/src/ios/Views/ContentView/PersonaFiles.swift
 new file mode 100644
-index 0000000..aa9a7b3
+index 0000000..7edba04
 --- /dev/null
 +++ b/src/ios/Views/ContentView/PersonaFiles.swift
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,403 @@
 +//
 +//  PersonaFiles.swift
 +//  Minis - imported persona prompt files  [T-persona-files]
@@ -705721,6 +705721,7 @@ index 0000000..aa9a7b3
 +    /// written later (minis-config, another device) moves over the next time.
 +    static let soulPersonaName = "SOUL.md"
 +
++    @MainActor
 +    @discardableResult
 +    static func migrateSoulBody() -> Bool {
 +        guard var file = SoulStore.load() else { return false }
