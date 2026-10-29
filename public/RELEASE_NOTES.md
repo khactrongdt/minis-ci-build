@@ -8,6 +8,7 @@
 
 ## 更新内容 / What's new
 
+- 灵魂 → 人格重做：原来的人格提示词自动转为人格文件「SOUL.md」，所有人格平等、各自开关；点按人格文件即可在上方编辑其提示词并保存；可新建空白人格。修复已有人格时导入的人格文件开了也不生效、iOS 26 上点人格文件无法查看 / Soul → Personality reworked: the existing personality prompt becomes the persona file "SOUL.md"; all personas are equal with their own switches; tap a file to edit its prompt above and save; new blank personas can be created. Fixes imported personas having no effect when a personality was already set, and files not opening on iOS 26
 - 修复「思考中」后面的计时和文字过一会儿就不再变化、或者不显示：计时器在回复输出时会不断重建而停走，现改为共用计时器；状态词整轮持续轮换 / Fixed the working line's timer and words freezing or not showing: its timer kept restarting while the reply streamed; it now uses a shared timer, and the words keep rotating for the whole turn
 - 深度思考样式为「不显示」时不再出现深度思考动画，整段思考都显示「思考中」/ With thinking set to "Not Shown" the deep-thinking animation no longer appears; the working line covers the whole reasoning
 - Claude 风格下未折叠的工具调用不再显示成 App 原样式 / In the Claude style, tool calls that are not folded no longer fall back to the classic look
