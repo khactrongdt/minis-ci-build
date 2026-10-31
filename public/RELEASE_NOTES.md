@@ -8,6 +8,9 @@
 
 ## 更新内容 / What's new
 
+- 修复低版本系统（iOS 14–17）AI 输出时文字被剪裁、重叠、位移（深度思考简洁样式下尤其明显）：粒子消散效果的位置跟踪会让消息行反复重新测量，现在只在打开该效果时才跟踪，且不再触发重绘 / Fixed text being clipped, overlapping and jumping while the reply streams on iOS 14–17 (worst with the plain thinking style): the particle effect's position tracking made rows re-measure over and over; it now runs only when the effect is on and never triggers a redraw
+- HTML 格式的人格文件改为注入其中的文字内容（去掉标签、样式和脚本），人格列表下方显示当前实际注入了哪些人格 / HTML persona files now inject their readable text (tags, styles and scripts removed); the persona list shows which personas are actually injected
+- 修复备份恢复和导入人格时，在系统文件选择器中点文件没有反应 / Fixed tapping a file in the system file picker doing nothing when restoring a backup or importing personas
 - 灵魂 → 人格重做：原来的人格提示词自动转为人格文件「SOUL.md」，所有人格平等、各自开关；点按人格文件即可在上方编辑其提示词并保存；可新建空白人格。修复已有人格时导入的人格文件开了也不生效、iOS 26 上点人格文件无法查看 / Soul → Personality reworked: the existing personality prompt becomes the persona file "SOUL.md"; all personas are equal with their own switches; tap a file to edit its prompt above and save; new blank personas can be created. Fixes imported personas having no effect when a personality was already set, and files not opening on iOS 26
 - 修复「思考中」后面的计时和文字过一会儿就不再变化、或者不显示：计时器在回复输出时会不断重建而停走，现改为共用计时器；状态词整轮持续轮换 / Fixed the working line's timer and words freezing or not showing: its timer kept restarting while the reply streamed; it now uses a shared timer, and the words keep rotating for the whole turn
 - 深度思考样式为「不显示」时不再出现深度思考动画，整段思考都显示「思考中」/ With thinking set to "Not Shown" the deep-thinking animation no longer appears; the working line covers the whole reasoning

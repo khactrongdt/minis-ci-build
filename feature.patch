@@ -311617,7 +311617,7 @@ index 7ff1241..15adfb0 100644
  	<true/>
  	<key>NFCReaderUsageDescription</key>
 diff --git a/src/ios/Localizable.xcstrings b/src/ios/Localizable.xcstrings
-index 5a418c6..4397f2b 100644
+index 5a418c6..e84562b 100644
 --- a/src/ios/Localizable.xcstrings
 +++ b/src/ios/Localizable.xcstrings
 @@ -1,4408 +1,5069 @@
@@ -317737,7 +317737,7 @@ index 5a418c6..4397f2b 100644
            }
          }
        }
-@@ -4520,278135 +5181,294152 @@
+@@ -4520,278135 +5181,294186 @@
          }
        }
      },
@@ -670427,6 +670427,40 @@ index 5a418c6..4397f2b 100644
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "所有打开开关的人格都会注入系统提示，每个用 <ops-notes> 包裹。点按文件可在上方编辑，左滑删除。原来的人格提示词已转为这里的 SOUL.md。"
++          }
++        }
++      }
++    },
++    "Injected now: none" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Injected now: none"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "当前注入：无"
++          }
++        }
++      }
++    },
++    "Injected now: %d persona(s) (%@), about %d characters" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Injected now: %d persona(s) (%@), about %d characters"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "当前注入：%d 个人格（%@），共约 %d 字"
            }
          }
        }
@@ -691927,7 +691961,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..ba026c6 100644
+index 37adac1..0fc55a5 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -692924,7 +692958,7 @@ index 37adac1..ba026c6 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,70 +1802,1531 @@ struct TypingIndicator: View {
+@@ -1335,70 +1802,1546 @@ struct TypingIndicator: View {
      }
  }
  
@@ -693173,8 +693207,7 @@ index 37adac1..ba026c6 100644
 +            // Juggled along a figure eight; the "nearer" dot is larger.
 +            let t = twoPi * (u + third)
 +            return Dot(x: 0.72 * sin(t), y: 0.38 * sin(2 * t), s: 0.8 + 0.28 * cos(t))
-         }
--        .animation(.easeInOut(duration: 0.15), value: copied)
++        }
 +    }
 +
 +    func path(in rect: CGRect) -> Path {
@@ -693415,7 +693448,7 @@ index 37adac1..ba026c6 100644
 +    /// [T-thinking-dissolve] Asked when the line goes away: true when it is
 +    /// leaving because the reply text started (then it dissolves).
 +    var dissolveOnExit: (() -> Bool)? = nil
-+    @State private var verbFrame: CGRect = .zero
++    @State private var verbFrame = DissolveFrameBox()
 +    @State private var shownVerb = ""
 +    @State private var now = Date()
 +    @State private var verbIndex = Int.random(in: 0..<ClaudeWorkingIndicator.verbs.count)
@@ -693449,7 +693482,7 @@ index 37adac1..ba026c6 100644
 +                ClaudeShimmerText(text: verb)
 +                    .id(verb)
 +                    .transition(.blurFade)
-+                    .trackDissolveFrame($verbFrame)
++                    .trackDissolveFrame(verbFrame)
 +                    .onAppear { shownVerb = verb }
 +                if total >= 1 {
 +                    Text(verbatim: "· \(ToolGroupRowView.durationText(TimeInterval(total)))")
@@ -693481,7 +693514,7 @@ index 37adac1..ba026c6 100644
 +            // [T-thinking-dissolve]
 +            guard ThinkingIndicatorStyle.dissolve, dissolveOnExit?() == true else { return }
 +            ParticleDissolve.fire(text: shownVerb, font: .systemFont(ofSize: 15),
-+                                  color: UIColor(ClaudeSpinner.orange), at: verbFrame)
++                                  color: UIColor(ClaudeSpinner.orange), at: verbFrame.rect)
 +        }
 +        .onReceive(tick) { date in
 +            // [T-thinking-clock] Counted here: this line is on screen exactly
@@ -693549,7 +693582,7 @@ index 37adac1..ba026c6 100644
 +    /// animation, so "Thinking…" blurs into "Thought for Ns".
 +    @State private var shownStreaming: Bool? = nil
 +    /// [T-thinking-dissolve] Where "Thinking…" sits, for its dissolve.
-+    @State private var thinkingFrame: CGRect = .zero
++    @State private var thinkingFrame = DissolveFrameBox()
 +    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 +
 +    /// [T-thinking-almost-done] "· Almost done thinking…" (Claude's wording):
@@ -693580,7 +693613,7 @@ index 37adac1..ba026c6 100644
 +                    ?? max(0, Int(now.timeIntervalSince(WorkingClock.start(blockId))))
 +                ClaudeShimmerText(text: AppLocalized("verb.thinking") + "…", color: DeepThinkingSpinner.violet)
 +                    .transition(.blurFade)
-+                    .trackDissolveFrame($thinkingFrame)
++                    .trackDissolveFrame(thinkingFrame)
 +                if elapsed >= 1 {
 +                    Text(verbatim: "\(elapsed)s")
 +                        .foregroundColor(DeepThinkingSpinner.violet)
@@ -693612,7 +693645,7 @@ index 37adac1..ba026c6 100644
 +            // [T-thinking-dissolve] Thinking is over: "Thinking…" breaks up.
 +            if !streaming, ThinkingIndicatorStyle.dissolve {
 +                ParticleDissolve.fire(text: AppLocalized("verb.thinking") + "…", font: .systemFont(ofSize: 13),
-+                                      color: UIColor(DeepThinkingSpinner.violet), at: thinkingFrame)
++                                      color: UIColor(DeepThinkingSpinner.violet), at: thinkingFrame.rect)
 +            }
 +            withAnimation(.easeInOut(duration: 0.4)) { shownStreaming = streaming }
 +        }
@@ -694500,11 +694533,27 @@ index 37adac1..ba026c6 100644
 +    }
 +}
 +
++/// [T-dissolve-frame-box] Where the dissolving text last was. A reference
++/// box, not @State: writing @State on every frame change re-rendered the
++/// row on each scroll / text update, and on iOS 14–17 (GeometryReader
++/// fallback) the cell re-measured in a loop — text clipped, overlapped and
++/// jumped while the reply streamed.
++final class DissolveFrameBox {
++    var rect: CGRect = .zero
++}
++
 +extension View {
 +    /// [T-thinking-dissolve] Remembers where this text sits on screen so it
-+    /// can dissolve there after it is gone.
-+    func trackDissolveFrame(_ frame: Binding<CGRect>) -> some View {
-+        compatOnGeometryChange(for: CGRect.self) { $0.globalFrame } action: { frame.wrappedValue = $0 }
++    /// can dissolve there after it is gone. Only while the effect is on:
++    /// with it off nothing is observed at all.
++    @ViewBuilder
++    func trackDissolveFrame(_ box: DissolveFrameBox) -> some View {
++        if ThinkingIndicatorStyle.dissolve {
++            compatOnGeometryChange(for: CGRect.self) { $0.globalFrame } action: { box.rect = $0 }
++        } else {
++            self
+         }
+-        .animation(.easeInOut(duration: 0.15), value: copied)
      }
  }
 diff --git a/src/ios/Views/Chat/ChatExportRenderer.swift b/src/ios/Views/Chat/ChatExportRenderer.swift
@@ -705582,10 +705631,10 @@ index 2f76a8c..6a441f5 100644
      @State var searchDidDrag = false
 diff --git a/src/ios/Views/ContentView/PersonaFiles.swift b/src/ios/Views/ContentView/PersonaFiles.swift
 new file mode 100644
-index 0000000..7edba04
+index 0000000..8fed05d
 --- /dev/null
 +++ b/src/ios/Views/ContentView/PersonaFiles.swift
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,448 @@
 +//
 +//  PersonaFiles.swift
 +//  Minis - imported persona prompt files  [T-persona-files]
@@ -705763,9 +705812,42 @@ index 0000000..7edba04
 +    /// The switched-on personas, in list order, for the system prompt.
 +    static func enabledContents() -> [(name: String, text: String)] {
 +        list().filter(\.enabled).compactMap { item in
-+            let text = content(item.id).trimmingCharacters(in: .whitespacesAndNewlines)
++            var text = content(item.id)
++            // [T-persona-html] An HTML persona went in as page source: tags,
++            // CSS and scripts drowned the description and the model read a
++            // web page, not a character. Inject its readable text.
++            let lower = item.name.lowercased()
++            if lower.hasSuffix(".html") || lower.hasSuffix(".htm") || text.range(of: "<html", options: .caseInsensitive) != nil {
++                text = plainText(fromHTML: text)
++            }
++            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 +            return text.isEmpty ? nil : (item.name, text)
 +        }
++    }
++
++    /// Readable text of an HTML document: scripts / styles / comments
++    /// dropped, block tags turned into line breaks, other tags removed,
++    /// common entities decoded, blank runs collapsed.
++    static func plainText(fromHTML html: String) -> String {
++        var s = html
++        let rx: [(String, String)] = [
++            ("(?is)<script\\b[^>]*>.*?</script>", ""),
++            ("(?is)<style\\b[^>]*>.*?</style>", ""),
++            ("(?s)<!--.*?-->", ""),
++            ("(?i)<br\\s*/?>", "\n"),
++            ("(?i)</(p|div|li|h[1-6]|tr|section|article|blockquote|pre)>", "\n"),
++            ("(?i)<li\\b[^>]*>", "- "),
++            ("(?s)<[^>]+>", ""),
++        ]
++        for (pattern, template) in rx {
++            s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
++        }
++        let entities = ["&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&amp;": "&"]
++        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
++        s = s.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
++        s = s.replacingOccurrences(of: "\\n[ \\t]+", with: "\n", options: .regularExpression)
++        s = s.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
++        return s
 +    }
 +
 +    private static func changed() {
@@ -705797,11 +705879,13 @@ index 0000000..7edba04
 +        var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
 +        while let presented = top?.presentedViewController { top = presented }
 +        guard let top else { return }
-+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: PersonaFileStore.contentTypes, asCopy: true)
++        // [T-picker-open-in-place] Same as the backup picker.
++        let picker = UIDocumentPickerViewController(forOpeningContentTypes: PersonaFileStore.contentTypes, asCopy: false)
 +        picker.allowsMultipleSelection = true
 +        let delegate = Delegate { urls in
 +            current = nil
-+            if !urls.isEmpty { onPick(urls) }
++            let local = urls.compactMap { PickedFileCopier.localCopy(of: $0) }
++            if !local.isEmpty { onPick(local) }
 +        }
 +        current = delegate
 +        picker.delegate = delegate
@@ -705956,7 +706040,17 @@ index 0000000..7edba04
 +            } header: {
 +                Text(AppLocalized("Persona Files"))
 +            } footer: {
-+                Text(AppLocalized("Every persona switched on is added to the system prompt, each wrapped in <ops-notes>. Tap a file to edit it above, swipe to delete. Your earlier personality prompt was moved into SOUL.md here."))
++                VStack(alignment: .leading, spacing: 4) {
++                    // [T-persona-injected-summary] What the next reply gets.
++                    let injected = PersonaFileStore.enabledContents()
++                    Text(injected.isEmpty
++                         ? AppLocalized("Injected now: none")
++                         : String(format: AppLocalized("Injected now: %d persona(s) (%@), about %d characters"),
++                                  injected.count, injected.map(\.name).joined(separator: "、"),
++                                  injected.reduce(0) { $0 + $1.text.count }))
++                        .foregroundColor(.accentColor)
++                    Text(AppLocalized("Every persona switched on is added to the system prompt, each wrapped in <ops-notes>. Tap a file to edit it above, swipe to delete. Your earlier personality prompt was moved into SOUL.md here."))
++                }
 +            }
 +        }
 +        .onAppear {
@@ -722561,7 +722655,7 @@ index c1408cd..d6a1583 100644
              }
          }
 diff --git a/src/ios/Views/Settings/BackupRestoreView.swift b/src/ios/Views/Settings/BackupRestoreView.swift
-index 47b3c95..d59c2bb 100644
+index 47b3c95..316c5ff 100644
 --- a/src/ios/Views/Settings/BackupRestoreView.swift
 +++ b/src/ios/Views/Settings/BackupRestoreView.swift
 @@ -45,7 +45,7 @@ struct BackupRestoreView: View {
@@ -723289,7 +723383,7 @@ index 47b3c95..d59c2bb 100644
          onPicked(url)
      }
  
-@@ -1694,3 +1700,44 @@ struct ServerPackageListView: View {
+@@ -1694,3 +1700,80 @@ struct ServerPackageListView: View {
          try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
      }
  }
@@ -723309,11 +723403,15 @@ index 47b3c95..d59c2bb 100644
 +        var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
 +        while let presented = top?.presentedViewController { top = presented }
 +        guard let top else { return }
-+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
++        // [T-picker-open-in-place] Not asCopy: the system copying the pick
++        // into our container failed silently for TrollStore installs
++        // (no-sandbox + platform-application) — tapping a file did nothing.
++        // Open in place and copy it ourselves under security-scoped access.
++        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
 +        picker.allowsMultipleSelection = false
 +        let delegate = Delegate { url in
 +            current = nil
-+            if let url { onPick(url) }
++            if let url, let local = PickedFileCopier.localCopy(of: url) { onPick(local) }
 +        }
 +        current = delegate
 +        picker.delegate = delegate
@@ -723331,6 +723429,38 @@ index 47b3c95..d59c2bb 100644
 +
 +        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
 +            DispatchQueue.main.async { self.done(nil) }
++        }
++    }
++}
++
++
++/// [T-picker-open-in-place] Copies a file picked "in place" into our temp
++/// directory while holding its security-scoped access, so callers get a
++/// plain local file just as `asCopy: true` used to give them.
++enum PickedFileCopier {
++    static func localCopy(of url: URL) -> URL? {
++        let scoped = url.startAccessingSecurityScopedResource()
++        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
++        let dir = FileManager.default.temporaryDirectory
++            .appendingPathComponent("picked-\(UUID().uuidString)", isDirectory: true)
++        do {
++            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
++            let dest = dir.appendingPathComponent(url.lastPathComponent)
++            var coordError: NSError?
++            var copyError: Error?
++            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
++                do { try FileManager.default.copyItem(at: readURL, to: dest) } catch { copyError = error }
++            }
++            if let e = coordError ?? (copyError as NSError?) {
++                // Fallback: a plain copy without coordination.
++                if !FileManager.default.fileExists(atPath: dest.path) {
++                    try FileManager.default.copyItem(at: url, to: dest)
++                }
++                _ = e
++            }
++            return dest
++        } catch {
++            return nil
 +        }
 +    }
 +}

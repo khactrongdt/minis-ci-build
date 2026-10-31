@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.8.0，第 58 次编译）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 59 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 59）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 60）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -211,6 +211,11 @@
 
 ## 第 58 次编译包含
 - 人格统一（用户反馈：已有 SOUL.md 人格时导入的文件开了也没效果；iOS 26 点文件无法查看编辑）：`PersonaFileStore.migrateSoulBody()` 打开灵魂页时把 SOUL.md 正文转成人格文件「SOUL.md」并清空正文（之后 minis-config / 其它设备写入的正文下次再搬）；`PersonaEditorSections` 取代原正文编辑框和 PersonaFilesSection：点文件（真正的 Button）在上方编辑，「保存人格」写回，可新建空白人格。`identitySection` 改为所有人格（正文 + 开启的文件）平等放在一个 Personality 标题下，各自 `<ops-notes source=…>`。
+
+## 第 59 次编译包含
+- 低版本（iOS 14–17）流式输出文字剪裁/重叠/位移：`trackDissolveFrame` 无条件挂在「思考中」文字和 ClaudeThinkingHeader 上，iOS 18 以下走 GeometryReader 回退，每次滚动/文字变化写 @State → 行反复重测。改为仅在粒子消散开关打开时观察，且写入引用类型 `DissolveFrameBox`（不触发重绘）。**教训：列表单元格里不要用会写 @State 的几何观察。**
+- 人格「打开没效果」：用户导入的是 .html（25k+9.8k 字的网页源码），注入的是标签/CSS/脚本。`enabledContents` 对 .html/.htm 或含 <html 的内容用 `plainText(fromHTML:)` 转纯文字；人格列表页脚显示「当前注入：N 个人格（名称），共约 X 字」。另提醒用户：转换来的 SOUL.md 若仍开着，会与新人格并存冲突。
+- 系统文件选择器点文件无反应（备份恢复、导入人格）：`asCopy: true` 时由系统把文件拷进容器，巨魔无沙盒+platform-application 下可能静默失败。改为 `asCopy: false` + `PickedFileCopier.localCopy`（安全作用域 + NSFileCoordinator 自己拷到 tmp）。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
