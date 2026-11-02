@@ -298632,6 +298632,36 @@ index 907c805..4c0bf59 100644
              )
  
              let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+diff --git a/src/ios/Agent/Backup/BackupDelivery.swift b/src/ios/Agent/Backup/BackupDelivery.swift
+index b5bc4fc..7e2f611 100644
+--- a/src/ios/Agent/Backup/BackupDelivery.swift
++++ b/src/ios/Agent/Backup/BackupDelivery.swift
+@@ -216,7 +216,15 @@ struct BackupShareSheet: UIViewControllerRepresentable {
+     let url: URL
+     var onDismiss: (() -> Void)?
+ 
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         let controller = UIActivityViewController(
+             activityItems: [BackupActivityItemSource(fileURL: url)],
+             applicationActivities: nil)
+@@ -224,7 +232,7 @@ struct BackupShareSheet: UIViewControllerRepresentable {
+         return controller
+     }
+ 
+-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+ }
+ 
+ /// "Save to Files" — `UIDocumentPickerViewController` in export mode, the same
 diff --git a/src/ios/Agent/BrowserUse/BrowserHistory.swift b/src/ios/Agent/BrowserUse/BrowserHistory.swift
 index ec0e4fc..bfce965 100644
 --- a/src/ios/Agent/BrowserUse/BrowserHistory.swift
@@ -304523,7 +304553,7 @@ index b857b62..f6ed12a 100644
          // so lift a temporary mute rather than dropping the request on the
          // floor. Ordered before the `canSpeakNow` guard, which folds in
 diff --git a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
-index c52db07..e4652bf 100644
+index c52db07..e849787 100644
 --- a/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 +++ b/src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift
 @@ -2,10 +2,16 @@
@@ -304645,7 +304675,7 @@ index c52db07..e4652bf 100644
              + "  /var/minis/offloads/    — Auto-saved large outputs. Read with file_read.\n"
              + "  /var/minis/browser/     — Browser screenshots and extracts.\n"
              + "  /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.\n"
-@@ -155,6 +196,22 @@ extension AIChatViewModel {
+@@ -155,6 +196,27 @@ extension AIChatViewModel {
              + "When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: "
              + "`python3 -m http.server 8765 > /dev/null 2>&1 &`. "
              + "Without redirection the server dies silently after the command finishes.\n"
@@ -304660,6 +304690,11 @@ index c52db07..e4652bf 100644
 +            // asked, verifying before claiming done, honest reporting.
 +            + "- Messages that arrive while you work: the user can write while you are mid-task; such a message reaches you after your current tool call. If it must take effect now (stop / cancel / pause / a correction to the current step), do that immediately. Otherwise keep going: add it to your todo list, finish the task in progress, and answer it at the end. Never drop the current task unless the user says so.\n"
 +            + "- Doing tasks: understand the request (read the relevant files first), break multi-step work into todo items, do the work, then verify it (run it, build it, test it, read the output) before saying it is done. Never claim success you have not checked; if something failed or was skipped, say so plainly with the reason. Do what was asked — no unrequested extras, files or refactors — and when you are done, give a short summary of what changed and anything left open.\n"
++            // [T-debugging-rules] Field report: on a large bug the model
++            // guessed, edited, and guessed again for several rounds without
++            // locating the cause. Evidence first, one hypothesis at a time.
++            + "- Debugging: do not guess. First reproduce the problem or get the exact evidence (the full error text, the log lines, the failing command and its output, the input that triggers it). Read the code on the failing path end to end before editing anything. State the most likely cause and how you will confirm it, then confirm it (add a log line, print the value, run a minimal repro) before changing code. Change one thing at a time and re-run the same check after each change. If a fix did not work, do not stack another guess on top: undo it, say what the result ruled out, and gather more evidence (wider logs, bisect the change, compare with a working case). After two failed attempts, stop and list what you know, what you ruled out and what is still unknown, and ask the user for the missing data (a log, a screenshot, a device detail) instead of continuing to guess. Fix the root cause, not the symptom, and say which it was.\n"
++            + "- Large or multi-part requests: before starting, split the request into its separate items (every bug, every feature, every question the user listed) and put each one in the todo list, so none is forgotten. Work through them one at a time, mark each done only after it is verified, and in the final summary go through the list item by item: done (and how it was checked), not done (and why), or needs the user (and what you need).\n"
 +            + "- Background tasks: when the user asks for something to run in the background (a background task / 后台任务) — a long command whose result you report when it finishes — call shell_execute with `run_in_background: true`. "
 +            + "It returns at once, the command keeps running, and you are notified automatically the moment it finishes (inside your next tool result while you are still working, otherwise as a new message). "
 +            + "Never sleep, poll, re-read its output, or set a timer / minis-scheduled job to check on a background task; carry on with independent work or end the turn. "
@@ -304668,7 +304703,7 @@ index c52db07..e4652bf 100644
              // [T-prompt-file-search-rg] One bullet for finding files and searching
              // their contents. Measured on an iPhone 11 (2026-09-25, 32 MB Python
              // stdlib tree): busybox `grep -r` took 85-174 s per search, `rg` 1.5-2.9 s.
-@@ -178,6 +235,7 @@ extension AIChatViewModel {
+@@ -178,6 +240,7 @@ extension AIChatViewModel {
              + "Tone and style:\n"
              + "- Reply in the language that best matches the user's input. Only switch languages when the user explicitly asks.\n"
              + "- Be concise. Prefer action over explanation — when the user asks for something that can be done via shell, do it directly.\n\n"
@@ -304676,7 +304711,7 @@ index c52db07..e4652bf 100644
              + "Native Apple framework commands (available to run via shell_execute):\n"
              + "CLI tools at /usr/local/bin with the apple- prefix give you access to iOS frameworks (alarm, bluetooth, calendar, clipboard, device, healthkit, homekit, location, maps, media, nfc, nlp, notification, open, photos, player, reminders, speak, speech, vision, weather). "
              + "All output JSON (--compact to minify, -q for data-only). Run any tool with --help for full usage. "
-@@ -198,7 +256,6 @@ extension AIChatViewModel {
+@@ -198,7 +261,6 @@ extension AIChatViewModel {
              + "minis-model-use: Invoke other LLM models pre-configured by the user. "
              + "This is a single, tool-less request to one specific model. "
              + (Self.toolEnabled(.agents) && !isHelper ? "For delegating a whole task that needs tools and multiple rounds, use the subagent_task tool instead. " : "")
@@ -304684,7 +304719,7 @@ index c52db07..e4652bf 100644
              + "Run `minis-model-use list` via shell_execute to see them (includes each model's modality capabilities like image_output, audio_output, etc.), "
              + "`search <query>` to filter by name/provider. "
              + "`run --model <id_or_name>` sends an OpenAI Chat Completions request; pass input via --input <json_file> or stdin, "
-@@ -228,6 +285,7 @@ extension AIChatViewModel {
+@@ -228,6 +290,7 @@ extension AIChatViewModel {
              + "Only use this for genuinely interactive sessions — for everything else, use shell_execute. "
              + "Examples: [Open Terminal](minis://open_terminal), [Login to SSH](minis://open_terminal?init_command=ssh%20user%40host).\n\n"
              + "minis-config: read or change Minis settings programmatically. Run `minis-config --help` to see subcommands and `minis-config topic-help <topic>` for details on a specific area. For array-valued fields (e.g. `models`, `groups`, `envvars`, `defaults.agentLoopEntries`) the `get` subcommand accepts `--filter <keywords>` (whitespace-AND, case-insensitive substring match against each element's JSON) and `--page <N> --page-size <N>` (default 20, max 100) — use these instead of dumping the full list when you only need a subset, and check the response's `pagination` / `agent_hint` fields for the next-page command. Every write triggers a confirmation sheet in-app and is logged to a revertable audit (1000-entry rolling log). After a successful change the response includes a `user_message` field — relay it (or paraphrase) so the user knows how to review or revert via Logs → Config Changes. If the call returns `permission_denied`, the user has disabled minis-config in Settings → Permissions; relay that message and don't retry. You CAN add a provider (`add providers` with providerType + label, optional customBaseURL/appendV1Suffix/imageEndpointMode) and write its API key — set `providers.<id>.apiKey` (or include `apiKey` in the add payload) with either a literal key or a `$$ENV_VAR` reference resolved from the user's environment variables. Secrets are write-only: `get` never echoes an API key, and reading `providers.<id>.apiKey` / `.oauthToken` still returns permission_denied. Do not try to read API keys/OAuth tokens, or to set OAuth tokens (minted by the in-app login), permission levels, or environment-variable values — those stay locked.\n\n"
@@ -304692,7 +304727,7 @@ index c52db07..e4652bf 100644
              + "Environment variables:\n"
              + "- Shell environment variables may contain sensitive API keys, tokens, or passwords. "
              + "NEVER echo, print, cat, or otherwise output their values to stdout/stderr. "
-@@ -247,6 +305,10 @@ extension AIChatViewModel {
+@@ -247,6 +310,10 @@ extension AIChatViewModel {
              + "- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.\n"
              + "- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.\n"
              + "- Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.\n"
@@ -304703,7 +304738,7 @@ index c52db07..e4652bf 100644
              + "- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.\n"
              + "- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.\n"
              + "- What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.\n"
-@@ -257,6 +319,149 @@ extension AIChatViewModel {
+@@ -257,6 +324,149 @@ extension AIChatViewModel {
              + "(Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"
      }
  
@@ -304853,7 +304888,7 @@ index c52db07..e4652bf 100644
      /// [T-memory-toggle-gates-injection-and-tools-ios]
      /// One-paragraph addendum that tells the model the current memory
      /// gate state. Appended to baseSystemPrompt at every assemble site.
-@@ -283,3 +488,118 @@ extension AIChatViewModel {
+@@ -283,3 +493,118 @@ extension AIChatViewModel {
          }
      }
  }
@@ -305896,12 +305931,18 @@ index 2dbd8e0..5396771 100644
      // MARK: - Compact Marker (Phase B)
      /// Cached latest compact marker for this session. Phase B agent loop uses this
 diff --git a/src/ios/Agent/Chat/ChatModels.swift b/src/ios/Agent/Chat/ChatModels.swift
-index 7fa2377..b3bfd5a 100644
+index 7fa2377..74415ac 100644
 --- a/src/ios/Agent/Chat/ChatModels.swift
 +++ b/src/ios/Agent/Chat/ChatModels.swift
-@@ -198,6 +198,23 @@ final class ChatMessage: Identifiable, ObservableObject {
+@@ -197,7 +197,29 @@ final class ChatMessage: Identifiable, ObservableObject {
+     /// indicator — content produced two rounds ago says nothing about whether
      /// THIS round has started producing.
      var shouldShowTypingIndicator: Bool {
++        // [T-error-over-working-line] An error on the row (no network, 404,
++        // the auto-retry countdown) replaces the working line: showing
++        // "thinking…" over a failed request read as if the request were still
++        // running, and the error banner below it was what the user needed.
++        if error != nil { return false }
          if blocks.isEmpty { return true }
 +        // [T-hidden-thinking-flash] Hidden thinking, still short: keep the
 +        // working line rather than swapping to the deep-thinking stand-in.
@@ -305923,7 +305964,7 @@ index 7fa2377..b3bfd5a 100644
          guard isAwaitingModelResponse else { return false }
          return !blocks.contains { block in
              switch block.toolStatus {
-@@ -572,6 +589,12 @@ final class AssistantBlock: Identifiable, ObservableObject {
+@@ -572,6 +594,12 @@ final class AssistantBlock: Identifiable, ObservableObject {
      }
      /// Status for tool blocks (nil for text blocks).
      @Published var toolStatus: ToolBlockStatus?
@@ -305936,7 +305977,7 @@ index 7fa2377..b3bfd5a 100644
      /// Local file path for an image (e.g. browser screenshot).
      @Published var imageFilePath: String?
      /// URL associated with browser tool calls (for display in preview).
-@@ -629,6 +652,9 @@ final class AssistantBlock: Identifiable, ObservableObject {
+@@ -629,6 +657,9 @@ final class AssistantBlock: Identifiable, ObservableObject {
      /// `isThinkingExpanded` alone so a tap on an earlier (frozen) block can't
      /// be silently undone by a streaming sibling's recomposition.
      @Published var thinkingUserToggled: Bool = false
@@ -305946,7 +305987,7 @@ index 7fa2377..b3bfd5a 100644
  
      init(kind: AssistantBlockKind, content: String, toolStatus: ToolBlockStatus? = nil, toolUseId: String? = nil) {
          self.kind = kind
-@@ -782,3 +808,150 @@ struct InputAttachment: Identifiable {
+@@ -782,3 +813,150 @@ struct InputAttachment: Identifiable {
      }
  }
  
@@ -307066,7 +307107,7 @@ index ec23df8..5bce98b 100644
  
      /// [#414] The block the usage capsule sits right after: the message's LAST
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
-index b24b606..ce5166b 100644
+index b24b606..8ea410c 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Cells/BridgedAssistantFooterV3.swift
 @@ -24,6 +24,16 @@ struct BridgedAssistantFooterV3: View {
@@ -307138,7 +307179,7 @@ index b24b606..ce5166b 100644
      }
  
      var body: some View {
-@@ -62,10 +106,55 @@ struct BridgedAssistantFooterV3: View {
+@@ -62,8 +106,53 @@ struct BridgedAssistantFooterV3: View {
                      if retryLog.isRetrying(key: retryLogKey) {
                          RetryMarkerButton { showRetryLog = true }
                      }
@@ -307156,9 +307197,9 @@ index b24b606..ce5166b 100644
 +                    } else {
 +                        TypingIndicator()
 +                    }
-                 }
-             }
- 
++                }
++            }
++
 +            // [T-thinking-plain] Stand-in for a hidden, streaming thinking block.
 +            if showsHiddenThinking && !showsTypingIndicator, let thinking = message.blocks.last {
 +                // Same status line as a visible block's header: time and
@@ -307187,14 +307228,12 @@ index b24b606..ce5166b 100644
 +                    Text(AppLocalized("\(backgroundTasks) running tasks"))
 +                        .font(.system(size: 13, weight: .medium))
 +                        .foregroundColor(.blue)
-+                }
+                 }
 +                .contentShape(Rectangle())
 +                .onTapGesture { RunningTasks.presentSheet(sessionId: retryLogKey) }
-+            }
-+
+             }
+ 
              // Inline error
-             if let error = message.error {
-                 inlineError(error)
 @@ -98,7 +187,7 @@ struct BridgedAssistantFooterV3: View {
                      if bridge.showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
@@ -307204,13 +307243,19 @@ index b24b606..ce5166b 100644
                              .opacity(bridge.usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -112,10 +201,26 @@ struct BridgedAssistantFooterV3: View {
+@@ -112,10 +201,32 @@ struct BridgedAssistantFooterV3: View {
          .environment(\.chatSearchDimmed, message.isCompactedHistory)
          .opacity(message.isCompactedHistory ? 0.5 : 1.0)
          .accessibilityIdentifier("assistantFooter")
 +        // [T-background-tasks-line] Background work finishes on its own
 +        // schedule, outside any list update: poll the count and, when it
 +        // changes, ask the list to re-snapshot (which re-measures footers).
++        // [T-error-over-working-line] The error appears or clears outside any
++        // snapshot change (retry countdown, a failed request): re-measure so
++        // the banner is not clipped to the old height.
++        .onReceive(message.$error.map { $0 != nil }.removeDuplicates().dropFirst()) { _ in
++            NotificationCenter.default.post(name: .messageListNeedsResnapshot, object: nil)
++        }
 +        .onReceive(backgroundTick) { _ in
 +            // [T-hidden-thinking-flash] The gate opened: swap the working
 +            // line for the deep-thinking stand-in (re-measures the footer).
@@ -307232,7 +307277,7 @@ index b24b606..ce5166b 100644
              Color.clear.frame(width: 0, height: 0)
                  // [T-retry-log-sheet] The retry details, on the same zero-size view.
                  .sheet(isPresented: $showRetryLog) {
-@@ -128,7 +233,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -128,7 +239,7 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307241,7 +307286,7 @@ index b24b606..ce5166b 100644
                      }
                      Button {
                          let text = message.blocks
-@@ -136,13 +241,13 @@ struct BridgedAssistantFooterV3: View {
+@@ -136,13 +247,13 @@ struct BridgedAssistantFooterV3: View {
                              .map(\.content).joined(separator: "\n\n")
                          UIPasteboard.general.string = text
                      } label: {
@@ -307257,7 +307302,7 @@ index b24b606..ce5166b 100644
                          }
                          // Greyed out while streaming so it can't clash with the
                          // live streaming TTS of the same reply.
-@@ -152,7 +257,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -152,7 +263,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onShareMessages()
                          } label: {
@@ -307266,7 +307311,7 @@ index b24b606..ce5166b 100644
                          }
                      }
                      // [T-in-chat-search]
-@@ -160,7 +265,7 @@ struct BridgedAssistantFooterV3: View {
+@@ -160,7 +271,7 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              open(nil)
                          } label: {
@@ -307275,7 +307320,7 @@ index b24b606..ce5166b 100644
                          }
                      }
                      if let onForceSync = bridge.onForceSync {
-@@ -168,25 +273,21 @@ struct BridgedAssistantFooterV3: View {
+@@ -168,25 +279,21 @@ struct BridgedAssistantFooterV3: View {
                          Button {
                              onForceSync()
                          } label: {
@@ -307307,7 +307352,7 @@ index b24b606..ce5166b 100644
      }
  
      // MARK: - Footer sub-views
-@@ -195,32 +296,32 @@ struct BridgedAssistantFooterV3: View {
+@@ -195,32 +302,32 @@ struct BridgedAssistantFooterV3: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307347,7 +307392,7 @@ index b24b606..ce5166b 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15)).clipShape(Capsule())
                  }
-@@ -233,17 +334,17 @@ struct BridgedAssistantFooterV3: View {
+@@ -233,17 +340,17 @@ struct BridgedAssistantFooterV3: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -307369,7 +307414,7 @@ index b24b606..ce5166b 100644
                      .padding(.horizontal, 12).padding(.vertical, 6)
                      .background(Color.orange).clipShape(Capsule())
                  }
-@@ -269,10 +370,10 @@ struct BridgedAssistantFooterV3: View {
+@@ -269,10 +376,10 @@ struct BridgedAssistantFooterV3: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -307382,7 +307427,7 @@ index b24b606..ce5166b 100644
          .padding(.horizontal, 8).padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6)).clipShape(Capsule())
          .transition(.opacity.combined(with: .scale(scale: 0.8)))
-@@ -291,3 +392,100 @@ struct BridgedAssistantFooterV3: View {
+@@ -291,3 +398,100 @@ struct BridgedAssistantFooterV3: View {
          c >= 1000 ? (c >= 10000 ? "\(c/1000)k" : String(format: "%.1fk", Double(c)/1000)) : "\(c)"
      }
  }
@@ -307608,10 +307653,10 @@ index 9e7bc94..402b256 100644
  
                      // Why the cell-side clear is needed at all: `SelfSizingCell`
 diff --git a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
-index 6e21b0e..a7a1988 100644
+index 6e21b0e..c6796bb 100644
 --- a/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
 +++ b/src/ios/Agent/MessageList/CollectionViewMessageListV3/Coordinator/MessageListV3Coordinator+BridgeUpdates.swift
-@@ -191,6 +191,10 @@ extension CollectionViewMessageListV3.Coordinator {
+@@ -191,8 +191,18 @@ extension CollectionViewMessageListV3.Coordinator {
              // turn (each tool round: waiting -> producing -> waiting), and the
              // footer's height must follow every one of those edges.
              let showsTypingIndicator: Bool
@@ -307619,10 +307664,18 @@ index 6e21b0e..a7a1988 100644
 +            let showsHiddenThinking: Bool
 +            let showsTurnDiff: Bool
 +            let showsReplyActions: Bool
++            // [T-error-over-working-line] The inline error banner is a row of
++            // its own; without it here an error set while the reply was
++            // still active kept the working-line height and the banner was
++            // clipped away (the "no network shows thinking" report).
++            let hasError: Bool
  
              init(bridge: CellStateBridgeV2, message: ChatMessage) {
++                hasError = message.error != nil
                  isActiveMessage = bridge.isActiveMessage
-@@ -201,6 +205,9 @@ extension CollectionViewMessageListV3.Coordinator {
+                 canResume = bridge.canResume
+                 showUsage = bridge.showUsage
+@@ -201,6 +211,9 @@ extension CollectionViewMessageListV3.Coordinator {
                  hasRetryRow = bridge.autoRetryAttempt != 0
                  showsTypingIndicator = bridge.isActiveMessage
                      && message.shouldShowTypingIndicator
@@ -674855,10 +674908,23 @@ index f39dc88..b82d14c 100644
          let statusCode = http?.statusCode ?? -1
          let responseBody = String(data: data, encoding: .utf8) ?? "<binary>"
 diff --git a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-index e3e3dc6..25226f4 100644
+index e3e3dc6..9a28ac7 100644
 --- a/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
 +++ b/src/ios/Providers/OpenAI/OpenAIAgentProvider.swift
-@@ -375,6 +375,12 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -131,6 +131,12 @@ final class OpenAIAgentProvider: AgentProvider {
+     ) async throws -> AsyncThrowingStream<AgentStreamEvent, Error> {
+         let openAIMessages = flattenChatCompletionsMessages(messages, thinkingLevel: thinkingLevel)
+         let openAITools = convertToolsChatCompletions(tools)
++        // [T-cache-prefix-drift] DeepSeek only: name the first history message
++        // that changed since the previous request (the cache cannot hit past it).
++        if model.id.lowercased().contains("deepseek") {
++            DeepSeekPrefixDrift.check(owner: ObjectIdentifier(self), model: model.id,
++                                      messages: openAIMessages, thinkingOn: thinkingLevel.isEnabled)
++        }
+ 
+         var allMessages = openAIMessages
+         var toolsPayload = openAITools
+@@ -375,6 +381,12 @@ final class OpenAIAgentProvider: AgentProvider {
                                  cacheReadInputTokens: cacheRead
                              )
                              continuation.yield(.usage(u))
@@ -674871,7 +674937,7 @@ index e3e3dc6..25226f4 100644
                          }
  
                          guard let choices = event["choices"] as? [[String: Any]],
-@@ -543,6 +549,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -543,6 +555,7 @@ final class OpenAIAgentProvider: AgentProvider {
                              // Emit completed tool calls
                              for (_, entry) in toolCallAccum.sorted(by: { $0.key < $1.key }) {
                                  let args = Self.parseJsonToDict(entry.json)
@@ -674879,7 +674945,7 @@ index e3e3dc6..25226f4 100644
                                  if args.isEmpty {
                                      Self.diagEmptyToolArgs(rawJson: entry.json, toolName: entry.name, toolId: entry.id, model: self.model.id, source: "chatCompletions.finishReason")
                                  }
-@@ -1471,7 +1478,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1471,7 +1484,7 @@ final class OpenAIAgentProvider: AgentProvider {
              if !toolUses.isEmpty {
                  var toolCalls: [[String: Any]] = []
                  for (id, name, input) in toolUses {
@@ -674888,7 +674954,7 @@ index e3e3dc6..25226f4 100644
                      toolCalls.append([
                          "id": Self.capChatId(id),
                          "type": "function",
-@@ -1583,6 +1590,10 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1583,6 +1596,10 @@ final class OpenAIAgentProvider: AgentProvider {
          // message-level `reasoning_content` fields, so injection is harmless there.
          let placeholderAllowed = includeReasoning &&
              (modelAlwaysReasons || model.interleavedReasoningField != nil)
@@ -674899,7 +674965,7 @@ index e3e3dc6..25226f4 100644
  
          let supportsImages = model.capabilities.supportedModalities.contains(.imageInput)
          var result: [[String: Any]] = []
-@@ -1659,7 +1670,8 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1659,7 +1676,8 @@ final class OpenAIAgentProvider: AgentProvider {
                      msg,
                      includeReasoning: includeReasoning,
                      injectReasoningPlaceholder: placeholderAllowed,
@@ -674909,7 +674975,7 @@ index e3e3dc6..25226f4 100644
                  ))
              }
          }
-@@ -1836,7 +1848,8 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1836,7 +1854,8 @@ final class OpenAIAgentProvider: AgentProvider {
          _ msg: AgentMessage,
          includeReasoning: Bool = false,
          injectReasoningPlaceholder: Bool = false,
@@ -674919,7 +674985,7 @@ index e3e3dc6..25226f4 100644
      ) -> [String: Any] {
          let role = msg.role == .user ? "user" : "assistant"
          var result: [String: Any] = ["role": role]
-@@ -1878,6 +1891,8 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1878,6 +1897,8 @@ final class OpenAIAgentProvider: AgentProvider {
                  // the field-presence requirement.
                  if rc.hasPrefix(Self.encryptedReasoningMarker) {
                      result["reasoning_content"] = ""
@@ -674928,7 +674994,7 @@ index e3e3dc6..25226f4 100644
                  } else {
                      // Round-trip exactly what the model emitted — including empty
                      // strings. DeepSeek V4 emits `reasoning_content: ""` for non-
-@@ -1906,7 +1921,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -1906,7 +1927,7 @@ final class OpenAIAgentProvider: AgentProvider {
          if !toolUses.isEmpty {
              var toolCalls: [[String: Any]] = []
              for (id, name, input) in toolUses {
@@ -674937,7 +675003,7 @@ index e3e3dc6..25226f4 100644
                  toolCalls.append([
                      "id": Self.capChatId(id),
                      "type": "function",
-@@ -2104,7 +2119,7 @@ final class OpenAIAgentProvider: AgentProvider {
+@@ -2104,7 +2125,7 @@ final class OpenAIAgentProvider: AgentProvider {
                      result.append(["role": role, "content": text])
  
                  case .toolUse(let id, let name, let input, _):
@@ -674946,7 +675012,7 @@ index e3e3dc6..25226f4 100644
                      let (callId, fcId) = Self.splitResponsesAPIIds(id)
                      let safeCallId = Self.capResponsesId(callId)
                      var entry: [String: Any] = [
-@@ -2771,3 +2786,157 @@ struct ResponsesFunctionCallAssembler {
+@@ -2771,3 +2792,211 @@ struct ResponsesFunctionCallAssembler {
      }
  }
  // END ResponsesFunctionCallAssembler
@@ -675102,6 +675168,60 @@ index e3e3dc6..25226f4 100644
 +        trial[model] = next
 +        UserDefaults.standard.removeObject(forKey: key(model))
 +        logger.info("[CacheDiag] thinking-off output unit missed twice for \(model): trying omitEmptyReasoning=\(next)")
++    }
++}
++
++
++// MARK: - DeepSeek prefix drift [T-cache-prefix-drift]
++
++/// DeepSeek's cache only hits a prefix it has seen token for token, so a
++/// request whose history differs from the previous request anywhere before
++/// its new tail re-reads everything after that point. `[CacheDiag]` says THAT
++/// the output unit was missed; this says WHERE: the first message of the
++/// previous request that is not byte-identical in this one, and which of its
++/// fields changed. A thinking-level switch is reported as such, since the
++/// server renders history differently in the two modes.
++enum DeepSeekPrefixDrift {
++    private static let lock = NSLock()
++    private static var last: [ObjectIdentifier: (thinkingOn: Bool, messages: [String])] = [:]
++    private static let logger = AppLogger(category: "CacheDiag")
++
++    private static func canonical(_ object: Any) -> String {
++        guard JSONSerialization.isValidJSONObject(object),
++              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
++              let text = String(data: data, encoding: .utf8) else { return "\(object)" }
++        return text
++    }
++
++    static func check(owner: ObjectIdentifier, model: String, messages: [[String: Any]], thinkingOn: Bool) {
++        let current = messages.map { canonical($0) }
++        lock.lock()
++        let previous = last[owner]
++        last[owner] = (thinkingOn, current)
++        lock.unlock()
++        guard let previous else { return }
++        if previous.thinkingOn != thinkingOn {
++            logger.info("[CacheDiag] prefix: thinking switched \(previous.thinkingOn ? "on" : "off")→\(thinkingOn ? "on" : "off") for \(model); the server renders history differently, one request of misses is expected")
++        }
++        let shared = min(previous.messages.count, current.count)
++        guard let index = (0..<shared).first(where: { previous.messages[$0] != current[$0] }) else {
++            if current.count < previous.messages.count {
++                logger.info("[CacheDiag] prefix: history shrank \(previous.messages.count)→\(current.count) messages (compaction or rewind)")
++            }
++            return
++        }
++        let new = messages[index]
++        let role = new["role"] as? String ?? "?"
++        var changed: [String] = []
++        if let data = previous.messages[index].data(using: .utf8),
++           let old = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
++            for key in Set(old.keys).union(new.keys).sorted() {
++                let a = old[key].map { canonical(["v": $0]) }
++                let b = new[key].map { canonical(["v": $0]) }
++                if a != b { changed.append(a == nil ? "+\(key)" : (b == nil ? "-\(key)" : key)) }
++            }
++        }
++        logger.info("[CacheDiag] prefix DRIFT at message \(index)/\(shared) role=\(role) fields=\(changed.joined(separator: ",")) model=\(model) — the cache cannot hit past this message")
 +    }
 +}
 diff --git a/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift b/src/ios/Providers/OpenAI/OpenAIModelsAPI.swift
@@ -682867,10 +682987,10 @@ index 0000000..1739170
 +}
 diff --git a/src/ios/Shared/Compat/CompatShareLink.swift b/src/ios/Shared/Compat/CompatShareLink.swift
 new file mode 100644
-index 0000000..ebf4b8f
+index 0000000..dbede1d
 --- /dev/null
 +++ b/src/ios/Shared/Compat/CompatShareLink.swift
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,83 @@
 +//
 +//  CompatShareLink.swift
 +//  Minis
@@ -682940,11 +683060,19 @@ index 0000000..ebf4b8f
 +struct CompatActivityView: UIViewControllerRepresentable {
 +    let items: [Any]
 +
-+    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
 +        UIActivityViewController(activityItems: items, applicationActivities: nil)
 +    }
 +
-+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ controller: UIViewController, context: Context) {}
 +}
 diff --git a/src/ios/Shared/Compat/CompatToolbar.swift b/src/ios/Shared/Compat/CompatToolbar.swift
 new file mode 100644
@@ -691961,7 +692089,7 @@ index b2d0d3d..e66d25d 100644
          }
          .frame(maxWidth: 300)
 diff --git a/src/ios/Views/Chat/AssistantBlockView.swift b/src/ios/Views/Chat/AssistantBlockView.swift
-index 37adac1..0fc55a5 100644
+index 37adac1..b8cb5dc 100644
 --- a/src/ios/Views/Chat/AssistantBlockView.swift
 +++ b/src/ios/Views/Chat/AssistantBlockView.swift
 @@ -1,6 +1,15 @@
@@ -692250,6 +692378,15 @@ index 37adac1..0fc55a5 100644
  }
  
  // MARK: - Shimmer Overlay (continuous diagonal shine via offset animation)
+@@ -205,7 +388,7 @@ struct ShimmerOverlay: View {
+                 .frame(width: diag, height: geo.size.height)
+                 .offset(x: offsetX * geo.size.width)
+                 .onAppear {
+-                    withAnimation(
++                    CellMotion.loop(
+                         .linear(duration: 2.8)
+                         .repeatForever(autoreverses: false)
+                     ) {
 @@ -379,6 +562,18 @@ struct ToolCapsuleView: View {
          }
      }
@@ -692938,7 +693075,7 @@ index 37adac1..0fc55a5 100644
      }()
  
      var body: some View {
-@@ -1310,16 +1777,16 @@ struct TypingIndicator: View {
+@@ -1310,20 +1777,20 @@ struct TypingIndicator: View {
          HStack(spacing: 0) {
              Text("\(soulName) is thinking")
              ForEach(0..<3, id: \.self) { i in
@@ -692958,7 +693095,12 @@ index 37adac1..0fc55a5 100644
          .padding(.top, 0)
          .onAppear {
              for i in 0..<3 {
-@@ -1335,70 +1802,1546 @@ struct TypingIndicator: View {
+-                withAnimation(
++                CellMotion.loop(
+                     .easeInOut(duration: 0.4)
+                         .repeatForever(autoreverses: true)
+                         .delay(Double(i) * 0.15)
+@@ -1335,70 +1802,1589 @@ struct TypingIndicator: View {
      }
  }
  
@@ -693142,7 +693284,7 @@ index 37adac1..0fc55a5 100644
 +            .frame(width: size * 1.15, height: size * 1.15)
 +            .onAppear {
 +                phase = start
-+                withAnimation(.linear(duration: SpinnerWaveShape.loopSeconds).repeatForever(autoreverses: false)) {
++                CellMotion.loop(.linear(duration: SpinnerWaveShape.loopSeconds).repeatForever(autoreverses: false)) {
 +                    phase = start + 1
 +                }
              }
@@ -693266,7 +693408,7 @@ index 37adac1..0fc55a5 100644
 +                )
 +                .onAppear {
 +                    phase = 0
-+                    withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
++                    CellMotion.loop(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
 +                        phase = 1
 +                    }
 +                }
@@ -693318,7 +693460,7 @@ index 37adac1..0fc55a5 100644
 +            .frame(width: size * 1.15, height: size * 1.15)
 +            .onAppear {
 +                phase = start
-+                withAnimation(.linear(duration: 1.8).repeatForever(autoreverses: false)) {
++                CellMotion.loop(.linear(duration: 1.8).repeatForever(autoreverses: false)) {
 +                    phase = start + 1
 +                }
 +            }
@@ -693387,7 +693529,7 @@ index 37adac1..0fc55a5 100644
 +            )
 +            .onAppear {
 +                sweep = false
-+                withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: false)) {
++                CellMotion.loop(.easeInOut(duration: 1.7).repeatForever(autoreverses: false)) {
 +                    sweep = true
 +                }
 +            }
@@ -693430,7 +693572,7 @@ index 37adac1..0fc55a5 100644
 +            withTransaction(t) { revealed = 0 }
 +            for i in 0..<chars.count {
 +                DispatchQueue.main.asyncAfter(deadline: .now() + 0.045 * Double(i)) {
-+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.55)) {
++                    CellMotion.animate(.spring(response: 0.38, dampingFraction: 0.55)) {
 +                        revealed = revealed == Int.max ? Int.max : max(revealed, i + 1)
 +                    }
 +                }
@@ -693521,7 +693663,7 @@ index 37adac1..0fc55a5 100644
 +            // while the turn is thinking.
 +            ThinkingClock.add(key: messageId.uuidString, seconds: 1)
 +            // Explicit: the list cell disables implicit animations.
-+            withAnimation(.easeInOut(duration: 0.35)) {
++            CellMotion.animate(.easeInOut(duration: 0.35)) {
 +                now = date
 +                // A new verb every few seconds, like the Claude app.
 +                if Int(date.timeIntervalSince1970) % 4 == 0 {
@@ -693559,7 +693701,7 @@ index 37adac1..0fc55a5 100644
 +        .padding(.horizontal, 16)
 +        .padding(.vertical, 8)
 +        .onReceive(tick) { date in
-+            withAnimation(.easeInOut(duration: 0.35)) { now = date }
++            CellMotion.animate(.easeInOut(duration: 0.35)) { now = date }
 +        }
 +        .accessibilityElement(children: .combine)
 +    }
@@ -693647,12 +693789,12 @@ index 37adac1..0fc55a5 100644
 +                ParticleDissolve.fire(text: AppLocalized("verb.thinking") + "…", font: .systemFont(ofSize: 13),
 +                                      color: UIColor(DeepThinkingSpinner.violet), at: thinkingFrame.rect)
 +            }
-+            withAnimation(.easeInOut(duration: 0.4)) { shownStreaming = streaming }
++            CellMotion.animate(.easeInOut(duration: 0.4)) { shownStreaming = streaming }
 +        }
 +        .onReceive(tick) { date in
 +            guard isStreaming else { return }
 +            let length = currentLength
-+            withAnimation(.easeInOut(duration: 0.35)) {
++            CellMotion.animate(.easeInOut(duration: 0.35)) {
 +                if length != lastLength {
 +                    lastLength = length
 +                    lastGrowth = date
@@ -694552,6 +694694,49 @@ index 37adac1..0fc55a5 100644
 +            compatOnGeometryChange(for: CGRect.self) { $0.globalFrame } action: { box.rect = $0 }
 +        } else {
 +            self
++        }
++    }
++}
++
++
++// MARK: - [T-low-os-cell-motion] Animations inside list cells below iOS 18
++
++/// iOS 14-17: an explicit transaction started inside a self-sizing list cell
++/// also animates whatever LAYOUT changes in the same update: the cell being
++/// re-measured, the streaming text reflowing, the row moving when the list
++/// adjusts its offset. The Claude-style working line and thinking header
++/// ticked `withAnimation` every second, and the spinners / shimmers started
++/// `repeatForever` animations in `onAppear` (the very pass that places the
++/// view), so on those systems the text was squeezed and shifted and the
++/// viewport bounced continuously (iOS 14 report). Below 18 the per-second
++/// updates are applied instantly, and loops start one run-loop turn after the
++/// view has been placed, so the loop only ever owns its own property.
++enum CellMotion {
++    static var animatesInCells: Bool {
++        if #available(iOS 18.0, *) { return true }
++        return false
++    }
++
++    /// A one-off status change (tick, verb swap): animated on iOS 18+,
++    /// applied without animation below.
++    static func animate(_ animation: Animation, _ body: () -> Void) {
++        if animatesInCells {
++            withAnimation(animation, body)
++        } else {
++            var t = Transaction()
++            t.disablesAnimations = true
++            withTransaction(t, body)
++        }
++    }
++
++    /// A repeating decoration (spinner, shimmer, sweep). Below 18 it is
++    /// started after the current layout pass so it never captures the view's
++    /// own placement.
++    static func loop(_ animation: Animation, _ body: @escaping () -> Void) {
++        if animatesInCells {
++            withAnimation(animation, body)
++        } else {
++            DispatchQueue.main.async { withAnimation(animation, body) }
          }
 -        .animation(.easeInOut(duration: 0.15), value: copied)
      }
@@ -695286,7 +695471,7 @@ index b2394e8..66f7742 100644
                  }
              }
 diff --git a/src/ios/Views/Chat/ChatMessageViews.swift b/src/ios/Views/Chat/ChatMessageViews.swift
-index 3414ebb..243c435 100644
+index 3414ebb..7ca147f 100644
 --- a/src/ios/Views/Chat/ChatMessageViews.swift
 +++ b/src/ios/Views/Chat/ChatMessageViews.swift
 @@ -78,7 +78,7 @@ struct MessageContextMenuPreview: View {
@@ -695307,7 +695492,20 @@ index 3414ebb..243c435 100644
                  )
          } else if #available(iOS 26.0, *), !snapshotRendering {
              content.glassEffect(.regular, in: shape)
-@@ -331,8 +331,14 @@ struct ChatMessageRow: View {
+@@ -247,7 +247,11 @@ struct ChatMessageRow: View {
+     /// Two-phase token usage reveal: space expands first, then content fades in.
+     @State private var usageContentVisible = false
+     /// Row frame in window coordinates — used to gate token-usage tap to bottom zone.
+-    @State private var rowFrameInWindow: CGRect = .zero
++    /// [T-low-os-cell-motion] A reference box, not state: the geometry observer
++    /// fires on every scroll / reflow, and on iOS 14-17 (GeometryReader
++    /// fallback) writing @State there re-rendered and re-measured the row
++    /// continuously. Only the tap handler reads it.
++    @State private var rowFrameBox = DissolveFrameBox()
+     private let usageTapLogger = AppLogger(category: "UsageTap")
+     /// ID of the block currently highlighted after a copy action.
+     @State private var highlightedBlockId: UUID?
+@@ -331,8 +335,14 @@ struct ChatMessageRow: View {
          case .compactDivider:
              compactDividerRow
          case .systemInfo:
@@ -695324,7 +695522,7 @@ index 3414ebb..243c435 100644
          }
      }
  
-@@ -347,7 +353,7 @@ struct ChatMessageRow: View {
+@@ -347,7 +357,7 @@ struct ChatMessageRow: View {
                          .scaleEffect(0.6)
                          .frame(width: 12, height: 12)
                  } else {
@@ -695333,7 +695531,7 @@ index 3414ebb..243c435 100644
                          .font(.system(size: 10))
                  }
                  SearchHighlightText(message.content, key: searchKey())
-@@ -361,13 +367,13 @@ struct ChatMessageRow: View {
+@@ -361,13 +371,13 @@ struct ChatMessageRow: View {
                              showCompactSummary = true
                          }
                      } label: {
@@ -695349,7 +695547,7 @@ index 3414ebb..243c435 100644
              .lineLimit(1)
              .fixedSize()
              VStack { Divider() }
-@@ -391,14 +397,14 @@ struct ChatMessageRow: View {
+@@ -391,14 +401,14 @@ struct ChatMessageRow: View {
                          .scaleEffect(0.6)
                          .frame(width: 12, height: 12)
                  } else if let icon {
@@ -695366,7 +695564,7 @@ index 3414ebb..243c435 100644
              // [T-browser-download-ux-v4] No .lineLimit(1).fixedSize() here:
              // fixedSize forced the text to its full ideal width, so a long
              // systemInfo line (e.g. pre-v3 "Downloaded … to /var/minis/… —
-@@ -442,7 +448,7 @@ struct ChatMessageRow: View {
+@@ -442,7 +452,7 @@ struct ChatMessageRow: View {
                      HStack(spacing: 6) {
                          SearchHighlightText(userDisplayText, key: searchKey())
                              .font(.system(size: FontSettings.shared.scaledMessage(16.5)))
@@ -695375,7 +695573,7 @@ index 3414ebb..243c435 100644
                              .padding(.horizontal, 14)
                              .padding(.vertical, 10)
                              .modifier(UserBubbleSurface(isQueued: message.isQueued))
-@@ -452,9 +458,9 @@ struct ChatMessageRow: View {
+@@ -452,9 +462,9 @@ struct ChatMessageRow: View {
                                  Button {
                                      onWithdraw()
                                  } label: {
@@ -695387,7 +695585,7 @@ index 3414ebb..243c435 100644
                                  }
                              }
                          }
-@@ -469,25 +475,25 @@ struct ChatMessageRow: View {
+@@ -469,25 +479,25 @@ struct ChatMessageRow: View {
              // otherwise the lifted preview shows square corners while the bubble
              // is RoundedRectangle(cornerRadius: 18). iOS 16+ lets us specify the
              // preview clip shape independently from the interaction shape.
@@ -695418,7 +695616,7 @@ index 3414ebb..243c435 100644
                      }
                  }
                  // [T-multi-select-share] Copy / Edit / Retry, a divider, then Share
-@@ -497,7 +503,7 @@ struct ChatMessageRow: View {
+@@ -497,7 +507,7 @@ struct ChatMessageRow: View {
                      Button {
                          onShareMessages()
                      } label: {
@@ -695427,7 +695625,7 @@ index 3414ebb..243c435 100644
                      }
                  }
                  // [T-in-chat-search]
-@@ -506,24 +512,24 @@ struct ChatMessageRow: View {
+@@ -506,24 +516,24 @@ struct ChatMessageRow: View {
                      Button {
                          open(nil)
                      } label: {
@@ -695457,7 +695655,7 @@ index 3414ebb..243c435 100644
                      }
                  }
              } preview: {
-@@ -537,13 +543,16 @@ struct ChatMessageRow: View {
+@@ -537,13 +547,16 @@ struct ChatMessageRow: View {
          // [T-ios-delete-from-message] Suffix deletion is irreversible and takes
          // the following replies with it, so it gets an explicit confirmation
          // rather than firing straight off the menu.
@@ -695479,7 +695677,7 @@ index 3414ebb..243c435 100644
          }
      }
  
-@@ -553,19 +562,14 @@ struct ChatMessageRow: View {
+@@ -553,19 +566,14 @@ struct ChatMessageRow: View {
          VStack(alignment: .leading, spacing: 8) {
              // Assistant label
              HStack(spacing: 6) {
@@ -695504,7 +695702,19 @@ index 3414ebb..243c435 100644
              }
              .padding(.top, 4)
  
-@@ -640,7 +644,7 @@ struct ChatMessageRow: View {
+@@ -578,9 +586,9 @@ struct ChatMessageRow: View {
+                     onStop: onStop,
+                     onTapBlank: message.usage != nil ? { windowPoint in
+                         // Only respond to taps in the bottom 100pt of the message row
+-                        let bottomZoneTop = rowFrameInWindow.maxY - 100
++                        let bottomZoneTop = rowFrameBox.rect.maxY - 100
+                         let inZone = windowPoint.y >= bottomZoneTop
+-                        usageTapLogger.debug("[usageTap] windowPt=\(String(format: "%.0f,%.0f", windowPoint.x, windowPoint.y)) rowBottom=\(String(format: "%.0f", rowFrameInWindow.maxY)) zoneTop=\(String(format: "%.0f", bottomZoneTop)) inZone=\(inZone) showUsage=\(showUsage)")
++                        usageTapLogger.debug("[usageTap] windowPt=\(String(format: "%.0f,%.0f", windowPoint.x, windowPoint.y)) rowBottom=\(String(format: "%.0f", rowFrameBox.rect.maxY)) zoneTop=\(String(format: "%.0f", bottomZoneTop)) inZone=\(inZone) showUsage=\(showUsage)")
+                         guard inZone else { return }
+ 
+                         if showUsage {
+@@ -640,7 +648,7 @@ struct ChatMessageRow: View {
                      if showUsage, let completedAt = message.completedAt {
                          Text(Self.completedAtFormatter.string(from: completedAt))
                              .font(.system(size: 10, design: .monospaced))
@@ -695513,15 +695723,16 @@ index 3414ebb..243c435 100644
                              .opacity(usageContentVisible ? 1 : 0)
                      }
                  }
-@@ -655,15 +659,15 @@ struct ChatMessageRow: View {
+@@ -655,15 +663,15 @@ struct ChatMessageRow: View {
          // (ViewGraphGeometryObservers.needsUpdate SIGTRAP). onGeometryChange
          // measures the same row bounds the background GeometryReader did,
          // and its initial fire covers the old onAppear seed.
 -        .onGeometryChange(for: CGRect.self) { proxy in
 +        .compatOnGeometryChange(for: CGRect.self) { proxy in
              proxy.frame(in: .global)
-         } action: { rowFrameInWindow = $0 }
+-        } action: { rowFrameInWindow = $0 }
 -        .background {
++        } action: { rowFrameBox.rect = $0 }
 +        .compatBackground {
              // Context menu on the background layer so it only fires on
              // blank areas — UITextView link taps in the foreground take priority.
@@ -695532,7 +695743,7 @@ index 3414ebb..243c435 100644
                      // [T-ios-msg-contextmenu-recursion-crash] Gate the eager menu
                      // tree behind an Equatable key so the cell body churn during
                      // `gh`/shell streaming output doesn't rebuild + re-diff the
-@@ -684,18 +688,18 @@ struct ChatMessageRow: View {
+@@ -684,18 +692,18 @@ struct ChatMessageRow: View {
                          Button {
                              UIPasteboard.general.string = fullReplyText
                          } label: {
@@ -695554,7 +695765,7 @@ index 3414ebb..243c435 100644
                              }
                              // Greyed out while streaming so it can't clash with the
                              // live streaming TTS of the same reply.
-@@ -705,7 +709,7 @@ struct ChatMessageRow: View {
+@@ -705,7 +713,7 @@ struct ChatMessageRow: View {
                              Button {
                                  onShareMessages()
                              } label: {
@@ -695563,7 +695774,7 @@ index 3414ebb..243c435 100644
                              }
                          }
                          // [T-in-chat-search]
-@@ -713,15 +717,15 @@ struct ChatMessageRow: View {
+@@ -713,15 +721,15 @@ struct ChatMessageRow: View {
                              Button {
                                  open(nil)
                              } label: {
@@ -695582,7 +695793,7 @@ index 3414ebb..243c435 100644
                              }
                          }
                      }
-@@ -762,12 +766,12 @@ struct ChatMessageRow: View {
+@@ -762,12 +770,12 @@ struct ChatMessageRow: View {
      @ViewBuilder
      private func usageCapsule(_ usage: TokenUsage) -> some View {
          HStack(spacing: 4) {
@@ -695597,7 +695808,7 @@ index 3414ebb..243c435 100644
          .padding(.horizontal, 8)
          .padding(.vertical, 3)
          .background(ChatColors.userBubble.opacity(0.6))
-@@ -801,9 +805,9 @@ struct ChatMessageRow: View {
+@@ -801,9 +809,9 @@ struct ChatMessageRow: View {
      private func inlineError(_ error: String) -> some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -695609,7 +695820,7 @@ index 3414ebb..243c435 100644
                  // [T-error-detail-visible issue #368] Was lineLimit(2), which
                  // could not show the reason at all: a group failure composes one
                  // "⚠️ <model> (<instance>): <reason>" line per attempted entry and
-@@ -822,17 +826,17 @@ struct ChatMessageRow: View {
+@@ -822,17 +830,17 @@ struct ChatMessageRow: View {
                  // limit is measured correctly at first layout and cannot desync.
                  Text(error)
                      .font(.caption)
@@ -695630,7 +695841,7 @@ index 3414ebb..243c435 100644
                  }
              }
  
-@@ -841,7 +845,7 @@ struct ChatMessageRow: View {
+@@ -841,7 +849,7 @@ struct ChatMessageRow: View {
              if autoRetryAttempt > 0 {
                  Text("Retry in \(autoRetryCountdown)s (\(autoRetryAttempt)/\(AIChatViewModel.retryDelays.count))")
                      .font(.caption.weight(.semibold))
@@ -695639,7 +695850,7 @@ index 3414ebb..243c435 100644
                      .padding(.horizontal, 12)
                      .padding(.vertical, 6)
                      .background(Color.secondary.opacity(0.12))
-@@ -849,12 +853,12 @@ struct ChatMessageRow: View {
+@@ -849,12 +857,12 @@ struct ChatMessageRow: View {
              } else if let onRetry {
                  Button(action: onRetry) {
                      HStack(spacing: 4) {
@@ -695655,7 +695866,7 @@ index 3414ebb..243c435 100644
                      .padding(.horizontal, 12)
                      .padding(.vertical, 6)
                      .background(ChatColors.primaryText.opacity(0.15))
-@@ -871,12 +875,12 @@ struct ChatMessageRow: View {
+@@ -871,12 +879,12 @@ struct ChatMessageRow: View {
      private var resumeBanner: some View {
          HStack(alignment: .center, spacing: 8) {
              HStack(spacing: 6) {
@@ -695672,7 +695883,7 @@ index 3414ebb..243c435 100644
              }
  
              Spacer()
-@@ -884,12 +888,12 @@ struct ChatMessageRow: View {
+@@ -884,12 +892,12 @@ struct ChatMessageRow: View {
              if let onResume {
                  Button(action: onResume) {
                      HStack(spacing: 4) {
@@ -698250,6 +698461,96 @@ index b908b1a..d24cfd8 100644
          .preferredColorScheme(appearanceMode == 1 ? .light : appearanceMode == 2 ? .dark : nil)
      }
  }
+diff --git a/src/ios/Views/Chat/MinisShareSheet.swift b/src/ios/Views/Chat/MinisShareSheet.swift
+index 3fc4015..196f707 100644
+--- a/src/ios/Views/Chat/MinisShareSheet.swift
++++ b/src/ios/Views/Chat/MinisShareSheet.swift
+@@ -15,12 +15,20 @@ import UniformTypeIdentifiers
+ struct MinisShareSheet: UIViewControllerRepresentable {
+     let url: URL
+ 
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         let safeURL = MinisShareSheet.sanitizedShareURL(url) ?? url
+         return UIActivityViewController(activityItems: [safeURL], applicationActivities: nil)
+     }
+ 
+-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+ 
+     /// [T-share-sheet-uti] Catalyst ShareKit crash mitigation
+     /// (`Minis-2026-05-18-205557.ips`): `SHKItemIsPDF` →
+@@ -99,3 +107,62 @@ struct MinisShareSheet: UIViewControllerRepresentable {
+         return filtered.isEmpty ? "share" : String(filtered.prefix(40))
+     }
+ }
++
++// MARK: - [T-ios14-share-relay] Share sheet below iOS 16
++
++/// iOS 14/15 (iPad above all): a `UIActivityViewController` returned straight
++/// from a `UIViewControllerRepresentable` ends up EMBEDDED as the child of the
++/// SwiftUI sheet's hosting controller. Apple only supports presenting it
++/// modally (a popover with an anchor on iPad), and on iOS 14 the embedded form
++/// crashes the moment a file is shared (reported: sharing a project file on an
++/// iPad running 14.7). Below 16 every share sheet in the app therefore returns
++/// this transparent relay instead: once it is on screen it PRESENTS the
++/// activity controller from itself, anchored to its own view, and dismisses the
++/// SwiftUI sheet when the share finishes or is cancelled. iOS 16+ keeps the
++/// original controller.
++final class LegacyShareRelayController: UIViewController {
++    private var activity: UIActivityViewController?
++    private let onFinish: () -> Void
++    private var didPresent = false
++
++    init(activity: UIActivityViewController, onFinish: @escaping () -> Void) {
++        self.activity = activity
++        self.onFinish = onFinish
++        super.init(nibName: nil, bundle: nil)
++    }
++
++    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
++
++    override func viewDidLoad() {
++        super.viewDidLoad()
++        view.backgroundColor = .clear
++    }
++
++    override func viewDidAppear(_ animated: Bool) {
++        super.viewDidAppear(animated)
++        guard !didPresent, let activity else { return }
++        didPresent = true
++        let previous = activity.completionWithItemsHandler
++        activity.completionWithItemsHandler = { [weak self] type, completed, items, error in
++            previous?(type, completed, items, error)
++            self?.activity = nil
++            self?.onFinish()
++        }
++        if let pop = activity.popoverPresentationController {
++            pop.sourceView = view
++            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
++            pop.permittedArrowDirections = []
++        }
++        present(activity, animated: true)
++    }
++}
++
++enum LegacyShareRelay {
++    /// The controller a share representable hands to SwiftUI: the activity
++    /// controller itself on iOS 16+, the relay below that.
++    static func wrap(_ activity: UIActivityViewController,
++                     dismiss: @escaping () -> Void) -> UIViewController {
++        if #available(iOS 16.0, *) { return activity }
++        return LegacyShareRelayController(activity: activity, onFinish: dismiss)
++    }
++}
 diff --git a/src/ios/Views/Chat/OffloadPermissionDialog.swift b/src/ios/Views/Chat/OffloadPermissionDialog.swift
 index 20a4e27..aa17aa8 100644
 --- a/src/ios/Views/Chat/OffloadPermissionDialog.swift
@@ -708689,7 +708990,7 @@ index 0000000..ed211d5
 +    }
 +}
 diff --git a/src/ios/Views/ContentView/Sheets/ExportPreviewSheet.swift b/src/ios/Views/ContentView/Sheets/ExportPreviewSheet.swift
-index 65a5a68..87a9a0a 100644
+index 65a5a68..064727c 100644
 --- a/src/ios/Views/ContentView/Sheets/ExportPreviewSheet.swift
 +++ b/src/ios/Views/ContentView/Sheets/ExportPreviewSheet.swift
 @@ -38,7 +38,7 @@ struct ExportPreviewSheet: View {
@@ -708779,6 +709080,31 @@ index 65a5a68..87a9a0a 100644
                      .font(.system(size: 20))
                  Text(label)
                      .font(.caption2)
+@@ -262,14 +262,22 @@ struct ExportPreviewSheet: View {
+ 
+ private struct ShareSheet: UIViewControllerRepresentable {
+     let url: URL
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // [T-share-sheet-uti] Defense against ShareKit's
+         // UTTypeGetForIdentifier assert on Mac Catalyst — see
+         // MinisShareSheet.sanitizedShareURL for context.
+         let safeURL = MinisShareSheet.sanitizedShareURL(url) ?? url
+         return UIActivityViewController(activityItems: [safeURL], applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
+ 
+ // MARK: - Document Export Picker
 diff --git a/src/ios/Views/ContentView/Sheets/GitWorkspaceView.swift b/src/ios/Views/ContentView/Sheets/GitWorkspaceView.swift
 new file mode 100644
 index 0000000..c25ac7b
@@ -712234,7 +712560,7 @@ index 5a1ca6f..d6b4d52 100644
              content
          }
 diff --git a/src/ios/Views/MCP/MCPFormSheet.swift b/src/ios/Views/MCP/MCPFormSheet.swift
-index dc70f1a..6ee550c 100644
+index dc70f1a..d7ea16d 100644
 --- a/src/ios/Views/MCP/MCPFormSheet.swift
 +++ b/src/ios/Views/MCP/MCPFormSheet.swift
 @@ -10,7 +10,7 @@
@@ -712659,6 +712985,28 @@ index dc70f1a..6ee550c 100644
      }
  
      /// Persist the config, keep the Keychain secret in lockstep, and refresh
+@@ -799,11 +801,19 @@ struct MCPFormSheet: View {
+ /// ShareSheet, including the Mac Catalyst UTI sanitization guard.
+ private struct MCPConfigShareSheet: UIViewControllerRepresentable {
+     let url: URL
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         let safeURL = MinisShareSheet.sanitizedShareURL(url) ?? url
+         return UIActivityViewController(activityItems: [safeURL], applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
+ 
+ // BEGIN MCPEnvReferences
 diff --git a/src/ios/Views/MCP/MCPIntegrationsView.swift b/src/ios/Views/MCP/MCPIntegrationsView.swift
 index ac1237e..9773ffd 100644
 --- a/src/ios/Views/MCP/MCPIntegrationsView.swift
@@ -715385,7 +715733,7 @@ index c538a71..42603eb 100644
  }
  
 diff --git a/src/ios/Views/Providers/ProviderInstanceDetailView.swift b/src/ios/Views/Providers/ProviderInstanceDetailView.swift
-index f660e20..a193447 100644
+index f660e20..f2ff2e6 100644
 --- a/src/ios/Views/Providers/ProviderInstanceDetailView.swift
 +++ b/src/ios/Views/Providers/ProviderInstanceDetailView.swift
 @@ -5,7 +5,7 @@ import SwiftUI
@@ -716462,6 +716810,27 @@ index f660e20..a193447 100644
      }
  }
  
+@@ -2001,10 +2012,18 @@ struct ModelEntryDetailSheet: View {
+ 
+ private struct ProviderShareSheet: UIViewControllerRepresentable {
+     let url: URL
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         UIActivityViewController(activityItems: [url], applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
+ 
+ 
 diff --git a/src/ios/Views/Providers/ProviderInstancesView.swift b/src/ios/Views/Providers/ProviderInstancesView.swift
 index 303ec9b..fe7a154 100644
 --- a/src/ios/Views/Providers/ProviderInstancesView.swift
@@ -717393,7 +717762,7 @@ index 08bc996..f7a414a 100644
              let quota = QuotaStore.shared
              quota.beginWatching(instanceId: instanceId, reason: reason)
 diff --git a/src/ios/Views/Providers/SessionModelPicker.swift b/src/ios/Views/Providers/SessionModelPicker.swift
-index 8f7cce8..b3f4df8 100644
+index 8f7cce8..17cbae6 100644
 --- a/src/ios/Views/Providers/SessionModelPicker.swift
 +++ b/src/ios/Views/Providers/SessionModelPicker.swift
 @@ -8,7 +8,7 @@ struct SessionModelPicker: View {
@@ -717571,7 +717940,7 @@ index 8f7cce8..b3f4df8 100644
  }
  
  // MARK: - Compact Display Helper
-@@ -313,3 +329,197 @@ struct SessionModelDisplay {
+@@ -313,3 +329,260 @@ struct SessionModelDisplay {
          return AppLocalized("No model selected")
      }
  }
@@ -717625,6 +717994,43 @@ index 8f7cce8..b3f4df8 100644
 +        return instance.label + " · " + entry.model.displayName + more
 +    }
 +
++    /// [T-composer-all-models] Providers that are on and signed in, each with
++    /// its visible text-output models (image / audio / video generators can't
++    /// drive the agent, and the full picker warns about them separately).
++    struct UsableInstance: Identifiable {
++        let instance: ProviderInstance
++        let entries: [ModelEntry]
++        var id: String { instance.id }
++    }
++
++    private var usableInstances: [UsableInstance] {
++        store.instances.compactMap { instance -> UsableInstance? in
++            guard instance.isEnabled, instance.hasAnyCredential else { return nil }
++            let entries = store.visibleEntries(for: instance.id).filter { entry in
++                guard let modality = entry.model.modalityOverride else { return true }
++                return !(modality.contains(.imageOutput) || modality.contains(.audioOutput)
++                         || modality.contains(.videoOutput))
++            }
++            return entries.isEmpty ? nil : UsableInstance(instance: instance, entries: entries)
++        }
++    }
++
++    /// Groups for chatting: the voice input / output groups are settings for
++    /// the microphone and read-aloud, not models to talk to.
++    private var chatGroups: [ModelGroup] {
++        let voice: Set<String> = Set([store.voiceInputGroupId, store.voiceOutputGroupId].compactMap { $0 })
++        return store.modelGroups.filter { !voice.contains($0.id) }
++    }
++
++    private func sectionHeader(_ title: String) -> some View {
++        Text(verbatim: title)
++            .font(.system(size: 13, weight: .semibold))
++            .foregroundColor(.secondary)
++            .frame(maxWidth: .infinity, alignment: .leading)
++            .padding(.horizontal, 20)
++            .padding(.bottom, -8)
++    }
++
 +    private var recommendedLevel: ThinkingLevel {
 +        currentGroupId.flatMap { store.group(for: $0)?.defaultThinkingLevel } ?? .medium
 +    }
@@ -717633,19 +718039,36 @@ index 8f7cce8..b3f4df8 100644
 +        CompatNavigationStack {
 +            ScrollView {
 +                VStack(spacing: 16) {
-+                    card {
-+                        if let entry = directEntry {
-+                            row(title: entry.model.displayName,
-+                                subtitle: store.instance(for: entry.providerInstanceId)?.label ?? "",
-+                                checked: true) { }
-+                            if !store.modelGroups.isEmpty { Divider().padding(.leading, 20) }
-+                        }
-+                        ForEach(Array(store.modelGroups.enumerated()), id: \.element.id) { index, group in
-+                            row(title: group.name, subtitle: detail(for: group),
-+                                checked: directEntry == nil && group.id == currentGroupId) {
-+                                select(group)
++                    // [T-composer-all-models] Every model that can be used
++                    // right now, by provider, so a switch is one tap. The sheet
++                    // used to list only the model GROUPS: with the default
++                    // setup that was the one group in use plus the two voice
++                    // groups (voice input / output), which are not chat models.
++                    ForEach(usableInstances) { item in
++                        sectionHeader(item.instance.label)
++                        card {
++                            LazyVStack(spacing: 0) {
++                                ForEach(Array(item.entries.enumerated()), id: \.element.id) { index, entry in
++                                    row(title: entry.model.displayName,
++                                        subtitle: "",
++                                        checked: directEntry?.id == entry.id) {
++                                        select(entry)
++                                    }
++                                    if index < item.entries.count - 1 { Divider().padding(.leading, 20) }
++                                }
 +                            }
-+                            if index < store.modelGroups.count - 1 { Divider().padding(.leading, 20) }
++                        }
++                    }
++                    if !chatGroups.isEmpty {
++                        sectionHeader(AppLocalized("Model Groups"))
++                        card {
++                            ForEach(Array(chatGroups.enumerated()), id: \.element.id) { index, group in
++                                row(title: group.name, subtitle: detail(for: group),
++                                    checked: directEntry == nil && group.id == currentGroupId) {
++                                    select(group)
++                                }
++                                if index < chatGroups.count - 1 { Divider().padding(.leading, 20) }
++                            }
 +                        }
 +                    }
 +                    if !availableLevels.isEmpty {
@@ -717758,6 +718181,15 @@ index 8f7cce8..b3f4df8 100644
 +            .contentShape(Rectangle())
 +        }
 +        .buttonStyle(.plain)
++    }
++
++    private func select(_ entry: ModelEntry) {
++        Task { @MainActor in
++            let sid: String
++            if let sessionId { sid = sessionId } else { sid = await ensureSessionId() }
++            await SessionModelBinder.bind(entry: entry, sessionId: sid)
++            onClose()
++        }
 +    }
 +
 +    private func select(_ group: ModelGroup) {
@@ -719168,7 +719600,7 @@ index 4731141..75980ea 100644
              .background(Capsule().fill(color.opacity(0.12)))
      }
 diff --git a/src/ios/Views/Rootfs/FileBrowserView.swift b/src/ios/Views/Rootfs/FileBrowserView.swift
-index 64e0fd4..6d2c56d 100644
+index 64e0fd4..8cdd37d 100644
 --- a/src/ios/Views/Rootfs/FileBrowserView.swift
 +++ b/src/ios/Views/Rootfs/FileBrowserView.swift
 @@ -30,7 +30,7 @@ enum FileSortKey: String, CaseIterable, Identifiable {
@@ -719748,7 +720180,21 @@ index 64e0fd4..6d2c56d 100644
                      .font(.caption)
                      .foregroundColor(.secondary)
              }
-@@ -897,8 +1023,10 @@ struct DocumentExportView: UIViewControllerRepresentable {
+@@ -892,17 +1018,27 @@ struct FileItemRow: View {
+ struct DocumentExportView: UIViewControllerRepresentable {
+     let fileURL: URL
+ 
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // Stage a stable copy in tmp so the share target can read it.
          let staged = FileManager.default.temporaryDirectory
              .appendingPathComponent(fileURL.lastPathComponent)
          try? FileManager.default.removeItem(at: staged)
@@ -719761,7 +720207,12 @@ index 64e0fd4..6d2c56d 100644
          return UIActivityViewController(activityItems: [shareURL], applicationActivities: nil)
      }
  
-@@ -913,6 +1041,18 @@ class FileBrowserViewModel: ObservableObject {
+-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+ }
+ 
+ // MARK: - View Model
+@@ -913,6 +1049,18 @@ class FileBrowserViewModel: ObservableObject {
      @Published var showError = false
      @Published var errorMessage = ""
      @Published var pathComponents: [String] = []
@@ -719780,7 +720231,7 @@ index 64e0fd4..6d2c56d 100644
  
      var sortKey: FileSortKey = .name
      var sortAscending: Bool = true
-@@ -932,6 +1072,29 @@ class FileBrowserViewModel: ObservableObject {
+@@ -932,6 +1080,29 @@ class FileBrowserViewModel: ObservableObject {
          currentPath.path != rootPath.path
      }
  
@@ -719810,7 +720261,7 @@ index 64e0fd4..6d2c56d 100644
      init(rootPath: URL, initialPath: URL? = nil, rootLabel: String? = nil) {
          // Use standardized (not resolvingSymlinks) to normalize trailing slashes etc.
          self.rootPath = rootPath.standardized
-@@ -983,12 +1146,22 @@ class FileBrowserViewModel: ObservableObject {
+@@ -983,12 +1154,22 @@ class FileBrowserViewModel: ObservableObject {
                  DispatchQueue.main.async {
                      self.rawItems = fileItems
                      self.applySort()
@@ -719835,7 +720286,7 @@ index 64e0fd4..6d2c56d 100644
                      self.isLoading = false
                  }
              }
-@@ -1039,6 +1212,12 @@ class FileBrowserViewModel: ObservableObject {
+@@ -1039,6 +1220,12 @@ class FileBrowserViewModel: ObservableObject {
      }
  
      func deleteItem(_ item: FileItem) {
@@ -719848,7 +720299,7 @@ index 64e0fd4..6d2c56d 100644
          let fm = FileManager.default
          do {
              // For symlinks, also try removing the resolved target
-@@ -1249,6 +1428,11 @@ class FileBrowserViewModel: ObservableObject {
+@@ -1249,6 +1436,11 @@ class FileBrowserViewModel: ObservableObject {
      }
  
      func displayPath(for url: URL) -> String {
@@ -719860,7 +720311,7 @@ index 64e0fd4..6d2c56d 100644
          // [T-ios-copy-abs-path-varminis-rooted] Primary path: reconstruct the
          // guest path from `currentPath` (the LOGICAL, un-symlink-resolved
          // directory we're browsing, e.g. `.../data/var/minis/browser`) + the
-@@ -1340,6 +1524,299 @@ class FileBrowserViewModel: ObservableObject {
+@@ -1340,6 +1532,299 @@ class FileBrowserViewModel: ObservableObject {
          loadItems()
      }
  
@@ -720160,7 +720611,7 @@ index 64e0fd4..6d2c56d 100644
      /// Convert a host-filesystem URL under `rootPath` to its corresponding Linux
      /// path inside the fakefs (e.g. `.../alpine-rootfs/data/root/foo` → `/root/foo`).
      /// Returns nil when the URL is not under the fakefs `data/` tree — callers
-@@ -1576,7 +2053,7 @@ private struct DirectoryPickerView: View {
+@@ -1576,7 +2061,7 @@ private struct DirectoryPickerView: View {
      let title: String
      let onSelect: (URL) -> Void
  
@@ -720169,7 +720620,7 @@ index 64e0fd4..6d2c56d 100644
      @State private var currentDir: URL
      @State private var items: [FileItem] = []
      @State private var pathComponents: [String] = []
-@@ -1612,7 +2089,7 @@ private struct DirectoryPickerView: View {
+@@ -1612,7 +2097,7 @@ private struct DirectoryPickerView: View {
                                  .foregroundColor(.blue)
                          }
                          if index < pathComponents.count - 1 {
@@ -720178,7 +720629,7 @@ index 64e0fd4..6d2c56d 100644
                                  .font(.caption2)
                                  .foregroundColor(.secondary)
                          }
-@@ -1627,10 +2104,10 @@ private struct DirectoryPickerView: View {
+@@ -1627,10 +2112,10 @@ private struct DirectoryPickerView: View {
              if items.isEmpty {
                  Spacer()
                  VStack(spacing: 12) {
@@ -720191,7 +720642,7 @@ index 64e0fd4..6d2c56d 100644
                          .foregroundColor(.secondary)
                  }
                  Spacer()
-@@ -1638,14 +2115,14 @@ private struct DirectoryPickerView: View {
+@@ -1638,14 +2123,14 @@ private struct DirectoryPickerView: View {
                  List {
                      ForEach(items) { item in
                          HStack(spacing: 12) {
@@ -720208,7 +720659,7 @@ index 64e0fd4..6d2c56d 100644
                                  .font(.caption)
                                  .foregroundColor(.secondary)
                          }
-@@ -1663,10 +2140,10 @@ private struct DirectoryPickerView: View {
+@@ -1663,10 +2148,10 @@ private struct DirectoryPickerView: View {
          .navigationBarTitleDisplayMode(.inline)
          .toolbar {
              ToolbarItem(placement: .cancellationAction) {
@@ -720221,7 +720672,7 @@ index 64e0fd4..6d2c56d 100644
                      onSelect(currentDir)
                  }
              }
-@@ -1742,8 +2219,25 @@ private struct DirectoryPickerView: View {
+@@ -1742,8 +2227,25 @@ private struct DirectoryPickerView: View {
      }
  }
  
@@ -724101,7 +724552,7 @@ index 1e8d0f5..530f240 100644
      }
  }
 diff --git a/src/ios/Views/Settings/CloudSyncSettingsView.swift b/src/ios/Views/Settings/CloudSyncSettingsView.swift
-index 709c8c8..77d1157 100644
+index 709c8c8..4ce6013 100644
 --- a/src/ios/Views/Settings/CloudSyncSettingsView.swift
 +++ b/src/ios/Views/Settings/CloudSyncSettingsView.swift
 @@ -24,44 +24,57 @@ struct CloudSyncSettingsView: View {
@@ -724814,6 +725265,27 @@ index 709c8c8..77d1157 100644
              }
          }
          .font(.system(size: 16))
+@@ -782,10 +807,18 @@ private struct ShareFileItem: Identifiable {
+ @available(iOS 17.0, *)
+ private struct SyncLogShareSheet: UIViewControllerRepresentable {
+     let url: URL
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // [T-share-sheet-uti] See MinisShareSheet.sanitizedShareURL.
+         let safeURL = MinisShareSheet.sanitizedShareURL(url) ?? url
+         return UIActivityViewController(activityItems: [safeURL], applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
 diff --git a/src/ios/Views/Settings/ConfigAuditDetailView.swift b/src/ios/Views/Settings/ConfigAuditDetailView.swift
 index d53d483..904cc23 100644
 --- a/src/ios/Views/Settings/ConfigAuditDetailView.swift
@@ -725098,7 +725570,7 @@ index 2e8d646..8bb71fd 100644
              }
          }
 diff --git a/src/ios/Views/Settings/CrashDiagnosticsView.swift b/src/ios/Views/Settings/CrashDiagnosticsView.swift
-index b3e455d..91c49bd 100644
+index b3e455d..4527579 100644
 --- a/src/ios/Views/Settings/CrashDiagnosticsView.swift
 +++ b/src/ios/Views/Settings/CrashDiagnosticsView.swift
 @@ -145,7 +145,7 @@ struct CrashDiagnosticsView: View {
@@ -725170,6 +725642,26 @@ index b3e455d..91c49bd 100644
              let id = self.id
              text = await Task.detached { CrashDiagnostics.read(id: id) ?? "" }.value
          }
+@@ -239,9 +242,17 @@ private struct CrashDiagnosticTextView: View {
+ 
+ private struct CrashDiagnosticsShareSheet: UIViewControllerRepresentable {
+     let url: URL
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // [T-share-sheet-uti] Same sanitising as the log share sheet.
+         UIActivityViewController(activityItems: [MinisShareSheet.sanitizedShareURL(url) ?? url], applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
 diff --git a/src/ios/Views/Settings/EnhancedBackgroundSettingsView.swift b/src/ios/Views/Settings/EnhancedBackgroundSettingsView.swift
 index 3652d46..26a3b0a 100644
 --- a/src/ios/Views/Settings/EnhancedBackgroundSettingsView.swift
@@ -726000,7 +726492,7 @@ index 2006dc8..75901c7 100644
      }
  }
 diff --git a/src/ios/Views/Settings/LogManagementView.swift b/src/ios/Views/Settings/LogManagementView.swift
-index 52a28ec..7595ab9 100644
+index 52a28ec..c63b056 100644
 --- a/src/ios/Views/Settings/LogManagementView.swift
 +++ b/src/ios/Views/Settings/LogManagementView.swift
 @@ -57,9 +57,9 @@ struct LogManagementView: View {
@@ -726200,6 +726692,27 @@ index 52a28ec..7595ab9 100644
          textView.isEditable = false
          textView.isSelectable = true
          textView.backgroundColor = .clear
+@@ -291,10 +295,18 @@ private struct LogTextView: UIViewRepresentable {
+ 
+ private struct LogShareSheet: UIViewControllerRepresentable {
+     let urls: [URL]
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // [T-share-sheet-uti] See MinisShareSheet.sanitizedShareURL.
+         let safe = urls.map { MinisShareSheet.sanitizedShareURL($0) ?? $0 }
+         return UIActivityViewController(activityItems: safe, applicationActivities: nil)
+     }
+-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+ }
 diff --git a/src/ios/Views/Settings/MemoryManagementView.swift b/src/ios/Views/Settings/MemoryManagementView.swift
 index 5cfbede..3d15737 100644
 --- a/src/ios/Views/Settings/MemoryManagementView.swift
@@ -731000,7 +731513,7 @@ index 0548e4d..4e128e7 100644
 +    }
 +}
 diff --git a/src/ios/Views/Skills/SkillsManagementView.swift b/src/ios/Views/Skills/SkillsManagementView.swift
-index b5b3a4c..2730996 100644
+index b5b3a4c..81775ee 100644
 --- a/src/ios/Views/Skills/SkillsManagementView.swift
 +++ b/src/ios/Views/Skills/SkillsManagementView.swift
 @@ -62,13 +62,13 @@ struct SkillsManagementView: View {
@@ -731657,6 +732170,31 @@ index b5b3a4c..2730996 100644
 -        .background(.black.opacity(0.75), in: Capsule())
 +        .compatBackground(.black.opacity(0.75), in: Capsule())
      }
+ }
+ 
+@@ -1240,7 +1247,15 @@ private struct ActivityView: UIViewControllerRepresentable {
+     let activityItems: [Any]
+     var onDismiss: (() -> Void)?
+ 
+-    func makeUIViewController(context: Context) -> UIActivityViewController {
++    @Environment(\.presentationMode) private var shareRelayPresentation
++
++    func makeUIViewController(context: Context) -> UIViewController {
++        LegacyShareRelay.wrap(makeActivityController(context: context)) {
++            shareRelayPresentation.wrappedValue.dismiss()
++        }
++    }
++
++    private func makeActivityController(context: Context) -> UIActivityViewController {
+         // Wrap file URLs in a FileActivityItemSource so "Save to Files" gets a
+         // declared UTI and copies the real bytes (fixes empty saves on iPad).
+         let items: [Any] = activityItems.map { item in
+@@ -1256,6 +1271,6 @@ private struct ActivityView: UIViewControllerRepresentable {
+         return controller
+     }
+ 
+-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
++    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
  }
  
 diff --git a/src/ios/Views/Sync/CloudSyncSettingsV2View.swift b/src/ios/Views/Sync/CloudSyncSettingsV2View.swift

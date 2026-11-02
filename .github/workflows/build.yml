@@ -343,7 +343,17 @@ jobs:
             fi
           done
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          ldid -S"$ENT_DIR/Minis-TrollStore.entitlements" "$APP/$exe"
+          # iOS 15+ package: also drop the macOS-style "run unsigned code"
+          # keys. They do nothing on iOS (JIT on 15/16 comes from TrollStore's
+          # "Open with JIT" = CS_DEBUGGED, which needs only get-task-allow) and
+          # are the last JIT-class keys left after dynamic-codesigning went.
+          # The iOS 14 package below adds them back together with
+          # dynamic-codesigning.
+          cp "$ENT_DIR/Minis-TrollStore.entitlements" ent15.plist
+          for k in com.apple.security.cs.allow-jit com.apple.security.cs.allow-unsigned-executable-memory; do
+            /usr/libexec/PlistBuddy -c "Delete :$k" ent15.plist 2>/dev/null || true
+          done
+          ldid -Sent15.plist "$APP/$exe"
           echo "== main binary entitlements =="
           ldid -e "$APP/$exe"
           cd tipa
@@ -368,6 +378,35 @@ jobs:
           cd tipa14
           zip -qry ../out/Minis-iOS14-TrollStore.tipa Payload
           ls -lh ../out/Minis-iOS14-TrollStore.tipa
+          # iOS 15/16 launch-exit bisect. The exit leaves no crash log, i.e.
+          # the kernel/AMFI refuses the signature before any app code runs.
+          # Each package is the iOS 15+ one with fewer entitlements; the first
+          # that opens names the culprit. Same bundle id: install one at a time.
+          cd ..
+          mkdiag() {
+            name="$1"; shift
+            rm -rf "tipad-$name" && mkdir -p "tipad-$name"
+            cp -R tipa/Payload "tipad-$name/"
+            AD=$(find "tipad-$name/Payload" -maxdepth 1 -name '*.app' | head -1)
+            cp ent15.plist "entd-$name.plist"
+            for k in "$@"; do
+              if [ "$k" = ALL ]; then
+                printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+                  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+                  '<plist version="1.0"><dict><key>get-task-allow</key><true/></dict></plist>' > "entd-$name.plist"
+              else
+                /usr/libexec/PlistBuddy -c "Delete :$k" "entd-$name.plist" 2>/dev/null || true
+              fi
+            done
+            ldid -S"entd-$name.plist" "$AD/$exe"
+            echo "== diag $name entitlements =="; ldid -e "$AD/$exe" | grep '<key>' || true
+            (cd "tipad-$name" && zip -qry "../out/Minis-iOS15-diag-$name.tipa" Payload)
+          }
+          mkdiag 1-nolibval com.apple.security.cs.disable-library-validation
+          mkdiag 2-noplatform platform-application com.apple.private.persona-mgmt com.apple.private.security.storage.AppDataContainers
+          mkdiag 3-minimal platform-application com.apple.private.persona-mgmt com.apple.private.security.storage.AppDataContainers com.apple.security.cs.disable-library-validation com.apple.developer.kernel.increased-memory-limit
+          mkdiag 4-bare ALL
+          ls -lh out/
 
       - name: Symbolicate known crash offsets
         run: |
@@ -402,7 +441,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="ipa-run-${{ github.run_id }}"
-          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa out/Minis-iOS14-TrollStore.tipa \
+          gh release create "$tag" out/Minis-unsigned.ipa out/Minis-TrollStore.tipa out/Minis-iOS14-TrollStore.tipa out/Minis-iOS15-diag-*.tipa \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Minis build (run ${{ github.run_id }})" \

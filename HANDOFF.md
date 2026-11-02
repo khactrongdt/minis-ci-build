@@ -1,4 +1,4 @@
-# Minis Pro 开发交接（当前：版本 1.8.0，第 59 次编译）
+# Minis Pro 开发交接（当前：版本 1.8.0，第 60 次编译）
 
 > 新会话先读本节，下面「第 42–51 次编译包含」是历史明细（按编号查功能实现位置）。
 
@@ -13,7 +13,7 @@
 - 源码 = OpenMinis 1.15（提交 6eda552）+ 本仓库 `feature.patch`。工作副本：clone OpenMinis 到 /home/user/app，checkout 6eda552，`git apply feature.patch`，提交一次作为改动基线。
 - 重新生成 patch：在工作副本里改完并提交 → `git diff --binary 6eda552 HEAD > feature.patch`；用 `git worktree add /tmp/vt 6eda552 && git apply feature.patch && diff -rq` 校验一致。
 - iSH：OpenMinis/ish-arm64 main + `ish-jit.patch`（改它只会重编 iSH，其余依赖走缓存）。
-- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 60）。
+- 编译：GitHub Actions `build.yml`（macos-26），在分支 `claude/github-actions-macos-ipa-tl0l2d` 上手动 dispatch。产出 `Minis-unsigned.ipa`、`Minis-TrollStore.tipa`、`Minis-iOS14-TrollStore.tipa`（去掉文件扩展，iOS 14/15 用）。成功后 `publish-public` 发到公开仓库 `3173270152/minis-pro` 的 Release `build-<N>`，标题读 `public/VERSION` 和 `public/BUILD_NUMBER`，说明读 `public/RELEASE_NOTES.md`。**每次编译前更新这三个文件**（下一次是 61）。
 - 补发公开 Release：dispatch build.yml 并填 `public_tag=ipa-run-<run id>`（publish-public.yml 不在默认分支，不能单独 dispatch）。需要 secret `RELEASE_TOKEN`（用户已设置）。
 - GitHub Actions 有消费上限（用户设了 Actions 预算 $20）；若作业提示 billing/spending limit，让用户去 Billing 调整。
 - 本地没有 swiftc，只能人工复查代码；常见编译坑见下。
@@ -216,6 +216,15 @@
 - 低版本（iOS 14–17）流式输出文字剪裁/重叠/位移：`trackDissolveFrame` 无条件挂在「思考中」文字和 ClaudeThinkingHeader 上，iOS 18 以下走 GeometryReader 回退，每次滚动/文字变化写 @State → 行反复重测。改为仅在粒子消散开关打开时观察，且写入引用类型 `DissolveFrameBox`（不触发重绘）。**教训：列表单元格里不要用会写 @State 的几何观察。**
 - 人格「打开没效果」：用户导入的是 .html（25k+9.8k 字的网页源码），注入的是标签/CSS/脚本。`enabledContents` 对 .html/.htm 或含 <html 的内容用 `plainText(fromHTML:)` 转纯文字；人格列表页脚显示「当前注入：N 个人格（名称），共约 X 字」。另提醒用户：转换来的 SOUL.md 若仍开着，会与新人格并存冲突。
 - 系统文件选择器点文件无反应（备份恢复、导入人格）：`asCopy: true` 时由系统把文件拷进容器，巨魔无沙盒+platform-application 下可能静默失败。改为 `asCopy: false` + `PickedFileCopier.localCopy`（安全作用域 + NSFileCoordinator 自己拷到 tmp）。
+
+## 第 60 次编译包含
+- iOS 15/16 巨魔版秒退（无日志，仍未定位）：build.yml 给 iOS 15+ 包另外删掉 `com.apple.security.cs.allow-jit` / `allow-unsigned-executable-memory`（ent15.plist；iOS 14 包仍从完整权限文件 + dynamic-codesigning 生成）。同时产出四个二分测试包 `Minis-iOS15-diag-{1-nolibval,2-noplatform,3-minimal,4-bare}.tipa`（同包名，逐个装），用户反馈第一个能打开的即可定位权限。若 4-bare 也秒退，则不是权限问题，要查启动早期代码 / dyld。
+- iOS 14 分享崩溃（iPad 分享项目文件）：所有返回 UIActivityViewController 的 UIViewControllerRepresentable 在 iOS 16 以下改返回 `LegacyShareRelayController`（MinisShareSheet.swift 末尾）：出现后从自身 present 分享面板（popover 锚点），结束时用 presentationMode 关掉 SwiftUI sheet。iOS 16+ 不变。
+- 无网络/请求失败只显示「思考中」：`ChatMessage.shouldShowTypingIndicator` 在 `error != nil` 时为 false（报错和重试倒计时取代思考中行）；`FooterHeightShape` 加 `hasError`；页脚 onReceive(message.$error) 发 resnapshot 重测高度（原来报错行被旧高度裁掉）。
+- 低版本文字挤压/视角跳动：`CellMotion`（AssistantBlockView.swift 末尾）。iOS 18 以下：每秒 tick / 状态切换不带动画（`CellMotion.animate`），repeatForever 循环下一轮 runloop 再启动（`CellMotion.loop`）。ChatMessageRow 的 rowFrameInWindow 改为引用盒子不写 @State。**教训：单元格里不要用 withAnimation 做周期刷新，不要在 onAppear 里同步启动 repeatForever。**
+- 模型胶囊选择页（ComposerModelSheet）：按服务商列出全部可用文本模型（已启用、有凭据、未隐藏、非图/音/视频输出），点按直接绑定；分组列表排除语音输入/输出分组。
+- DeepSeek：`DeepSeekPrefixDrift`（OpenAIAgentProvider.swift 末尾）每次请求比较与上一次的 messages，日志 `[CacheDiag] prefix DRIFT at message i role= fields=` 和思考开关切换。Pro 99.2% 的原因要等用户日志再定，不要凭猜测改回传格式。
+- 系统提示新增「Debugging」「Large or multi-part requests」两条规则（[T-debugging-rules]）。
 
 ## 公开发布（第 43 次起）
 - 用户的用户从公开仓库 `3173270152/minis-pro` 下载（本仓库是私有的，Release 别人下不了）。
