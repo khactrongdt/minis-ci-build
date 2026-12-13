@@ -27,6 +27,9 @@ jobs:
           cd app
           git log --oneline -1
 
+      - name: Apply feature patch (tolerant per-file)
+        run: python3 apply_patch.py
+
       - name: Normalise script modes
         run: |
           cd app
