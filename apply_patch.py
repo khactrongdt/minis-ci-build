@@ -15,7 +15,7 @@ for i, part in enumerate(parts):
         continue
     m = re.match(r"diff --git a/(\S+)", part)
     path = m.group(1) if m else f"frag{i}"
-    if "project.pbxproj" in path or path.endswith(".xcworkspacedata"):
+    if "project.pbxproj" in path or path.endswith(".xcworkspacedata") or path.endswith(".xcstrings") or path.endswith(".json") or path.endswith(".plist"):
         # pbxproj: only plain-apply (3way conflict markers break xcodebuild)
         frag = f"/tmp/frag_{i}.patch"
         open(frag, "w", encoding="utf-8", errors="surrogateescape").write(part)
