@@ -26,6 +26,8 @@ jobs:
           git clone --depth 1 --branch 1.16 https://github.com/OpenMinis/OpenMinis.git app
           cd app
           git log --oneline -1
+          cd app && git fetch --unshallow || true
+          cd ..
 
       - name: Apply feature patch (tolerant per-file)
         run: python3 apply_patch.py
