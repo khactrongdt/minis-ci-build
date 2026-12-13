@@ -27,20 +27,6 @@ jobs:
           cd app
           git log --oneline -1
 
-      - name: Apply feature patch
-        run: |
-          cd app
-          git apply --3way "$GITHUB_WORKSPACE/feature.patch" || git apply "$GITHUB_WORKSPACE/feature.patch"
-          git status --short | head -20
-          echo "== version check =="
-          grep -m2 'MARKETING_VERSION\|CURRENT_PROJECT_VERSION' src/ios/Minis.xcodeproj/project.pbxproj
-
-      - name: Patch App Group fallback
-        run: python3 patch_appgroup.py app
-
-      # A cache *restore* (not a hit) brings deps/lame-3.100 etc. back with the
-      # modes git checked them out with (0644), so ./configure dies with
-      # "Permission denied". Normalise before any build step needs them.
       - name: Normalise script modes
         run: |
           cd app
